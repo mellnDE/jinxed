@@ -4,3 +4,4 @@ artifacts/
 .next/
 dist/
 packages/contracts/schemas/
+docs/api/openapi.json

@@ -1,13 +1,27 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import swagger from '@fastify/swagger';
 import { randomUUID } from 'node:crypto';
-import { JinxedError, type ErrorBody } from '@jinxed/contracts';
+import { JinxedError, type ErrorBody, type ErrorCode } from '@jinxed/contracts';
 import type { Logger } from '@jinxed/observability';
 import { checkReadiness, type DependencyCheck, type DependencyName } from './health';
+import { DEFAULT_SSE, type ApiDeps } from './v1/context';
+import { fromDbError } from './v1/errors';
+import { v1Plugin } from './v1/plugin';
 
 export interface AppDeps {
   logger: Logger;
   checks: Record<DependencyName, DependencyCheck>;
+  /** When present, the authenticated REST API /api/v1 is mounted. */
+  api?: ApiDeps;
 }
+
+export const OPENAPI_INFO = {
+  title: 'jinxed API',
+  version: '1.0.0',
+  description:
+    'REST /api/v1 (spec §15). All endpoints authenticate and authorize server-side. Out-of-scope ids return the same 404 as missing ids. POST requires Idempotency-Key; PATCH/DELETE and lifecycle actions require If-Match.',
+};
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
@@ -32,42 +46,100 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   });
 
+  const send = (
+    reply: FastifyReply,
+    reqId: string,
+    code: ErrorCode,
+    status: number,
+    message: string,
+    details?: Record<string, unknown>,
+  ) => {
+    const body: ErrorBody = {
+      error: { code, message, requestId: reqId, ...(details ? { details } : {}) },
+    };
+    return reply.status(status).send(body);
+  };
+
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof JinxedError) {
-      const body: ErrorBody = {
-        error: { code: err.code, message: err.message, requestId: req.id },
-      };
-      return reply.status(err.httpStatus).send(body);
-    }
-    const e = err as { validation?: unknown; statusCode?: number; message?: string };
-    if (e.validation) {
-      const body: ErrorBody = {
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: e.message ?? 'invalid request',
+    const mapped = err instanceof JinxedError ? err : fromDbError(err);
+    if (mapped) {
+      if (mapped.code === 'FORBIDDEN' && !(err instanceof JinxedError)) {
+        deps.logger.warn('db.denied', {
           requestId: req.id,
-        },
-      };
-      return reply.status(400).send(body);
+          sqlstate: (err as { code?: string }).code,
+        });
+      }
+      return send(reply, req.id, mapped.code, mapped.httpStatus, mapped.message, mapped.details);
+    }
+    const e = err as {
+      validation?: unknown;
+      validationContext?: string;
+      statusCode?: number;
+      message?: string;
+    };
+    if (e.validation) {
+      // Malformed path ids are indistinguishable from unknown ones (no enumeration, no input echo).
+      if (e.validationContext === 'params')
+        return send(reply, req.id, 'NOT_FOUND', 404, 'not found');
+      return send(reply, req.id, 'VALIDATION_ERROR', 400, e.message ?? 'invalid request');
+    }
+    if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
+      return send(reply, req.id, 'VALIDATION_ERROR', 400, 'invalid request');
     }
     deps.logger.error('unhandled error', { requestId: req.id, err });
-    const body: ErrorBody = {
-      error: { code: 'DEPENDENCY_UNAVAILABLE', message: 'internal error', requestId: req.id },
-    };
-    return reply.status(500).send(body);
+    return send(reply, req.id, 'DEPENDENCY_UNAVAILABLE', 500, 'internal error');
   });
-  app.setNotFoundHandler((req, reply) => {
-    const body: ErrorBody = {
-      error: { code: 'NOT_FOUND', message: 'not found', requestId: req.id },
-    };
-    return reply.status(404).send(body);
-  });
+  app.setNotFoundHandler((req, reply) => send(reply, req.id, 'NOT_FOUND', 404, 'not found'));
 
   app.get('/health/live', async () => ({ status: 'live' }));
   app.get('/health/ready', async (_req, reply) => {
     const report = await checkReadiness(deps.checks);
     return reply.status(report.status === 'ready' ? 200 : 503).send(report);
   });
+
+  if (deps.api) {
+    const api = deps.api;
+    void app.register(rateLimit, {
+      global: true,
+      max: api.rateLimit?.max ?? 600,
+      timeWindow: api.rateLimit?.timeWindowMs ?? 60_000,
+      allowList: (req) => !req.url.startsWith('/api/'),
+      errorResponseBuilder: () => new JinxedError('RATE_LIMITED', 'rate limit exceeded'),
+    });
+    void app.register(swagger, {
+      hideUntagged: true,
+      refResolver: {
+        buildLocalReference: (json, _baseUri, _fragment, i) =>
+          typeof json.$id === 'string' ? json.$id : `def-${i}`,
+      },
+      openapi: {
+        openapi: '3.0.3',
+        info: OPENAPI_INFO,
+        components: {
+          securitySchemes: {
+            devUser: {
+              type: 'apiKey',
+              in: 'header',
+              name: 'x-jinxed-dev-user',
+              description: 'DEV/TEST ONLY fictional identities; refused in production (ADR-0005).',
+            },
+            oidc: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+          },
+        },
+        security: [{ devUser: [] }, { oidc: [] }],
+      },
+    });
+    void app.register(
+      v1Plugin({
+        pool: api.pool,
+        logger: deps.logger,
+        authenticator: api.authenticator,
+        directory: api.directory,
+        sse: { ...DEFAULT_SSE, ...api.sse },
+      }),
+      { prefix: '/api/v1' },
+    );
+  }
 
   return app;
 }

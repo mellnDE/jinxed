@@ -1,0 +1,298 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { JinxedError } from '@jinxed/contracts';
+import {
+  authorize,
+  buildPrincipal,
+  resolveScope,
+  type Action,
+  type AuthzPrincipal,
+  type AuthzResource,
+  type ResolvedScope,
+} from '@jinxed/authz';
+import { resolveUser } from '@jinxed/identity';
+import { loadMemberships, withScope, type Queryable } from '@jinxed/persistence';
+import type { ProjectLifecycle } from '@jinxed/domain';
+import type { ApiContext } from './context';
+import { denyToError, notFound } from './errors';
+import { requestHash, requireIdempotencyKey, requirePrincipal } from './http';
+
+/** AuthN → users row → active memberships. Any failure is UNAUTHENTICATED (no detail). */
+export async function authenticateRequest(ctx: ApiContext, req: FastifyRequest): Promise<void> {
+  const authed = await ctx.authenticator.authenticate(req.headers);
+  const user = await resolveUser(ctx.directory, authed);
+  req.principal = await loadPrincipal(ctx, user.id, user.kind);
+}
+
+export async function loadPrincipal(
+  ctx: ApiContext,
+  id: string,
+  kind: AuthzPrincipal['kind'],
+): Promise<AuthzPrincipal> {
+  const rows = await loadMemberships(ctx.pool, id);
+  return buildPrincipal({ id, kind, ...rows });
+}
+
+/** Authorizes or throws the mapped typed error; denials are logged (no resource names, ids only). */
+export function check(
+  ctx: ApiContext,
+  req: FastifyRequest,
+  action: Action,
+  resource: AuthzResource,
+): void {
+  const principal = requirePrincipal(req);
+  const d = authorize(principal, action, resource);
+  if (!d.allow) {
+    ctx.logger.warn('authz.denied', {
+      requestId: req.id,
+      principalId: principal.id,
+      action,
+      reason: d.reason,
+      organizationId: resource.organizationId,
+      projectId: resource.projectId,
+    });
+    throw denyToError(d.reason);
+  }
+}
+
+/** Logs a NOT_VISIBLE denial and returns the NOT_FOUND error to throw. */
+export function notVisible(
+  ctx: ApiContext,
+  req: FastifyRequest,
+  action: Action,
+  resourceId: string,
+): JinxedError {
+  ctx.logger.warn('authz.denied', {
+    requestId: req.id,
+    principalId: requirePrincipal(req).id,
+    action,
+    reason: 'NOT_VISIBLE',
+    resourceId,
+  });
+  return notFound();
+}
+
+export function orgScope(req: FastifyRequest, organizationId: string): ResolvedScope {
+  const s = resolveScope(requirePrincipal(req), organizationId);
+  if (!s) throw notFound();
+  return s;
+}
+
+export interface ProjectRow {
+  id: string;
+  organization_id: string;
+  workspace_id: string;
+  slug: string;
+  name: string;
+  goal: string;
+  lifecycle: ProjectLifecycle;
+  version: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface ProjectCtx {
+  q: Queryable;
+  project: ProjectRow;
+  scope: ResolvedScope;
+  organizationId: string;
+}
+
+/**
+ * Runs fn in ONE scoped transaction for a project the principal is a member of. Visibility is decided from the
+ * server-loaded membership before any query (no membership → NOT_FOUND without touching the DB). Mutations lock
+ * the project row so that authorization (lifecycle ABAC) and the write see the same state.
+ */
+export async function inProject<T>(
+  ctx: ApiContext,
+  req: FastifyRequest,
+  projectId: string,
+  action: Action,
+  opts: {
+    lock: boolean;
+    resource?: Omit<AuthzResource, 'organizationId' | 'projectId' | 'lifecycle'>;
+  },
+  fn: (p: ProjectCtx) => Promise<T>,
+): Promise<T> {
+  const principal = requirePrincipal(req);
+  const membership = principal.projects.get(projectId);
+  if (!membership) throw notVisible(ctx, req, action, projectId);
+  const organizationId = membership.organizationId;
+  // Role-level pre-check before touching (and possibly locking) the row; lifecycle ABAC is checked after loading.
+  check(ctx, req, action, { ...opts.resource, organizationId, projectId, lifecycle: 'ACTIVE' });
+  const scope = orgScope(req, organizationId);
+  return withScope(ctx.pool, scope, async (q) => {
+    const r = await q.query<ProjectRow>(
+      `SELECT id, organization_id, workspace_id, slug, name, goal, lifecycle, version, created_at, updated_at
+       FROM jinxed.projects WHERE organization_id = $1 AND id = $2 ${opts.lock ? 'FOR UPDATE' : ''}`,
+      [organizationId, projectId],
+    );
+    const project = r.rows[0];
+    if (!project) throw notVisible(ctx, req, action, projectId);
+    check(ctx, req, action, {
+      ...opts.resource,
+      organizationId,
+      projectId,
+      lifecycle: project.lifecycle,
+    });
+    return fn({ q, project, scope, organizationId });
+  });
+}
+
+export interface MutationResult {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+}
+
+/**
+ * Idempotency-Key handling inside the caller's transaction. Keys are bound to principal + route + path params
+ * (scope key) and, through RLS, to the active org/project scope. Same key + different body → CONFLICT.
+ */
+export async function idempotent(
+  req: FastifyRequest,
+  q: Queryable,
+  bind: { organizationId: string | null; projectId: string | null },
+  run: () => Promise<MutationResult>,
+): Promise<MutationResult & { replayed: boolean }> {
+  const principal = requirePrincipal(req);
+  const key = requireIdempotencyKey(req);
+  const scopeKey = `${req.method} ${req.routeOptions.url ?? ''} ${JSON.stringify(req.params ?? {})}`;
+  const hash = requestHash(req.body);
+  // Serialize concurrent requests carrying the same key: the second waits for the first to commit and then replays.
+  await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `idem:${principal.id}:${scopeKey}:${key}`,
+  ]);
+  const prev = await q.query<{
+    request_hash: string;
+    response_status: number;
+    response_body: unknown;
+  }>(
+    `SELECT request_hash, response_status, response_body FROM jinxed.idempotency_keys
+     WHERE principal_id = $1 AND scope_key = $2 AND idem_key = $3`,
+    [principal.id, scopeKey, key],
+  );
+  const row = prev.rows[0];
+  if (row) {
+    if (row.request_hash !== hash) {
+      throw new JinxedError(
+        'CONFLICT',
+        'Idempotency-Key was already used with a different request',
+      );
+    }
+    return { status: row.response_status, body: row.response_body, replayed: true };
+  }
+  const res = await run();
+  await q.query(
+    `INSERT INTO jinxed.idempotency_keys
+       (principal_id, scope_key, idem_key, organization_id, project_id, request_hash, response_status, response_body)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      principal.id,
+      scopeKey,
+      key,
+      bind.organizationId,
+      bind.projectId,
+      hash,
+      res.status,
+      JSON.stringify(res.body),
+    ],
+  );
+  return { ...res, replayed: false };
+}
+
+/** Retries once when a concurrent request with the same Idempotency-Key committed first (then replays it). */
+export async function withIdempotencyRetry(
+  reply: FastifyReply,
+  fn: () => Promise<MutationResult & { replayed: boolean }>,
+): Promise<FastifyReply> {
+  let res: MutationResult & { replayed: boolean };
+  try {
+    res = await fn();
+  } catch (err) {
+    const e = err as { code?: string; constraint?: string };
+    if (e.code !== '23505' || e.constraint !== 'idempotency_keys_pkey') throw err;
+    res = await fn();
+  }
+  if (res.replayed) reply.header('idempotent-replayed', 'true');
+  for (const [k, v] of Object.entries(res.headers ?? {})) reply.header(k, v);
+  return reply.status(res.status).send(res.body);
+}
+
+/** Audit hook: one row per project mutation, written in the mutation's transaction. */
+export async function recordProjectMutation(
+  q: Queryable,
+  req: FastifyRequest,
+  m: {
+    organizationId: string;
+    projectId: string;
+    action: string;
+    resourceType: string;
+    resourceId: string;
+    resourceVersion: number | null;
+    eventType: string;
+    payload: Record<string, unknown>;
+  },
+): Promise<void> {
+  const actor = requirePrincipal(req).id;
+  await q.query(
+    `INSERT INTO jinxed.project_audit_events
+       (organization_id, project_id, actor_id, action, resource_type, resource_id, resource_version, request_id, details)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      m.organizationId,
+      m.projectId,
+      actor,
+      m.action,
+      m.resourceType,
+      m.resourceId,
+      m.resourceVersion,
+      req.id,
+      JSON.stringify(m.payload),
+    ],
+  );
+  await q.query(
+    `INSERT INTO jinxed.project_events
+       (organization_id, project_id, type, actor_id, aggregate_id, aggregate_version, correlation_id, payload)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      m.organizationId,
+      m.projectId,
+      m.eventType,
+      actor,
+      m.resourceId,
+      m.resourceVersion ?? 0,
+      req.id,
+      JSON.stringify(m.payload),
+    ],
+  );
+}
+
+/** Audit hook for org-level mutations (organizations, workspaces). */
+export async function recordOrgMutation(
+  q: Queryable,
+  req: FastifyRequest,
+  m: {
+    organizationId: string;
+    action: string;
+    resourceType: string;
+    resourceId: string;
+    resourceVersion: number | null;
+    details: Record<string, unknown>;
+  },
+): Promise<void> {
+  await q.query(
+    `INSERT INTO jinxed.org_audit_events
+       (organization_id, actor_id, action, resource_type, resource_id, resource_version, request_id, details)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      m.organizationId,
+      requirePrincipal(req).id,
+      m.action,
+      m.resourceType,
+      m.resourceId,
+      m.resourceVersion,
+      req.id,
+      JSON.stringify(m.details),
+    ],
+  );
+}
