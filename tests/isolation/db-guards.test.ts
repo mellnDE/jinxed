@@ -221,16 +221,41 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
     );
   });
 
-  it('no default privilege auto-grants EXECUTE on future functions to jinxed_app or PUBLIC', async () => {
-    const acl = (
+  it('global default privileges revoke PUBLIC EXECUTE on future functions of jinxed_owner (0006)', async () => {
+    const rows = (
       await api.db.appPool.query(
-        `SELECT defaclacl::text AS acl FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace
-         WHERE n.nspname = 'jinxed' AND d.defaclobjtype = 'f'`,
+        `SELECT d.defaclnamespace::int AS ns, d.defaclacl::text AS acl FROM pg_default_acl d
+         JOIN pg_roles r ON r.oid = d.defaclrole
+         WHERE r.rolname = 'jinxed_owner' AND d.defaclobjtype = 'f'`,
       )
-    ).rows.map((r) => r.acl);
-    for (const a of acl) {
-      expect(a).not.toMatch(/jinxed_app=/);
-      expect(a).not.toMatch(/(^|[{,])=X/);
+    ).rows as { ns: number; acl: string }[];
+    // A global (namespace 0) entry must exist; without it the built-in PUBLIC grant applies to new functions.
+    const global = rows.find((r) => r.ns === 0);
+    expect(global, 'missing global default ACL for jinxed_owner functions').toBeDefined();
+    for (const { acl } of rows) {
+      expect(acl).not.toMatch(/jinxed_app=/);
+      expect(acl).not.toMatch(/(^|[{,])=X/);
+    }
+  });
+
+  it('a function newly created by jinxed_owner is not executable by PUBLIC or jinxed_app', async () => {
+    const admin = new pg.Client({ connectionString: api.db.adminUrl });
+    await admin.connect();
+    try {
+      await admin.query('SET ROLE jinxed_owner');
+      await admin.query(
+        'CREATE FUNCTION jinxed.zz_probe_new_fn() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$',
+      );
+      await admin.query('RESET ROLE');
+      const r = await admin.query(
+        `SELECT has_function_privilege('public', 'jinxed.zz_probe_new_fn()', 'EXECUTE') AS pub,
+                has_function_privilege('jinxed_app', 'jinxed.zz_probe_new_fn()', 'EXECUTE') AS app`,
+      );
+      expect(r.rows[0]).toEqual({ pub: false, app: false });
+    } finally {
+      await admin.query('RESET ROLE').catch(() => {});
+      await admin.query('DROP FUNCTION IF EXISTS jinxed.zz_probe_new_fn()');
+      await admin.end();
     }
   });
 

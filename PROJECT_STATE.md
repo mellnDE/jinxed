@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-02 20:45 UTC (WP-02 fixes done at e63e6ca; re-verification running).
+Last updated: 2026-12-02 (WP-02 VERIFIED; WP-03 started).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -16,19 +16,19 @@ Last updated: 2026-12-02 20:45 UTC (WP-02 fixes done at e63e6ca; re-verification
 
 ## Status by work package
 
-| WP                           | Status                      | Notes                                                                                                                                                 |
-| ---------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                                                                        |
-| WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`                                                               |
-| WP-02 Identity/Org/Project   | REVIEW                      | fixes for 6 minor findings done (e63e6ca, migration 0005, packages/api-client); ci:check exit 0 at `815dd85`; **re-verification by reviewer running** |
-| WP-03 … WP-14                | TODO                        | strictly after the previous gate                                                                                                                      |
+| WP                           | Status                      | Notes                                                                                           |
+| ---------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
+| WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
+| WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
+| WP-03 Security foundation    | IN_PROGRESS                 | implementation agent launched                                                                   |
+| WP-04 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-02: all 6 review fixes landed (advisory lock for last-owner rule, DB trigger mirrors authz + activation preconditions,
-  optional Idempotency-Key on PATCH/DELETE, real cross-project SSE cursor test, generated `packages/api-client`, per-function
-  EXECUTE grants + allowlist test). Re-verification interrupted once by a usage limit and resumed → on APPROVE mark VERIFIED.
-- After a container/worker restart: start `dockerd &`, then `docker compose up -d --wait postgres nats objectstore`.
+- WP-03 (security foundation) delegated to an implementation agent; afterwards independent review in a separate context.
+- After a container/worker restart: start `dockerd &`, then `docker compose up -d --wait postgres nats objectstore`,
+  `pnpm db:migrate`.
 - Dev DB contains one manual "Wizard Smoke" project (harmless synthetic data; `docker compose down -v` resets).
 
 ## Key decisions (details in docs/adr)
@@ -65,7 +65,6 @@ Last updated: 2026-12-02 20:45 UTC (WP-02 fixes done at e63e6ca; re-verification
 
 ## Next steps (in order)
 
-1. WP-02 independent review → fixes → VERIFIED.
-2. WP-03 security foundation (policy engine, action broker, approvals, secret broker fake, context/artifact gateway,
+1. WP-03 security foundation (policy engine, action broker, approvals, secret broker fake, context/artifact gateway,
    audit hash chain + checkpoints + `audit:verify`, sandbox/egress interface, path guard, prompt-injection fixtures; G03).
-3. WP-04 task engine/outbox/NATS/budget/leases (G04) → WP-05 worker + FakeHarness (G05) → WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
+2. WP-04 task engine/outbox/NATS/budget/leases (G04) → WP-05 worker + FakeHarness (G05) → WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …

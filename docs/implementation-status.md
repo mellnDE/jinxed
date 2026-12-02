@@ -8,8 +8,8 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | ----- | ------------------------------------------ | ---------------------------- | --------- | ------------------------------------------------------ |
 | WP-00 | Bootstrap                                  | VERIFIED                     | G00 ✔     | see “WP-00 evidence”                                   |
 | WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔     | see “WP-01 evidence”                                   |
-| WP-02 | Identity, Org/Workspace/Project            | REVIEW                       | G02       | see below; awaiting independent review                 |
-| WP-03 | Security foundation                        | TODO                         | G03       |                                                        |
+| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔     | see “WP-02 evidence”                                   |
+| WP-03 | Security foundation                        | READY                        | G03       | dependencies met (G02)                                 |
 | WP-04 | Durable task engine, bus, budget           | TODO                         | G04       |                                                        |
 | WP-05 | Worker runtime + FakeHarness               | TODO                         | G05       |                                                        |
 | WP-06 | Native harnesses                           | TODO                         | G06       | live part will be BLOCKED without operator credentials |
@@ -49,7 +49,7 @@ None claimed. Live harness (G06), live Git provider (G10b), production identity/
   keys / sandbox accounts and repo (spec §21). Smallest next step: operator provides a dedicated API key per provider and a
   sandbox GitHub repo + App installation; then run `pnpm test:live` (opt-in).
 
-## WP-02 evidence (G02) — status REVIEW (not VERIFIED: independent review pending)
+## WP-02 implementation evidence (implementation agent report; verification see “WP-02 evidence (G02)” below)
 
 - Migration `0004_projects_wp02.sql`: teams, org/project audit hooks, project event feed (SSE outbox-lite, per-project
   sequence), orchestration profile revisions, agent assignments skeleton, scoped idempotency keys, membership soft
@@ -84,3 +84,13 @@ None claimed. Live harness (G06), live Git provider (G10b), production identity/
 - Golden fixtures cover one value per enum; protected-path review is the backstop (review round 3).
 - Secret scan does not catch unquoted lowercase `password=value` assignments.
 - Review is same model family (ADR-0013).
+
+## WP-02 evidence (G02)
+
+- Implementation (separate agent context): commits 28d429e..0899f30, review fixes 4aa6b69..e63e6ca, follow-up migration 0006.
+- `pnpm ci:check` exit 0 at `815dd85` (`docs/evidence/ci-check-815dd85f1b77.json`, `smoke-dist-815dd85f1b77.json`);
+  reviewer re-ran ci:check at `e63e6ca`: exit 0. Isolation suite now mandatory (41 tests incl. DB guards).
+- Independent review: round 1 APPROVE_WITH_FIXES (0 blocker/major, 6 minor) → fixed; round 2 **APPROVE**; residual of #6
+  (global default privileges) fixed in migration 0006 with a non-vacuous test.
+- Known gaps (accepted, documented in ADR-0014/0015): no Workspace Admin role/workspace memberships yet, no API for org role
+  changes, denials not yet in DB audit store (WP-03), idempotency keys do not expire, no live OIDC (BLOCKED, operator).
