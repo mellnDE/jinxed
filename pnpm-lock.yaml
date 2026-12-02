@@ -369,6 +369,9 @@ importers:
       '@jinxed/secret-broker':
         specifier: workspace:*
         version: link:../packages/secret-broker
+      '@jinxed/worker-runtime':
+        specifier: workspace:*
+        version: link:../packages/worker-runtime
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41
