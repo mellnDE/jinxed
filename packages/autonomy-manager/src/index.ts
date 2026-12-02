@@ -149,11 +149,13 @@ export function validateProfileChange(
   const isOwner = actor.projectRoles.includes('project_owner');
   const isManager = isOwner || actor.projectRoles.includes('project_admin');
   if (!isManager) throw new JinxedError('FORBIDDEN', 'not permitted', { reason: 'ROLE_REQUIRED' });
-  const raises =
-    LEVEL[def.id] > LEVEL[current.preset] ||
-    (scope.enabled && !current.externalActionScope.enabled) ||
-    (scope.enabled && targets.some((t) => !current.externalActionScope.targets.includes(t)));
-  if (raises && !isOwner) {
+  const next: AutonomyProfile = {
+    revision: current.revision + 1,
+    preset: def.id,
+    presetVersion: def.version,
+    externalActionScope: { enabled: scope.enabled, targets },
+  };
+  if (isLoosening(current, next) && !isOwner) {
     throw new JinxedError(
       'FORBIDDEN',
       'raising autonomy or widening the external scope requires project_owner',
@@ -162,12 +164,20 @@ export function validateProfileChange(
       },
     );
   }
-  return {
-    revision: current.revision + 1,
-    preset: def.id,
-    presetVersion: def.version,
-    externalActionScope: { enabled: scope.enabled, targets },
-  };
+  return next;
+}
+
+/**
+ * True when `next` grants anything `current` did not: a higher preset, enabling external actions or adding an
+ * external target. Loosening changes are governance actions (§12: external approval); tightening is direct.
+ */
+export function isLoosening(current: AutonomyProfile, next: AutonomyProfile): boolean {
+  const scope = next.externalActionScope;
+  return (
+    LEVEL[next.preset] > LEVEL[current.preset] ||
+    (scope.enabled && !current.externalActionScope.enabled) ||
+    (scope.enabled && scope.targets.some((t) => !current.externalActionScope.targets.includes(t)))
+  );
 }
 
 export function describePresets() {

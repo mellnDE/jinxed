@@ -8,6 +8,7 @@ import { createPrincipalDirectory, listMigrations } from '@jinxed/persistence';
 import { buildApp } from '../../apps/api/src/app';
 import { generateOpenApi, serializeOpenApi } from '../../apps/api/src/openapi';
 import { createTestDatabase, type TestDatabase } from '../support/db';
+import { FakeSecretBroker } from '@jinxed/secret-broker';
 
 interface Operation {
   responses: Record<string, unknown>;
@@ -116,6 +117,7 @@ describe('migrations on an empty database', () => {
           pool: db.appPool,
           authenticator: createDevAuthenticator('test', true),
           directory: createPrincipalDirectory(db.appPool),
+          secrets: new FakeSecretBroker(),
         },
       });
       // empty DB: nobody is known → 401

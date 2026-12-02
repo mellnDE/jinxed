@@ -2,8 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import type { ApiContext } from './context';
 import { authenticateRequest, flushDenials } from './access';
 import { ErrorBody } from './schemas';
+import { actionRoutes } from './routes/actions';
 import { assignmentRoutes } from './routes/assignments';
 import { eventRoutes } from './routes/events';
+import { governanceRoutes } from './routes/governance';
 import { memberRoutes } from './routes/members';
 import { orchestrationRoutes } from './routes/orchestration';
 import { orgRoutes } from './routes/orgs';
@@ -34,5 +36,7 @@ export function v1Plugin(ctx: ApiContext) {
     orchestrationRoutes(app, ctx);
     assignmentRoutes(app, ctx);
     eventRoutes(app, ctx);
+    governanceRoutes(app, ctx);
+    actionRoutes(app, ctx);
   };
 }

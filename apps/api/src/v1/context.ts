@@ -1,4 +1,6 @@
+import type { ActionBroker } from '@jinxed/action-broker';
 import type { AuthzPrincipal } from '@jinxed/authz';
+import type { SecretBroker } from '@jinxed/secret-broker';
 import type { Authenticator, PrincipalDirectory } from '@jinxed/identity';
 import type { Logger } from '@jinxed/observability';
 import type pg from 'pg';
@@ -24,6 +26,8 @@ export interface ApiDeps {
   pool: pg.Pool;
   authenticator: Authenticator;
   directory: PrincipalDirectory;
+  /** Secret Broker port (fake in dev/test; production fails closed without a backend, ADR-0007). */
+  secrets: SecretBroker;
   sse?: Partial<SseOptions>;
   rateLimit?: { max: number; timeWindowMs: number };
 }
@@ -34,6 +38,7 @@ export interface ApiContext {
   authenticator: Authenticator;
   directory: PrincipalDirectory;
   sse: SseOptions;
+  broker: ActionBroker;
 }
 
 /** A denial to be written to the tamper-evident audit store when the response is sent (own transaction). */

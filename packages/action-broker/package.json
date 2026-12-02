@@ -1,0 +1,18 @@
+{
+  "name": "@jinxed/action-broker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/audit": "workspace:*",
+    "@jinxed/autonomy-manager": "workspace:*",
+    "@jinxed/contracts": "workspace:*",
+    "@jinxed/observability": "workspace:*",
+    "@jinxed/persistence": "workspace:*",
+    "@jinxed/policy-engine": "workspace:*",
+    "@jinxed/secret-broker": "workspace:*"
+  }
+}

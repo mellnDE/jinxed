@@ -2,6 +2,7 @@ import { loadConfig, loadEnv } from '@jinxed/config';
 import { createAuthenticator } from '@jinxed/identity';
 import { createLogger } from '@jinxed/observability';
 import { createPool, createPrincipalDirectory } from '@jinxed/persistence';
+import { createSecretBroker } from '@jinxed/secret-broker';
 import { buildApp } from './app';
 import { createS3Client, dependencyChecks } from './dependencies';
 
@@ -12,12 +13,14 @@ const logger = createLogger({
 });
 // Fail closed at startup if no acceptable authenticator exists for this profile.
 const auth = createAuthenticator({ profile: cfg.profile, devAuth: cfg.devAuth });
+// Fails closed in production: no secret backend is configured yet (operator decision, ADR-0007).
+const secrets = createSecretBroker({ profile: cfg.profile });
 const pool = createPool(cfg.db.appUrl);
 const s3 = createS3Client(cfg);
 const app = buildApp({
   logger,
   checks: dependencyChecks(cfg, pool, s3),
-  api: { pool, authenticator: auth, directory: createPrincipalDirectory(pool) },
+  api: { pool, authenticator: auth, directory: createPrincipalDirectory(pool), secrets },
 });
 
 await app.listen({ host: cfg.api.host, port: cfg.api.port });

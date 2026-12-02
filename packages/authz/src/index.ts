@@ -58,6 +58,12 @@ export interface AuthzResource {
 const ALL_ORG: readonly OrgRole[] = ORG_ROLES;
 const ALL_PROJECT: readonly ProjectRole[] = PROJECT_ROLES;
 const PROJECT_MANAGERS: readonly ProjectRole[] = ['project_owner', 'project_admin'];
+const PROJECT_WRITERS: readonly ProjectRole[] = [
+  'project_owner',
+  'project_admin',
+  'operator',
+  'contributor',
+];
 
 type Rule =
   | { scope: 'authenticated' }
@@ -82,6 +88,10 @@ type Rule =
  * - project.orchestration.update, project.assignments.create: insert policies (project_owner/project_admin);
  * - project.members.manage: SECURITY DEFINER add/change_project_member (owner/admin, owner-only owner grants,
  *   no self-change, last owner kept).
+ * - WP-03 (0008/0009): policy/binding, autonomy profile, kill switch, secret ref inserts (insert policies:
+ *   owner/admin, human only; kill switch engage also operator); approvals decide/revoke/consume (SECURITY DEFINER,
+ *   no self-approval); artifact/context writes and grants (insert policies + per-read grant/permission checks).
+ *   `project.actions.submit` is open to every member: the POLICY ENGINE (roles per action, §8.3) is the gate.
  * NOT re-checked in the DB (API-only): `blockedWhenReadOnly` for child rows (orchestration profiles, assignments,
  * memberships of an ARCHIVED project) and the principal-kind rule.
  */
@@ -121,6 +131,56 @@ export const ACTION_MATRIX = {
     blockedWhenReadOnly: true,
   },
   'project.events.subscribe': { scope: 'project', projectRoles: ALL_PROJECT },
+  // WP-03: policy, autonomy, kill switch, action broker, approvals, artifacts, contexts.
+  'project.policy.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.policy.manage': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.autonomy.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.autonomy.update': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.killswitch.engage': {
+    scope: 'project',
+    projectRoles: ['project_owner', 'project_admin', 'operator'],
+  },
+  'project.killswitch.release': { scope: 'project', projectRoles: PROJECT_MANAGERS },
+  'project.actions.submit': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.approvals.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.approvals.decide': {
+    scope: 'project',
+    projectRoles: ['project_owner', 'project_admin', 'reviewer'],
+  },
+  'project.approvals.revoke': {
+    scope: 'project',
+    projectRoles: [...PROJECT_WRITERS, 'reviewer'],
+  },
+  'project.artifacts.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.artifacts.write': {
+    scope: 'project',
+    projectRoles: PROJECT_WRITERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.artifacts.grant': {
+    scope: 'project',
+    projectRoles: PROJECT_WRITERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.contexts.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.contexts.write': {
+    scope: 'project',
+    projectRoles: PROJECT_WRITERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.contexts.manage': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
 } as const satisfies Record<string, Rule>;
 
 export type Action = keyof typeof ACTION_MATRIX;

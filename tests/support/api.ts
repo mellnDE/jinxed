@@ -2,6 +2,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createDevAuthenticator, DEV_USER_HEADER } from '@jinxed/identity';
 import { createLogger } from '@jinxed/observability';
 import { createPrincipalDirectory, SEED } from '@jinxed/persistence';
+import { FakeSecretBroker } from '@jinxed/secret-broker';
 import { buildApp } from '../../apps/api/src/app';
 import type { SseOptions } from '../../apps/api/src/v1/context';
 import { createTestDatabase, type TestDatabase } from './db';
@@ -20,6 +21,10 @@ export interface TestApi {
   db: TestDatabase;
   app: FastifyInstance;
   logs: Record<string, unknown>[];
+  /** Raw log lines exactly as written to the sink (for leak scans). */
+  rawLogs: string[];
+  /** The fake Secret Broker wired into this API (register refs; read canaries for leak tests). */
+  secrets: FakeSecretBroker;
   /** Client authenticated as a seeded fictional dev user (or any raw subject string). */
   as(user: SeedUser | { subject: string }): Client;
   anonymous: Client;
@@ -36,9 +41,17 @@ export async function createTestApi(
 ): Promise<TestApi> {
   const db = await createTestDatabase({ seed: true });
   const logs: Record<string, unknown>[] = [];
+  const rawLogs: string[] = [];
+  const secrets = new FakeSecretBroker();
   const up = async () => true;
   const app = buildApp({
-    logger: createLogger({ level: 'debug', sink: (l) => logs.push(JSON.parse(l)) }),
+    logger: createLogger({
+      level: 'debug',
+      sink: (l) => {
+        rawLogs.push(l);
+        logs.push(JSON.parse(l));
+      },
+    }),
     checks: { postgres: up, nats: up, objectStorage: up },
     api: {
       pool: db.appPool,
@@ -46,6 +59,7 @@ export async function createTestApi(
       directory: createPrincipalDirectory(db.appPool),
       sse: { pollIntervalMs: 100, maxStreamMs: 1500, ...opts.sse },
       rateLimit: opts.rateLimit ?? { max: 100_000, timeWindowMs: 60_000 },
+      secrets,
     },
   });
   await app.ready();
@@ -72,6 +86,8 @@ export async function createTestApi(
     db,
     app,
     logs,
+    rawLogs,
+    secrets,
     as: (u) => client(typeof u === 'string' ? SEED.users[u].subject : u.subject),
     anonymous: client(null),
     async close() {

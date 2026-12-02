@@ -35,7 +35,7 @@ export const ErrorBody = Type.Object(
   { $id: 'ErrorBody' },
 );
 /** Shared component reference (registered once with app.addSchema in the v1 plugin). */
-const ErrorRef = Type.Unsafe<Static<typeof ErrorBody>>({ $ref: 'ErrorBody#' });
+export const ErrorRef = Type.Unsafe<Static<typeof ErrorBody>>({ $ref: 'ErrorBody#' });
 
 export const PageQuery = Type.Object(
   {

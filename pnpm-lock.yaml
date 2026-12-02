@@ -53,12 +53,18 @@ importers:
       '@fastify/swagger':
         specifier: 9.9.5
         version: 9.9.5
+      '@jinxed/action-broker':
+        specifier: workspace:*
+        version: link:../../packages/action-broker
       '@jinxed/audit':
         specifier: workspace:*
         version: link:../../packages/audit
       '@jinxed/authz':
         specifier: workspace:*
         version: link:../../packages/authz
+      '@jinxed/autonomy-manager':
+        specifier: workspace:*
+        version: link:../../packages/autonomy-manager
       '@jinxed/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -77,6 +83,12 @@ importers:
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence
+      '@jinxed/policy-engine':
+        specifier: workspace:*
+        version: link:../../packages/policy-engine
+      '@jinxed/secret-broker':
+        specifier: workspace:*
+        version: link:../../packages/secret-broker
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41
@@ -139,6 +151,30 @@ importers:
       '@jinxed/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+
+  packages/action-broker:
+    dependencies:
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@jinxed/autonomy-manager':
+        specifier: workspace:*
+        version: link:../autonomy-manager
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+      '@jinxed/policy-engine':
+        specifier: workspace:*
+        version: link:../policy-engine
+      '@jinxed/secret-broker':
+        specifier: workspace:*
+        version: link:../secret-broker
 
   packages/api-client:
     devDependencies:
@@ -243,6 +279,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.940.0
         version: 3.940.0
+      '@jinxed/action-broker':
+        specifier: workspace:*
+        version: link:../packages/action-broker
       '@jinxed/api':
         specifier: workspace:*
         version: link:../apps/api
@@ -255,6 +294,9 @@ importers:
       '@jinxed/authz':
         specifier: workspace:*
         version: link:../packages/authz
+      '@jinxed/autonomy-manager':
+        specifier: workspace:*
+        version: link:../packages/autonomy-manager
       '@jinxed/config':
         specifier: workspace:*
         version: link:../packages/config
@@ -273,6 +315,12 @@ importers:
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../packages/persistence
+      '@jinxed/policy-engine':
+        specifier: workspace:*
+        version: link:../packages/policy-engine
+      '@jinxed/secret-broker':
+        specifier: workspace:*
+        version: link:../packages/secret-broker
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41

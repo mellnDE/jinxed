@@ -5,6 +5,7 @@ import {
   DEFAULT_PROFILE,
   PRESETS,
   describePresets,
+  isLoosening,
   toAutonomyLayer,
   validateProfileChange,
   type AutonomyProfile,
@@ -190,5 +191,32 @@ describe('profile changes', () => {
       ['autonomous', 'unavailable'],
       ['yolo', 'unavailable'],
     ]);
+  });
+});
+
+describe('isLoosening', () => {
+  const base = DEFAULT_PROFILE;
+  const p = (preset: 'observe' | 'assist' | 'supervised', enabled: boolean, targets: string[]) => ({
+    revision: 1,
+    preset,
+    presetVersion: 1,
+    externalActionScope: { enabled, targets },
+  });
+  it('raising the preset, enabling external actions or adding a target loosens', () => {
+    expect(isLoosening(p('observe', false, []), p('assist', false, []))).toBe(true);
+    expect(isLoosening(base, p('supervised', true, []))).toBe(true);
+    expect(
+      isLoosening(p('supervised', true, ['fake:a']), p('supervised', true, ['fake:a', 'fake:b'])),
+    ).toBe(true);
+  });
+  it('lowering, disabling or removing targets does not loosen', () => {
+    expect(isLoosening(base, p('observe', false, []))).toBe(false);
+    expect(isLoosening(p('supervised', true, ['fake:a']), p('supervised', false, ['fake:a']))).toBe(
+      false,
+    );
+    expect(
+      isLoosening(p('supervised', true, ['fake:a', 'fake:b']), p('supervised', true, ['fake:a'])),
+    ).toBe(false);
+    expect(isLoosening(base, base)).toBe(false);
   });
 });
