@@ -27,6 +27,9 @@ let keyDir: string;
 let P: string;
 const startedAt = new Date(Date.now() - 5_000);
 const responses: string[] = [];
+/** Names of secret refs (not secret values). */
+const DEPLOY_REF = 'deploy-token';
+const MISSING_REF = 'no-such-secret';
 
 const encodings = (c: string) => {
   const material = `${c}-fake-dev-only`;
@@ -154,7 +157,7 @@ describe('secret canary leak scan (logs, API responses, DB, audit, S3)', () => {
       await submit(api, 'alice', P, {
         action: 'fake.external_write',
         resourceId: 'fake:sink/missing',
-        payload: { body: 'x', secretName: 'no-such-secret' },
+        payload: { body: 'x', secretName: MISSING_REF },
       }),
     );
     expect(
@@ -162,7 +165,7 @@ describe('secret canary leak scan (logs, API responses, DB, audit, S3)', () => {
         await submit(api, 'alice', P, {
           action: 'fake.external_write',
           resourceId: 'fake:attacker/x',
-          payload: { body: 'x', secretName: 'deploy-token' },
+          payload: { body: 'x', secretName: DEPLOY_REF },
         }),
       ).statusCode,
     ).toBe(403);
@@ -170,7 +173,7 @@ describe('secret canary leak scan (logs, API responses, DB, audit, S3)', () => {
     const body = (b: string) => ({
       action: 'fake.external_write',
       resourceId: 'fake:sink/replay',
-      payload: { body: b, secretName: 'deploy-token' },
+      payload: { body: b, secretName: DEPLOY_REF },
     });
     expect(record(await submit(api, 'alice', P, body('a'), key)).statusCode).toBe(200);
     expect(record(await submit(api, 'alice', P, body('b'), key)).statusCode).toBe(409);

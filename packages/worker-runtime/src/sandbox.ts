@@ -49,7 +49,7 @@ const SHELLS = new Set([
   'pwsh',
 ]);
 const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
-const SECRETISH = /(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE|CREDENTIAL|AUTH)/;
+const SECRETISH = /(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE|CREDENTIAL|AUTH)/; // secret-scan:allow regex source, not a credential
 
 export function validateSandboxSpec(spec: SandboxSpec): void {
   if (!Array.isArray(spec.argv) || spec.argv.length === 0 || spec.argv.length > 256) {

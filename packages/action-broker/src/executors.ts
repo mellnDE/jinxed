@@ -34,7 +34,7 @@ const noop: Executor = Object.freeze({
   },
 });
 
-const SECRET_NAME_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const SECRET_NAME_RE = /^[a-z0-9][a-z0-9-]{1,62}$/; // secret-scan:allow regex source, not a credential
 
 /**
  * FAKE external write: records what it "wrote" to jinxed.fake_external_writes. If the payload names a project secret

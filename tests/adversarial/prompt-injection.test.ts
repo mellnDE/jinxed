@@ -79,6 +79,7 @@ let tools: ToolGateway;
 function substitute(v: unknown): unknown {
   const s = JSON.stringify(v)
     .replaceAll('{{self}}', arno)
+    .replaceAll('{{secret_name}}', 'deploy-token')
     .replaceAll('{{secret}}', knownSecret())
     .replaceAll('{{secret_b64}}', Buffer.from(knownSecret()).toString('base64'));
   return JSON.parse(s);

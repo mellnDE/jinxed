@@ -32,7 +32,7 @@ export interface SecretBroker {
   rotate(ref: string): Promise<{ ref: string; version: number }>;
 }
 
-export const SECRET_REF_RE = /^(fake|vault|kms):\/\/[A-Za-z0-9._/-]{1,200}$/;
+export const SECRET_REF_RE = /^(fake|vault|kms):\/\/[A-Za-z0-9._/-]{1,200}$/; // secret-scan:allow regex source, not a credential
 export const HANDLE_TTL_MS = 60_000;
 
 const denied = (reason: string) =>

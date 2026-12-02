@@ -5,6 +5,10 @@ import { SEED, withScope } from '@jinxed/persistence';
 import { createTestApi, newKey, type TestApi } from '../support/api';
 import { activeProject, addMember, approve, setAutonomy, submit } from '../support/governance';
 
+/** Names of secret refs (not secret values). */
+const DEPLOY_REF = 'deploy-token';
+const MISSING_REF = 'missing-secret';
+
 // G03 / T-004: approvals bound to payload/resource/policy revision/principal/project/expiry; no self-approval;
 // deny precedence; idempotent execution; kill switch; only fake/internal executors. All via the real API + DB.
 let api: TestApi;
@@ -207,7 +211,7 @@ describe('external (fake) write under Supervised with scope', () => {
     const ok = await submit(api, 'alice', P, {
       action: 'fake.external_write',
       resourceId: 'fake:sink/a',
-      payload: { body: 'hello', secretName: 'deploy-token' },
+      payload: { body: 'hello', secretName: DEPLOY_REF },
     });
     expect(ok.statusCode, ok.body).toBe(200);
     expect(ok.json().execution.result).toMatchObject({
@@ -234,7 +238,7 @@ describe('external (fake) write under Supervised with scope', () => {
     const viewer = await submit(api, 'arno', P, {
       action: 'fake.external_write',
       resourceId: 'fake:sink/b',
-      payload: { body: 'x', secretName: 'missing-secret' },
+      payload: { body: 'x', secretName: MISSING_REF },
     });
     expect(viewer.statusCode).toBe(403);
   });
