@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@jinxed/api-client": "workspace:*",
     "next": "15.5.6",
     "react": "19.1.1",
     "react-dom": "19.1.1"

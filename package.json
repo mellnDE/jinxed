@@ -35,7 +35,8 @@
     "contracts:export": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/contracts/src/cli/export-schemas.ts",
     "smoke:dist": "node scripts/smoke-dist.mjs",
     "contracts:manifest": "tsx packages/contracts/src/cli/write-manifest.ts",
-    "api:openapi": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/api/src/cli/openapi.ts"
+    "api:openapi": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/api/src/cli/openapi.ts",
+    "api:client": "tsx packages/api-client/src/cli/generate.ts"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

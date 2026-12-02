@@ -5,3 +5,4 @@ artifacts/
 dist/
 packages/contracts/schemas/
 docs/api/openapi.json
+packages/api-client/src/schema.ts

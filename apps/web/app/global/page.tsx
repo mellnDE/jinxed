@@ -1,13 +1,6 @@
 import Link from 'next/link';
 import { Wordmark } from '../wordmark';
-import {
-  api,
-  type ApiFailure,
-  type Org,
-  type Page,
-  type ProjectSummary,
-  type Workspace,
-} from '../lib/api';
+import { call, type ApiFailure, type ProjectSummary } from '../lib/api';
 import { currentDevUser, devAuthUiEnabled } from '../lib/dev-auth';
 import { DevUserSelector, StateBox } from '../lib/ui';
 
@@ -22,14 +15,24 @@ interface Row extends ProjectSummary {
 async function loadProjects(): Promise<
   { ok: true; rows: Row[]; canCreate: boolean } | { ok: false; failure: ApiFailure }
 > {
-  const orgs = await api<Page<Org>>('/organizations?limit=200');
+  const orgs = await call((c) => c.get('/api/v1/organizations', { query: { limit: 200 } }));
   if (!orgs.ok) return { ok: false, failure: orgs };
   const rows: Row[] = [];
   for (const org of orgs.data.items) {
-    const ws = await api<Page<Workspace>>(`/organizations/${org.id}/workspaces?limit=200`);
+    const ws = await call((c) =>
+      c.get('/api/v1/organizations/{orgId}/workspaces', {
+        path: { orgId: org.id },
+        query: { limit: 200 },
+      }),
+    );
     if (!ws.ok) return { ok: false, failure: ws };
     for (const w of ws.data.items) {
-      const ps = await api<Page<ProjectSummary>>(`/workspaces/${w.id}/projects?limit=200`);
+      const ps = await call((c) =>
+        c.get('/api/v1/workspaces/{workspaceId}/projects', {
+          path: { workspaceId: w.id },
+          query: { limit: 200 },
+        }),
+      );
       if (!ps.ok) return { ok: false, failure: ps };
       for (const p of ps.data.items) rows.push({ ...p, orgName: org.name, workspaceName: w.name });
     }

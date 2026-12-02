@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Workspace package shipped as TypeScript sources (generated API types + thin fetch wrapper).
+  transpilePackages: ['@jinxed/api-client'],
   async headers() {
     return [
       {

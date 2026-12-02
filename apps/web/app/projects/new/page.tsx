@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { Wordmark } from '../../wordmark';
-import { api, type Org, type Page, type Workspace } from '../../lib/api';
+import { call, type Workspace } from '../../lib/api';
 import { currentDevUser } from '../../lib/dev-auth';
 import { DevUserSelector, StateBox } from '../../lib/ui';
 import { createProject } from './actions';
@@ -37,7 +37,7 @@ export default async function NewProject({
       </StateBox>
     );
   } else {
-    const orgs = await api<Page<Org>>('/organizations?limit=200');
+    const orgs = await call((c) => c.get('/api/v1/organizations', { query: { limit: 200 } }));
     if (!orgs.ok) {
       body = (
         <StateBox tone="error" title="Error:">
@@ -51,7 +51,12 @@ export default async function NewProject({
       const workspaces: (Workspace & { orgName: string })[] = [];
       let failed: string | null = null;
       for (const o of creatable) {
-        const ws = await api<Page<Workspace>>(`/organizations/${o.id}/workspaces?limit=200`);
+        const ws = await call((c) =>
+          c.get('/api/v1/organizations/{orgId}/workspaces', {
+            path: { orgId: o.id },
+            query: { limit: 200 },
+          }),
+        );
         if (!ws.ok) failed = ws.code;
         else for (const w of ws.data.items) workspaces.push({ ...w, orgName: o.name });
       }

@@ -6,6 +6,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.940.0",
     "@jinxed/api": "workspace:*",
+    "@jinxed/api-client": "workspace:*",
     "@jinxed/authz": "workspace:*",
     "@jinxed/config": "workspace:*",
     "@jinxed/contracts": "workspace:*",
