@@ -1,0 +1,16 @@
+{
+  "$id": "TaskInputSnapshot",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "version": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  },
+  "required": ["version", "hash"]
+}

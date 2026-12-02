@@ -1,11 +1,20 @@
 # ADR register
 
-| ADR                                        | Title                                                 | Status   | Date       |
-| ------------------------------------------ | ----------------------------------------------------- | -------- | ---------- |
-| [0001](0001-native-core.md)                | Native jinxed core; AX only as optional adapter       | Accepted | 2026-12-02 |
-| [0002](0002-technical-baseline.md)         | Technical baseline, pinned versions, deviations       | Accepted | 2026-12-02 |
-| [0003](0003-project-scoping-rls.md)        | Project scoping: transaction-local scope + forced RLS | Accepted | 2026-12-02 |
-| [0013](0013-development-review-process.md) | Development review process and its limits             | Accepted | 2026-12-02 |
+| ADR                                        | Title                                                            | Status                  | Date       |
+| ------------------------------------------ | ---------------------------------------------------------------- | ----------------------- | ---------- |
+| [0001](0001-native-core.md)                | Native jinxed core; AX only as optional adapter                  | Accepted                | 2026-12-02 |
+| [0002](0002-technical-baseline.md)         | Technical baseline, pinned versions, deviations                  | Accepted                | 2026-12-02 |
+| [0003](0003-project-scoping-rls.md)        | Project scoping: transaction-local scope + forced RLS            | Accepted                | 2026-12-02 |
+| [0004](0004-event-consistency.md)          | Event consistency: Postgres canonical + outbox/inbox + JetStream | Accepted                | 2026-12-02 |
+| [0005](0005-identity.md)                   | Identity: OIDC, dev identities non-prod only, service principals | Accepted (IdP open)     | 2026-12-02 |
+| [0006](0006-sandbox-tiers.md)              | Sandbox tiers                                                    | Accepted                | 2026-12-02 |
+| [0007](0007-secret-manager.md)             | Secret broker                                                    | Accepted (backend open) | 2026-12-02 |
+| [0008](0008-retention.md)                  | Retention and classification defaults                            | Proposed (operator)     | 2026-12-02 |
+| [0009](0009-audit-anchor.md)               | Audit integrity anchor                                           | Accepted (WORM open)    | 2026-12-02 |
+| [0010](0010-protected-actions.md)          | Protected actions and paths                                      | Accepted                | 2026-12-02 |
+| [0011](0011-verification-profiles.md)      | Verification profiles                                            | Accepted                | 2026-12-02 |
+| [0012](0012-api-schema-versioning.md)      | API and schema versioning                                        | Accepted                | 2026-12-02 |
+| [0013](0013-development-review-process.md) | Development review process and its limits                        | Accepted                | 2026-12-02 |
 
 Operator decisions (spec §21) are recorded as _open_ until an authorized operator decides; agents never
 record agreement on the operator's behalf.

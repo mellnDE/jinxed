@@ -31,7 +31,8 @@
     "audit:verify": "node scripts/run-suite.mjs audit-verify",
     "secrets:scan": "node scripts/secret-scan.mjs",
     "ci:check": "node scripts/ci-check.mjs",
-    "storage:init": "tsx apps/api/src/cli/storage-init.ts"
+    "storage:init": "tsx apps/api/src/cli/storage-init.ts",
+    "contracts:export": "tsx packages/contracts/src/cli/export-schemas.ts"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

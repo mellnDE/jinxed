@@ -1,0 +1,141 @@
+{
+  "$id": "CreateTaskInput",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "title": {
+      "minLength": 1,
+      "maxLength": 300,
+      "type": "string"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "const": "general",
+          "type": "string"
+        },
+        {
+          "const": "software",
+          "type": "string"
+        }
+      ]
+    },
+    "input": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "goal": {
+          "minLength": 1,
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "details": {
+          "maxLength": 100000,
+          "type": "string"
+        }
+      },
+      "required": ["goal"]
+    },
+    "acceptanceCriteria": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "minLength": 1,
+        "maxLength": 2000,
+        "type": "string"
+      }
+    },
+    "parentTaskId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "dependencyIds": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "format": "uuid",
+        "pattern": "^[0-9a-fA-F-]{36}$",
+        "type": "string"
+      }
+    },
+    "requestedCapabilities": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "maxLength": 100,
+        "type": "string"
+      }
+    },
+    "priority": {
+      "minimum": 0,
+      "maximum": 100,
+      "type": "integer"
+    },
+    "riskClass": {
+      "$id": "RiskClass",
+      "anyOf": [
+        {
+          "const": "low",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "type": "string"
+        },
+        {
+          "const": "critical",
+          "type": "string"
+        }
+      ]
+    },
+    "classification": {
+      "$id": "Classification",
+      "anyOf": [
+        {
+          "const": "public",
+          "type": "string"
+        },
+        {
+          "const": "internal",
+          "type": "string"
+        },
+        {
+          "const": "confidential",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "type": "string"
+        }
+      ]
+    },
+    "repositoryId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "inputArtifactRefs": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "verificationProfile": {
+      "maxLength": 100,
+      "type": "string"
+    },
+    "timeoutSeconds": {
+      "minimum": 1,
+      "maximum": 86400,
+      "type": "integer"
+    }
+  },
+  "required": ["title", "kind", "input", "acceptanceCriteria"]
+}

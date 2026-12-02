@@ -1,0 +1,258 @@
+{
+  "$id": "AgentResult",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "status": {
+      "anyOf": [
+        {
+          "const": "succeeded",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "type": "string"
+        },
+        {
+          "const": "cancelled",
+          "type": "string"
+        },
+        {
+          "const": "timed_out",
+          "type": "string"
+        }
+      ]
+    },
+    "attemptId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "sessionId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "providerSessionId": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "outputArtifactRefs": {
+      "maxItems": 256,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "claimRefs": {
+      "maxItems": 256,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "errorClass": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "const": "transient",
+              "type": "string"
+            },
+            {
+              "const": "timeout",
+              "type": "string"
+            },
+            {
+              "const": "permission",
+              "type": "string"
+            },
+            {
+              "const": "policy_denied",
+              "type": "string"
+            },
+            {
+              "const": "functional",
+              "type": "string"
+            },
+            {
+              "const": "malformed_output",
+              "type": "string"
+            },
+            {
+              "const": "crashed",
+              "type": "string"
+            },
+            {
+              "const": "cancelled",
+              "type": "string"
+            },
+            {
+              "const": "unsupported",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "usage": {
+      "anyOf": [
+        {
+          "$id": "Usage",
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "inputTokens": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "outputTokens": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "costMicros": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "currency": {
+              "anyOf": [
+                {
+                  "minLength": 3,
+                  "maxLength": 3,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "priceRevision": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "const": "actual",
+                  "type": "string"
+                },
+                {
+                  "const": "estimated",
+                  "type": "string"
+                },
+                {
+                  "const": "unknown",
+                  "type": "string"
+                },
+                {
+                  "const": "fake",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "required": [
+            "inputTokens",
+            "outputTokens",
+            "costMicros",
+            "currency",
+            "priceRevision",
+            "source"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "harness": {
+          "type": "string"
+        },
+        "harnessVersion": {
+          "type": "string"
+        },
+        "modelFamily": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fake": {
+          "type": "boolean"
+        },
+        "completedAt": {
+          "format": "date-time",
+          "maxLength": 40,
+          "type": "string"
+        }
+      },
+      "required": ["harness", "harnessVersion", "modelFamily", "model", "fake", "completedAt"]
+    }
+  },
+  "required": [
+    "status",
+    "attemptId",
+    "sessionId",
+    "providerSessionId",
+    "outputArtifactRefs",
+    "claimRefs",
+    "errorClass",
+    "usage",
+    "provenance"
+  ]
+}

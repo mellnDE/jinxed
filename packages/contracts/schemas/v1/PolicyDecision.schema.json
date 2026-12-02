@@ -1,0 +1,46 @@
+{
+  "$id": "PolicyDecision",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "effect": {
+      "anyOf": [
+        {
+          "const": "ALLOW",
+          "type": "string"
+        },
+        {
+          "const": "DENY",
+          "type": "string"
+        },
+        {
+          "const": "REQUIRE_APPROVAL",
+          "type": "string"
+        }
+      ]
+    },
+    "policyRevision": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "reasonCodes": {
+      "type": "array",
+      "items": {
+        "pattern": "^[A-Z][A-Z0-9_]*$",
+        "type": "string"
+      }
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "expiresAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    }
+  },
+  "required": ["effect", "policyRevision", "reasonCodes", "obligations"]
+}

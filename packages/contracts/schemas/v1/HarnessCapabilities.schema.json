@@ -1,0 +1,58 @@
+{
+  "$id": "HarnessCapabilities",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "streaming": {
+      "type": "boolean"
+    },
+    "resume": {
+      "type": "boolean"
+    },
+    "interrupt": {
+      "type": "boolean"
+    },
+    "mediatedTools": {
+      "type": "boolean"
+    },
+    "nativeApprovals": {
+      "type": "boolean"
+    },
+    "usage": {
+      "type": "boolean"
+    },
+    "artifactExport": {
+      "type": "boolean"
+    },
+    "nativeSubagents": {
+      "type": "boolean"
+    },
+    "isolationMode": {
+      "anyOf": [
+        {
+          "const": "external-sandbox",
+          "type": "string"
+        },
+        {
+          "const": "provider-boundary",
+          "type": "string"
+        },
+        {
+          "const": "unverified",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "required": [
+    "streaming",
+    "resume",
+    "interrupt",
+    "mediatedTools",
+    "nativeApprovals",
+    "usage",
+    "artifactExport",
+    "nativeSubagents",
+    "isolationMode"
+  ]
+}

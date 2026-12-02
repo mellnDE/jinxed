@@ -1,0 +1,108 @@
+{
+  "$id": "ActionRequest",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "principalId": {
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9._:/@-]+$",
+      "type": "string"
+    },
+    "organizationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "projectId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "taskId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F-]{36}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "attemptId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F-]{36}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "action": {
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "maxLength": 100,
+      "type": "string"
+    },
+    "resourceId": {
+      "minLength": 1,
+      "maxLength": 300,
+      "type": "string"
+    },
+    "resourceVersion": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "payloadHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "riskClass": {
+      "$id": "RiskClass",
+      "anyOf": [
+        {
+          "const": "low",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "type": "string"
+        },
+        {
+          "const": "critical",
+          "type": "string"
+        }
+      ]
+    },
+    "classification": {
+      "maxLength": 40,
+      "type": "string"
+    },
+    "idempotencyKey": {
+      "minLength": 8,
+      "maxLength": 200,
+      "type": "string"
+    }
+  },
+  "required": [
+    "principalId",
+    "organizationId",
+    "projectId",
+    "taskId",
+    "attemptId",
+    "action",
+    "resourceId",
+    "payloadHash",
+    "riskClass",
+    "classification",
+    "idempotencyKey"
+  ]
+}

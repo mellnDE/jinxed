@@ -1,0 +1,179 @@
+{
+  "$id": "EventEnvelope",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "eventId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "type": {
+      "anyOf": [
+        {
+          "const": "project.created",
+          "type": "string"
+        },
+        {
+          "const": "project.paused",
+          "type": "string"
+        },
+        {
+          "const": "agent.assigned",
+          "type": "string"
+        },
+        {
+          "const": "session.started",
+          "type": "string"
+        },
+        {
+          "const": "task.state_changed",
+          "type": "string"
+        },
+        {
+          "const": "delegation.created",
+          "type": "string"
+        },
+        {
+          "const": "message.delivery_changed",
+          "type": "string"
+        },
+        {
+          "const": "artifact.created",
+          "type": "string"
+        },
+        {
+          "const": "artifact.grant_revoked",
+          "type": "string"
+        },
+        {
+          "const": "review.locked",
+          "type": "string"
+        },
+        {
+          "const": "verification.completed",
+          "type": "string"
+        },
+        {
+          "const": "policy.denied",
+          "type": "string"
+        },
+        {
+          "const": "approval.requested",
+          "type": "string"
+        },
+        {
+          "const": "action.executed",
+          "type": "string"
+        },
+        {
+          "const": "issue.synced",
+          "type": "string"
+        },
+        {
+          "const": "pr.created",
+          "type": "string"
+        },
+        {
+          "const": "pr.merged",
+          "type": "string"
+        },
+        {
+          "const": "finding.detected",
+          "type": "string"
+        },
+        {
+          "const": "maintenance.triggered",
+          "type": "string"
+        },
+        {
+          "const": "worker.offline",
+          "type": "string"
+        },
+        {
+          "const": "budget.exceeded",
+          "type": "string"
+        },
+        {
+          "const": "audit.checkpoint_created",
+          "type": "string"
+        }
+      ]
+    },
+    "schemaVersion": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "organizationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "projectId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F-]{36}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "actor": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "correlationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "causationId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F-]{36}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "occurredAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    },
+    "aggregateId": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "aggregateVersion": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "payload": {
+      "type": "object",
+      "patternProperties": {
+        "^(.*)$": {}
+      }
+    }
+  },
+  "required": [
+    "eventId",
+    "type",
+    "schemaVersion",
+    "organizationId",
+    "projectId",
+    "actor",
+    "correlationId",
+    "causationId",
+    "occurredAt",
+    "aggregateId",
+    "aggregateVersion",
+    "payload"
+  ]
+}

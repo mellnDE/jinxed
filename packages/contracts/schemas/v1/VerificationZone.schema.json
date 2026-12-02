@@ -1,0 +1,21 @@
+{
+  "$id": "VerificationZone",
+  "anyOf": [
+    {
+      "const": "A_EXECUTION",
+      "type": "string"
+    },
+    {
+      "const": "B_BLIND",
+      "type": "string"
+    },
+    {
+      "const": "C_ADVERSARIAL",
+      "type": "string"
+    },
+    {
+      "const": "D_ARBITRATION",
+      "type": "string"
+    }
+  ]
+}

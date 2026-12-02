@@ -1,0 +1,172 @@
+{
+  "$id": "AgentMessage",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "messageId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "organizationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "projectId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "taskId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "attemptId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "senderId": {
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9._:/@-]+$",
+      "type": "string"
+    },
+    "recipientId": {
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9._:/@-]+$",
+      "type": "string"
+    },
+    "senderSessionId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "recipientSessionId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "type": {
+      "anyOf": [
+        {
+          "const": "task",
+          "type": "string"
+        },
+        {
+          "const": "result",
+          "type": "string"
+        },
+        {
+          "const": "review",
+          "type": "string"
+        },
+        {
+          "const": "question",
+          "type": "string"
+        },
+        {
+          "const": "approval",
+          "type": "string"
+        },
+        {
+          "const": "notification",
+          "type": "string"
+        },
+        {
+          "const": "status",
+          "type": "string"
+        },
+        {
+          "const": "cancel",
+          "type": "string"
+        }
+      ]
+    },
+    "correlationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "causationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "idempotencyKey": {
+      "minLength": 8,
+      "maxLength": 200,
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "createdAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    },
+    "expiresAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    },
+    "classification": {
+      "$id": "Classification",
+      "anyOf": [
+        {
+          "const": "public",
+          "type": "string"
+        },
+        {
+          "const": "internal",
+          "type": "string"
+        },
+        {
+          "const": "confidential",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "type": "string"
+        }
+      ]
+    },
+    "payload": {},
+    "artifactRefs": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "pattern": "^artifact:[0-9a-fA-F-]{36}(@[0-9]+)?$",
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "messageId",
+    "organizationId",
+    "projectId",
+    "taskId",
+    "attemptId",
+    "senderId",
+    "recipientId",
+    "senderSessionId",
+    "recipientSessionId",
+    "type",
+    "correlationId",
+    "idempotencyKey",
+    "createdAt",
+    "classification",
+    "payload",
+    "artifactRefs"
+  ]
+}

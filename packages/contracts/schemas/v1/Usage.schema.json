@@ -1,0 +1,83 @@
+{
+  "$id": "Usage",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "inputTokens": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "outputTokens": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "costMicros": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "currency": {
+      "anyOf": [
+        {
+          "minLength": 3,
+          "maxLength": 3,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "priceRevision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "anyOf": [
+        {
+          "const": "actual",
+          "type": "string"
+        },
+        {
+          "const": "estimated",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "type": "string"
+        },
+        {
+          "const": "fake",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "required": ["inputTokens", "outputTokens", "costMicros", "currency", "priceRevision", "source"]
+}

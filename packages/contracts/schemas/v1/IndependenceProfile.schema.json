@@ -1,0 +1,63 @@
+{
+  "$id": "IndependenceProfile",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "sawExecutionSolution": {
+      "type": "boolean"
+    },
+    "sawExecutionPlan": {
+      "type": "boolean"
+    },
+    "independentSession": {
+      "type": "boolean"
+    },
+    "independentWorkspace": {
+      "type": "boolean"
+    },
+    "separateModelFamily": {
+      "anyOf": [
+        {
+          "const": "yes",
+          "type": "string"
+        },
+        {
+          "const": "no",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "type": "string"
+        }
+      ]
+    },
+    "independentSources": {
+      "anyOf": [
+        {
+          "const": "yes",
+          "type": "string"
+        },
+        {
+          "const": "no",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "type": "string"
+        }
+      ]
+    },
+    "contaminationDetected": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "sawExecutionSolution",
+    "sawExecutionPlan",
+    "independentSession",
+    "independentWorkspace",
+    "separateModelFamily",
+    "independentSources",
+    "contaminationDetected"
+  ]
+}

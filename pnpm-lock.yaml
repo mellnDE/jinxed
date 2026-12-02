@@ -121,7 +121,11 @@ importers:
 
   packages/config: {}
 
-  packages/contracts: {}
+  packages/contracts:
+    dependencies:
+      '@sinclair/typebox':
+        specifier: 0.34.41
+        version: 0.34.41
 
   packages/identity:
     dependencies:
@@ -177,6 +181,9 @@ importers:
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../packages/persistence
+      '@sinclair/typebox':
+        specifier: 0.34.41
+        version: 0.34.41
       nats:
         specifier: 2.29.3
         version: 2.29.3
@@ -1086,6 +1093,9 @@ packages:
     resolution: {integrity: sha512-dyv+ETPjCDTn03T5ZAnk+OvB+4+yg1onKgTb7jjv9LQ8KEwcvUkZmIPtNTdreULsKX0Amaod6C2W1iSFseTiwQ==}
     cpu: [x64]
     os: [win32]
+
+  '@sinclair/typebox@0.34.41':
+    resolution: {integrity: sha512-6gS8pZzSXdyRHTIqoqSVknxolr1kzfy4/CeDnrzsVz8TTIWUbOBr6gnzOmTYJ3eXQNh4IYHIGi5aIL7sOZ2G/g==}
 
   '@smithy/config-resolver@4.7.2':
     resolution: {integrity: sha512-Y1XfSefHIOub9762qm3ShafdlEE/Va8h3kLUeMq765fNeWeNLcOP2YUPr86H1SlyGwZTOqQ67RlBZPZ3k9Djgg==}
@@ -3456,6 +3466,8 @@ snapshots:
 
   '@rollup/rollup-win32-x64-msvc@4.69.3':
     optional: true
+
+  '@sinclair/typebox@0.34.41': {}
 
   '@smithy/config-resolver@4.7.2':
     dependencies:

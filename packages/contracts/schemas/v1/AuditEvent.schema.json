@@ -1,0 +1,160 @@
+{
+  "$id": "AuditEvent",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "eventId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "organizationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F-]{36}$",
+      "type": "string"
+    },
+    "projectId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F-]{36}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stream": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "occurredAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    },
+    "actor": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "action": {
+      "maxLength": 100,
+      "type": "string"
+    },
+    "resourceId": {
+      "maxLength": 300,
+      "type": "string"
+    },
+    "resourceVersion": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decision": {
+      "maxLength": 40,
+      "type": "string"
+    },
+    "reason": {
+      "type": "array",
+      "items": {
+        "maxLength": 100,
+        "type": "string"
+      }
+    },
+    "correlationId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F-]{36}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "causationId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F-]{36}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "policyRevision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "payloadDigest": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prevHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "eventHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "keyId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "eventId",
+    "organizationId",
+    "projectId",
+    "stream",
+    "sequence",
+    "occurredAt",
+    "actor",
+    "action",
+    "resourceId",
+    "resourceVersion",
+    "decision",
+    "reason",
+    "correlationId",
+    "causationId",
+    "policyRevision",
+    "payloadDigest",
+    "prevHash",
+    "eventHash",
+    "keyId"
+  ]
+}

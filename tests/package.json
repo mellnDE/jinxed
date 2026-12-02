@@ -12,7 +12,8 @@
     "@jinxed/observability": "workspace:*",
     "@jinxed/persistence": "workspace:*",
     "nats": "2.29.3",
-    "pg": "8.16.3"
+    "pg": "8.16.3",
+    "@sinclair/typebox": "0.34.41"
   },
   "devDependencies": {
     "@types/pg": "8.15.6"
