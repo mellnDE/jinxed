@@ -46,6 +46,21 @@ module.exports = {
       },
     },
     {
+      name: 'worker-runtime-no-db',
+      comment:
+        'The execution-plane runtime (path guard, egress, tool gateway, sandbox port; WP-03) never touches the DB.',
+      severity: 'error',
+      from: { path: '^packages/worker-runtime' },
+      to: {
+        path: [
+          'node_modules/pg/',
+          'node_modules/\\.pnpm/pg@',
+          'node_modules/\\.pnpm/pg-',
+          '^packages/persistence',
+        ],
+      },
+    },
+    {
       name: 'domain-contracts-pure',
       comment: 'contracts/domain are provider- and infrastructure-independent.',
       severity: 'error',
