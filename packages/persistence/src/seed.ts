@@ -69,6 +69,11 @@ export const SEED = {
       subject: 'vera',
       name: 'Vera (Acme viewer, no project, fictional)',
     },
+    nina: {
+      id: '00000000-0000-4000-8000-0000000000d1',
+      subject: 'nina',
+      name: 'Nina (no memberships at all, fictional)',
+    },
   },
 } as const;
 
