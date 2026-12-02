@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "jinxed-dev",
+      "credentials": [
+        { "accessKey": "jinxed-dev-access", "secretKey": "jinxed-dev-only-not-a-secret" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

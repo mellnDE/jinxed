@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigError, loadConfig, parseProfile } from './index';
+
+const base = {
+  JINXED_DB_APP_URL: 'postgres://jinxed_app:x@127.0.0.1:5432/jinxed',
+  JINXED_NATS_URL: 'nats://127.0.0.1:4222',
+  JINXED_S3_ENDPOINT: 'http://127.0.0.1:8333',
+  JINXED_S3_ACCESS_KEY: 'a',
+  JINXED_S3_SECRET_KEY: 'b',
+};
+
+describe('config', () => {
+  it('defaults to development with dev auth enabled', () => {
+    const c = loadConfig(base);
+    expect(c.profile).toBe('development');
+    expect(c.devAuth).toBe(true);
+  });
+  it('rejects dev auth in production (fail closed)', () => {
+    expect(() =>
+      loadConfig({ ...base, JINXED_PROFILE: 'production', JINXED_DEV_AUTH: 'enabled' }),
+    ).toThrow(ConfigError);
+  });
+  it('disables dev auth by default in production', () => {
+    expect(loadConfig({ ...base, JINXED_PROFILE: 'production' }).devAuth).toBe(false);
+  });
+  it('rejects dev placeholder credentials in production', () => {
+    expect(() =>
+      loadConfig({
+        ...base,
+        JINXED_PROFILE: 'production',
+        JINXED_S3_SECRET_KEY: 'jinxed-dev-only-not-a-secret',
+      }),
+    ).toThrow(/placeholder/);
+  });
+  it('rejects missing required values and invalid profiles', () => {
+    expect(() => loadConfig({ ...base, JINXED_DB_APP_URL: '' })).toThrow(/JINXED_DB_APP_URL/);
+    expect(() => parseProfile('prod')).toThrow(ConfigError);
+    expect(() => loadConfig({ ...base, JINXED_API_PORT: '99999' })).toThrow(/PORT/);
+  });
+});

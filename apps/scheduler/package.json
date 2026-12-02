@@ -1,0 +1,16 @@
+{
+  "name": "@jinxed/scheduler",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "node ../../scripts/build-app.mjs src/main.ts dist/main.js",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@jinxed/config": "workspace:*",
+    "@jinxed/observability": "workspace:*",
+    "@jinxed/persistence": "workspace:*"
+  }
+}

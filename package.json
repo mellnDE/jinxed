@@ -1,0 +1,49 @@
+{
+  "name": "jinxed",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12 <23"
+  },
+  "scripts": {
+    "infra:up": "docker compose up -d --wait postgres nats objectstore && pnpm storage:init",
+    "infra:down": "docker compose down",
+    "db:migrate": "tsx packages/persistence/src/cli/migrate.ts",
+    "db:seed:test": "tsx packages/persistence/src/cli/seed.ts",
+    "dev": "node scripts/dev.mjs",
+    "lint": "eslint . --max-warnings=0 && depcruise apps packages --config .dependency-cruiser.cjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @jinxed/web typecheck",
+    "build": "pnpm -r --filter './apps/*' build",
+    "test:unit": "vitest run --project unit --outputFile.junit=artifacts/test-reports/junit-unit.xml",
+    "test:integration": "vitest run --project integration --outputFile.junit=artifacts/test-reports/junit-integration.xml",
+    "test:contracts": "vitest run --project contracts --outputFile.junit=artifacts/test-reports/junit-contracts.xml",
+    "test:isolation": "vitest run --project isolation --outputFile.junit=artifacts/test-reports/junit-isolation.xml",
+    "test:security": "vitest run --project security --outputFile.junit=artifacts/test-reports/junit-security.xml",
+    "test:adversarial": "vitest run --project adversarial --outputFile.junit=artifacts/test-reports/junit-adversarial.xml",
+    "test:e2e": "node scripts/run-suite.mjs e2e",
+    "test:chaos": "vitest run --project chaos --outputFile.junit=artifacts/test-reports/junit-chaos.xml",
+    "test:load": "vitest run --project load --outputFile.junit=artifacts/test-reports/junit-load.xml",
+    "test:live": "node scripts/run-suite.mjs live",
+    "audit:verify": "node scripts/run-suite.mjs audit-verify",
+    "secrets:scan": "node scripts/secret-scan.mjs",
+    "ci:check": "node scripts/ci-check.mjs",
+    "storage:init": "tsx apps/api/src/cli/storage-init.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "22.20.7",
+    "dependency-cruiser": "16.10.4",
+    "esbuild": "0.25.12",
+    "eslint": "9.39.5",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "3.2.7",
+    "@types/pg": "8.15.6"
+  }
+}

@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+
+/* jinxed design tokens (spec §16.1). Dark-first; colour is never the only status signal. */
+:root {
+  --jx-bg: #0b1020;
+  --jx-surface: #131a2b;
+  --jx-elevated: #1c2540;
+  --jx-border: #2d3854;
+  --jx-primary: #8b7cff;
+  --jx-accent: #56a9ff;
+  --jx-text: #e8ecf5;
+  --jx-muted: #a3aec3;
+  --jx-success: #37c98c;
+  --jx-warning: #f3b44e;
+  --jx-danger: #f46b78;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--jx-bg);
+  --color-surface: var(--jx-surface);
+  --color-elevated: var(--jx-elevated);
+  --color-border: var(--jx-border);
+  --color-primary: var(--jx-primary);
+  --color-accent: var(--jx-accent);
+  --color-text: var(--jx-text);
+  --color-muted: var(--jx-muted);
+  --color-success: var(--jx-success);
+  --color-warning: var(--jx-warning);
+  --color-danger: var(--jx-danger);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  background: var(--jx-bg);
+  color: var(--jx-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--jx-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

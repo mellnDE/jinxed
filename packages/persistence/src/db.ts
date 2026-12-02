@@ -1,0 +1,67 @@
+import pg from 'pg';
+
+export type Queryable = Pick<pg.PoolClient, 'query'>;
+
+/**
+ * Trusted, server-derived scope for a single transaction. NEVER built from client payloads.
+ * Spec refs: §8.1 transaction-bound scope, pool reset; ADR-0003.
+ */
+export interface DbScope {
+  principalId: string;
+  organizationId?: string | undefined;
+  projectIds?: readonly string[] | undefined;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function assertUuid(v: string, what: string): void {
+  if (!UUID_RE.test(v)) throw new Error(`invalid ${what}`);
+}
+
+export function createPool(connectionString: string, max = 10): pg.Pool {
+  return new pg.Pool({ connectionString, max, idleTimeoutMillis: 30_000 });
+}
+
+/**
+ * Runs fn inside a transaction with transaction-local scope settings (set_config(..., true)).
+ * Settings vanish at COMMIT/ROLLBACK, so pooled connections never leak scope.
+ */
+export async function withScope<T>(
+  pool: pg.Pool,
+  scope: DbScope,
+  fn: (q: Queryable) => Promise<T>,
+): Promise<T> {
+  assertUuid(scope.principalId, 'principal id');
+  if (scope.organizationId) assertUuid(scope.organizationId, 'organization id');
+  for (const p of scope.projectIds ?? []) assertUuid(p, 'project id');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `SELECT set_config('jinxed.principal_id', $1, true),
+              set_config('jinxed.org_id', $2, true),
+              set_config('jinxed.project_ids', $3, true)`,
+      [scope.principalId, scope.organizationId ?? '', (scope.projectIds ?? []).join(',')],
+    );
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function pingDb(pool: pg.Pool, timeoutMs = 1500): Promise<boolean> {
+  try {
+    await Promise.race([
+      pool.query('SELECT 1'),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}

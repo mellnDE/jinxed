@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+artifacts/test-reports/*
+!artifacts/test-reports/.gitkeep
+!artifacts/test-reports/README.md
+playwright-report/
+test-results/
+.DS_Store
+*.log
+.data/

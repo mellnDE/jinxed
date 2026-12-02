@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "noEmit": true },
+  "include": [
+    "apps/api/src",
+    "apps/worker/src",
+    "apps/scheduler/src",
+    "packages/*/src",
+    "tests",
+    "vitest.config.ts"
+  ],
+  "exclude": ["node_modules", "**/dist", "tests/e2e/**/*.spec.ts"]
+}

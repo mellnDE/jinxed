@@ -1,0 +1,25 @@
+{
+  "name": "@jinxed/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "node ../../scripts/build-app.mjs src/main.ts dist/main.js",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.940.0",
+    "@jinxed/config": "workspace:*",
+    "@jinxed/contracts": "workspace:*",
+    "@jinxed/identity": "workspace:*",
+    "@jinxed/observability": "workspace:*",
+    "@jinxed/persistence": "workspace:*",
+    "fastify": "5.6.2",
+    "nats": "2.29.3",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@types/pg": "8.15.6"
+  }
+}

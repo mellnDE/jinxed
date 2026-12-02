@@ -1,0 +1,59 @@
+# Local development stack. Dev profile only: synthetic data, no real credentials.
+# Images are pinned by tag AND digest (see docs/adr/0002-technical-baseline.md).
+name: jinxed
+services:
+  postgres:
+    image: postgres:16.6-alpine@sha256:1d04b9ba1d4996401f2552b51beda8187f175c0645c091e4781134fc9c9a3eef
+    environment:
+      POSTGRES_DB: jinxed
+      POSTGRES_USER: jinxed_admin
+      POSTGRES_PASSWORD: jinxed-dev-only-not-a-secret
+    ports: ['${JINXED_PG_PORT:-55432}:5432']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U jinxed_admin -d jinxed']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes: [pgdata:/var/lib/postgresql/data]
+    security_opt: ['no-new-privileges:true']
+  nats:
+    image: nats:2.10.24-alpine@sha256:fd981e2ab99000964bd15286054e61fcc445732fd907db039f260fc0b824b314
+    command: ['-c', '/etc/nats/nats.conf']
+    ports: ['${JINXED_NATS_PORT:-54222}:4222', '${JINXED_NATS_MON_PORT:-58222}:8222']
+    volumes:
+      - ./infrastructure/nats/nats-dev.conf:/etc/nats/nats.conf:ro
+      - natsdata:/data
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget -q -O- http://127.0.0.1:8222/healthz?js-enabled-only=true | grep -q ok']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    security_opt: ['no-new-privileges:true']
+  objectstore:
+    image: chrislusf/seaweedfs:3.80@sha256:1055999e08eed1789b0ae45d235126e4495e23d3fb9d6396293fd42539b1ae6a
+    command:
+      [
+        'server',
+        '-s3',
+        '-s3.config=/etc/seaweedfs/s3.json',
+        '-dir=/data',
+        '-volume.max=10',
+        '-master.volumeSizeLimitMB=256',
+      ]
+    ports: ['${JINXED_S3_PORT:-58333}:8333']
+    volumes:
+      - ./infrastructure/object-storage/s3-dev.json:/etc/seaweedfs/s3.json:ro
+      - s3data:/data
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget -q -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q "HTTP/1.1"']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+    security_opt: ['no-new-privileges:true']
+volumes:
+  pgdata: {}
+  natsdata: {}
+  s3data: {}

@@ -1,0 +1,13 @@
+{
+  "name": "@jinxed/identity",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/config": "workspace:*",
+    "@jinxed/contracts": "workspace:*"
+  }
+}

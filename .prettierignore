@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+docs/JINXED_SPEC.md
+artifacts/
+.next/
+dist/
