@@ -3,7 +3,9 @@ import type { ApiContext } from './context';
 import { authenticateRequest, flushDenials } from './access';
 import { ErrorBody } from './schemas';
 import { actionRoutes } from './routes/actions';
+import { artifactRoutes } from './routes/artifacts';
 import { assignmentRoutes } from './routes/assignments';
+import { contextRoutes } from './routes/contexts';
 import { eventRoutes } from './routes/events';
 import { governanceRoutes } from './routes/governance';
 import { memberRoutes } from './routes/members';
@@ -38,5 +40,7 @@ export function v1Plugin(ctx: ApiContext) {
     eventRoutes(app, ctx);
     governanceRoutes(app, ctx);
     actionRoutes(app, ctx);
+    artifactRoutes(app, ctx);
+    contextRoutes(app, ctx);
   };
 }

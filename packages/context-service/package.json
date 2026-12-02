@@ -1,0 +1,14 @@
+{
+  "name": "@jinxed/context-service",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/audit": "workspace:*",
+    "@jinxed/contracts": "workspace:*",
+    "@jinxed/persistence": "workspace:*"
+  }
+}

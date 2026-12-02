@@ -3,6 +3,10 @@ import { createDevAuthenticator, DEV_USER_HEADER } from '@jinxed/identity';
 import { createLogger } from '@jinxed/observability';
 import { createPrincipalDirectory, SEED } from '@jinxed/persistence';
 import { FakeSecretBroker } from '@jinxed/secret-broker';
+import type { S3Client } from '@aws-sdk/client-s3';
+import { FakeScanner, createS3ObjectStore, type ObjectStore } from '@jinxed/artifact-gateway';
+import { createAuditS3Client } from '@jinxed/audit';
+import { testConfig } from './env';
 import { buildApp } from '../../apps/api/src/app';
 import type { SseOptions } from '../../apps/api/src/v1/context';
 import { createTestDatabase, type TestDatabase } from './db';
@@ -25,6 +29,8 @@ export interface TestApi {
   rawLogs: string[];
   /** The fake Secret Broker wired into this API (register refs; read canaries for leak tests). */
   secrets: FakeSecretBroker;
+  /** Real S3 (compose SeaweedFS) behind the artifact gateway; `s3`/`bucket` for direct tamper checks. */
+  objects: { store: ObjectStore; s3: S3Client; bucket: string; auditBucket: string };
   /** Client authenticated as a seeded fictional dev user (or any raw subject string). */
   as(user: SeedUser | { subject: string }): Client;
   anonymous: Client;
@@ -43,6 +49,14 @@ export async function createTestApi(
   const logs: Record<string, unknown>[] = [];
   const rawLogs: string[] = [];
   const secrets = new FakeSecretBroker();
+  const { cfg } = await testConfig();
+  const s3 = createAuditS3Client(cfg);
+  const objects = {
+    store: createS3ObjectStore(s3, cfg.s3.artifactBucket),
+    s3,
+    bucket: cfg.s3.artifactBucket,
+    auditBucket: cfg.s3.auditBucket,
+  };
   const up = async () => true;
   const app = buildApp({
     logger: createLogger({
@@ -60,6 +74,7 @@ export async function createTestApi(
       sse: { pollIntervalMs: 100, maxStreamMs: 1500, ...opts.sse },
       rateLimit: opts.rateLimit ?? { max: 100_000, timeWindowMs: 60_000 },
       secrets,
+      artifacts: { store: objects.store, scanner: new FakeScanner() },
     },
   });
   await app.ready();
@@ -88,6 +103,7 @@ export async function createTestApi(
     logs,
     rawLogs,
     secrets,
+    objects,
     as: (u) => client(typeof u === 'string' ? SEED.users[u].subject : u.subject),
     anonymous: client(null),
     async close() {

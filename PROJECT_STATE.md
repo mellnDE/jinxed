@@ -21,15 +21,20 @@ Last updated: 2026-12-02 (WP-02 VERIFIED; WP-03 started).
 | WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
 | WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
 | WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
-| WP-03 Security foundation    | IN_PROGRESS                 | implementation agent launched                                                                   |
+| WP-03 Security foundation    | IN_PROGRESS                 | see "Current work in progress"                                                                  |
 | WP-04 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-03 (security foundation) delegated to an implementation agent; afterwards independent review in a separate context.
+- WP-03 implementation (agent), branch `claude/lucid-mayer-7f91if`. Done + committed: audit chain (0007, `@jinxed/audit`,
+  `pnpm audit:verify`), policy-engine, autonomy-manager, migration 0008 + secret-broker, action-broker + API routes
+  (policy/simulate/bindings, autonomy, kill switch, actions, approvals) with `tests/security/action-broker.test.ts`.
+- Remaining WP-03: migration 0009 + context-service + artifact-gateway (+ API), worker-runtime path guard / egress /
+  tool gateway / sandbox port, prompt-injection fixtures + `tests/adversarial`, canary leak scan, ci-check changes
+  (adversarial + audit:verify mandatory), docs (ADR-0016 policy language + governance four-eyes, ADR-0017 checkpoint
+  key custody, ADR-0018 artifact quarantine/context zones), threat model, test matrix, status → REVIEW, evidence.
 - After a container/worker restart: start `dockerd &`, then `docker compose up -d --wait postgres nats objectstore`,
   `pnpm db:migrate`.
-- Dev DB contains one manual "Wizard Smoke" project (harmless synthetic data; `docker compose down -v` resets).
 
 ## Key decisions (details in docs/adr)
 
@@ -50,6 +55,9 @@ Last updated: 2026-12-02 (WP-02 VERIFIED; WP-03 started).
 - `.pnpm` excluded in depcruise made node_modules rules dead; unsafe-regex in depcruise rules is rejected (use simple paths).
 - Credential-shaped literals in tests trip the secret scanner → assemble at runtime; regex sources need
   `secret-scan:allow <reason>` on the same line.
+- Postgres ARE regex repetition bound max is 255 (`{1,300}` fails at runtime) → use `length()` checks.
+- Human governance changes through the preset matrix would lock Observe projects forever → governance path is
+  separate (four-eyes approval for loosening, direct tightening; ADR-0016).
 
 ## Blockers (need operator input, spec §21)
 

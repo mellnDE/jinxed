@@ -2,6 +2,7 @@ import { createDevAuthenticator } from '@jinxed/identity';
 import { createLogger } from '@jinxed/observability';
 import { createPool } from '@jinxed/persistence';
 import { FakeSecretBroker } from '@jinxed/secret-broker';
+import { FakeScanner, createMemoryObjectStore } from '@jinxed/artifact-gateway';
 import { buildApp } from './app';
 
 /** Generates the OpenAPI document from the route schemas without touching any database. */
@@ -16,6 +17,7 @@ export async function generateOpenApi(): Promise<unknown> {
       authenticator: createDevAuthenticator('test', true),
       directory: { findByIssuerSubject: async () => null },
       secrets: new FakeSecretBroker(),
+      artifacts: { store: createMemoryObjectStore(), scanner: new FakeScanner() },
     },
   });
   try {

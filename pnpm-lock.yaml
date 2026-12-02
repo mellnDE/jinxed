@@ -56,6 +56,9 @@ importers:
       '@jinxed/action-broker':
         specifier: workspace:*
         version: link:../../packages/action-broker
+      '@jinxed/artifact-gateway':
+        specifier: workspace:*
+        version: link:../../packages/artifact-gateway
       '@jinxed/audit':
         specifier: workspace:*
         version: link:../../packages/audit
@@ -68,6 +71,9 @@ importers:
       '@jinxed/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@jinxed/context-service':
+        specifier: workspace:*
+        version: link:../../packages/context-service
       '@jinxed/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -182,6 +188,21 @@ importers:
         specifier: 7.13.0
         version: 7.13.0(typescript@5.9.3)
 
+  packages/artifact-gateway:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.940.0
+        version: 3.940.0
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+
   packages/audit:
     dependencies:
       '@aws-sdk/client-s3':
@@ -219,6 +240,18 @@ importers:
         version: link:../policy-engine
 
   packages/config: {}
+
+  packages/context-service:
+    dependencies:
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
 
   packages/contracts:
     dependencies:
@@ -288,6 +321,9 @@ importers:
       '@jinxed/api-client':
         specifier: workspace:*
         version: link:../packages/api-client
+      '@jinxed/artifact-gateway':
+        specifier: workspace:*
+        version: link:../packages/artifact-gateway
       '@jinxed/audit':
         specifier: workspace:*
         version: link:../packages/audit
@@ -300,6 +336,9 @@ importers:
       '@jinxed/config':
         specifier: workspace:*
         version: link:../packages/config
+      '@jinxed/context-service':
+        specifier: workspace:*
+        version: link:../packages/context-service
       '@jinxed/contracts':
         specifier: workspace:*
         version: link:../packages/contracts

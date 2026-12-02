@@ -4,6 +4,7 @@ import swagger from '@fastify/swagger';
 import { randomUUID } from 'node:crypto';
 import { JinxedError, type ErrorBody, type ErrorCode } from '@jinxed/contracts';
 import { ActionBroker } from '@jinxed/action-broker';
+import { ArtifactGateway } from '@jinxed/artifact-gateway';
 import type { Logger } from '@jinxed/observability';
 import { checkReadiness, type DependencyCheck, type DependencyName } from './health';
 import { DEFAULT_SSE, type ApiDeps } from './v1/context';
@@ -144,6 +145,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         directory: api.directory,
         sse: { ...DEFAULT_SSE, ...api.sse },
         broker: new ActionBroker({ secrets: api.secrets }),
+        artifacts: api.artifacts
+          ? new ArtifactGateway(api.artifacts.store, api.artifacts.scanner)
+          : null,
       }),
       { prefix: '/api/v1' },
     );

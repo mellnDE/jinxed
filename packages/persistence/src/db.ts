@@ -10,7 +10,15 @@ export interface DbScope {
   principalId: string;
   organizationId?: string | undefined;
   projectIds?: readonly string[] | undefined;
+  /**
+   * WP-03 (additive): the session namespace + verification zone the transaction acts in. Context memory is readable
+   * and writable ONLY within exactly this session and zone (RLS, migration 0009); unset = no context access.
+   */
+  session?: { sessionId: string; zone: SessionZone } | undefined;
 }
+
+export const SESSION_ZONES = ['A_EXECUTION', 'B_BLIND', 'C_ADVERSARIAL', 'D_ARBITRATION'] as const;
+export type SessionZone = (typeof SESSION_ZONES)[number];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,14 +42,27 @@ export async function withScope<T>(
   assertUuid(scope.principalId, 'principal id');
   if (scope.organizationId) assertUuid(scope.organizationId, 'organization id');
   for (const p of scope.projectIds ?? []) assertUuid(p, 'project id');
+  if (scope.session) {
+    assertUuid(scope.session.sessionId, 'session id');
+    if (!(SESSION_ZONES as readonly string[]).includes(scope.session.zone))
+      throw new Error('invalid zone');
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query(
       `SELECT set_config('jinxed.principal_id', $1, true),
               set_config('jinxed.org_id', $2, true),
-              set_config('jinxed.project_ids', $3, true)`,
-      [scope.principalId, scope.organizationId ?? '', (scope.projectIds ?? []).join(',')],
+              set_config('jinxed.project_ids', $3, true),
+              set_config('jinxed.session_id', $4, true),
+              set_config('jinxed.zone', $5, true)`,
+      [
+        scope.principalId,
+        scope.organizationId ?? '',
+        (scope.projectIds ?? []).join(','),
+        scope.session?.sessionId ?? '',
+        scope.session?.zone ?? '',
+      ],
     );
     const out = await fn(client);
     await client.query('COMMIT');

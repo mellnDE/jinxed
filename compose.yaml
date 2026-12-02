@@ -33,13 +33,15 @@ services:
     security_opt: ['no-new-privileges:true']
   objectstore:
     image: chrislusf/seaweedfs:3.80@sha256:1055999e08eed1789b0ae45d235126e4495e23d3fb9d6396293fd42539b1ae6a
+    # Each bucket (collection) grows 7 volumes on first write; 2 buckets + headroom need more than the old max of 10
+    # (with 10 the second bucket failed with "No writable volumes"). Volumes are sparse files.
     command:
       [
         'server',
         '-s3',
         '-s3.config=/etc/seaweedfs/s3.json',
         '-dir=/data',
-        '-volume.max=10',
+        '-volume.max=40',
         '-master.volumeSizeLimitMB=256',
       ]
     ports: ['127.0.0.1:${JINXED_S3_PORT:-58333}:8333']

@@ -1,4 +1,5 @@
 import type { ActionBroker } from '@jinxed/action-broker';
+import type { ArtifactGateway, ObjectStore, Scanner } from '@jinxed/artifact-gateway';
 import type { AuthzPrincipal } from '@jinxed/authz';
 import type { SecretBroker } from '@jinxed/secret-broker';
 import type { Authenticator, PrincipalDirectory } from '@jinxed/identity';
@@ -28,6 +29,8 @@ export interface ApiDeps {
   directory: PrincipalDirectory;
   /** Secret Broker port (fake in dev/test; production fails closed without a backend, ADR-0007). */
   secrets: SecretBroker;
+  /** Artifact storage (content-addressed object store + malware scanner). Absent → artifact routes return 503. */
+  artifacts?: { store: ObjectStore; scanner: Scanner };
   sse?: Partial<SseOptions>;
   rateLimit?: { max: number; timeWindowMs: number };
 }
@@ -39,6 +42,7 @@ export interface ApiContext {
   directory: PrincipalDirectory;
   sse: SseOptions;
   broker: ActionBroker;
+  artifacts: ArtifactGateway | null;
 }
 
 /** A denial to be written to the tamper-evident audit store when the response is sent (own transaction). */

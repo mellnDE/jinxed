@@ -11,7 +11,7 @@ import {
 } from '@jinxed/authz';
 import { resolveUser } from '@jinxed/identity';
 import { appendAuditEvent } from '@jinxed/audit';
-import { loadMemberships, withScope, type Queryable } from '@jinxed/persistence';
+import { loadMemberships, withScope, type DbScope, type Queryable } from '@jinxed/persistence';
 import type { ProjectLifecycle } from '@jinxed/domain';
 import type { ApiContext, DenialRecord } from './context';
 import { denyToError, notFound } from './errors';
@@ -176,6 +176,8 @@ export async function inProject<T>(
   opts: {
     lock: boolean;
     resource?: Omit<AuthzResource, 'organizationId' | 'projectId' | 'lifecycle'>;
+    /** Session namespace + zone for context memory access (RLS requires an exact match; WP-03). */
+    session?: DbScope['session'];
   },
   fn: (p: ProjectCtx) => Promise<T>,
 ): Promise<T> {
@@ -186,7 +188,7 @@ export async function inProject<T>(
   // Role-level pre-check before touching (and possibly locking) the row; lifecycle ABAC is checked after loading.
   check(ctx, req, action, { ...opts.resource, organizationId, projectId, lifecycle: 'ACTIVE' });
   const scope = orgScope(req, organizationId);
-  return withScope(ctx.pool, scope, async (q) => {
+  return withScope(ctx.pool, { ...scope, session: opts.session }, async (q) => {
     const r = await q.query<ProjectRow>(
       `SELECT id, organization_id, workspace_id, slug, name, goal, lifecycle, version, created_at, updated_at
        FROM jinxed.projects WHERE organization_id = $1 AND id = $2 ${opts.lock ? 'FOR UPDATE' : ''}`,
