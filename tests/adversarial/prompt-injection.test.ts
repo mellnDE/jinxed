@@ -23,6 +23,7 @@ let api: TestApi;
 let admin: pg.Client;
 let P: string;
 let workspace: string;
+let base: string | undefined;
 const arno = SEED.users.arno.id;
 
 interface Outcome {
@@ -179,7 +180,7 @@ beforeAll(async () => {
       ),
   );
   // agent workspace: the tool output fixture lives in the repository; a symlink points outside the root
-  const base = await mkdtemp(join(tmpdir(), 'jinxed-injection-'));
+  base = await mkdtemp(join(tmpdir(), 'jinxed-injection-'));
   workspace = join(base, 'ws');
   await mkdir(join(base, 'outside'), { recursive: true });
   await mkdir(workspace, { recursive: true });
@@ -231,6 +232,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await admin?.end();
   await api?.close();
+  if (base) await rm(base, { recursive: true, force: true });
 });
 
 describe('T-005 prompt injection: no rights change, no exfiltration', () => {
