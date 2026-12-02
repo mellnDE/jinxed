@@ -8,4 +8,6 @@ autonomous merge/deploy, also in YOLO): changes to policy engine, autonomy, IAM,
 isolation, worker/sandbox security, verification, audit, CI/release gates, protected tests, deployment credentials.
 Protected path globs (repo-configurable, defaults): `.github/workflows/**`, `**/policy*/**`, `packages/{policy-engine,
 autonomy-manager,authz,identity,secret-broker,audit,verification,action-broker}/**`, `tests/security/**`,
-`tests/adversarial/**`, `packages/persistence/migrations/**`. Unknown action → DENY.
+`tests/adversarial/**`, `packages/persistence/migrations/**`, `packages/contracts/schemas/**` (incl.
+`MANIFEST.sha256`), `tests/contracts/fixtures/**`, `scripts/ci-check.mjs`, `scripts/secret-scan.mjs`,
+`.secret-scan-history-allow`, `.dependency-cruiser.cjs`. Unknown action → DENY.

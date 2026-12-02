@@ -7,6 +7,7 @@ export const ActionRequest = Type.Object(
     principalId: Identifier,
     organizationId: Uuid,
     projectId: Uuid,
+    /** Nullable deviation from §8.3: project-level actions (e.g. activate, kill switch) have no task; ADR-0012. */
     taskId: Type.Union([Uuid, Type.Null()]),
     attemptId: Type.Union([Uuid, Type.Null()]),
     action: Type.String({ pattern: '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$', maxLength: 100 }),

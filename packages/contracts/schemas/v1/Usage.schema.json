@@ -79,5 +79,12 @@
       ]
     }
   },
-  "required": ["inputTokens", "outputTokens", "costMicros", "currency", "priceRevision", "source"]
+  "required": [
+    "inputTokens",
+    "outputTokens",
+    "costMicros",
+    "currency",
+    "priceRevision",
+    "source"
+  ]
 }

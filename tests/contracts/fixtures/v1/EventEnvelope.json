@@ -1,0 +1,17 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000011",
+  "type": "task.state_changed",
+  "schemaVersion": 1,
+  "organizationId": "00000000-0000-4000-8000-000000000002",
+  "projectId": "00000000-0000-4000-8000-000000000003",
+  "actor": "service:task-engine",
+  "correlationId": "00000000-0000-4000-8000-000000000008",
+  "causationId": null,
+  "occurredAt": "2026-12-02T00:00:00.000Z",
+  "aggregateId": "task:00000000-0000-4000-8000-000000000004",
+  "aggregateVersion": 3,
+  "payload": {
+    "from": "QUEUED",
+    "to": "ASSIGNED"
+  }
+}

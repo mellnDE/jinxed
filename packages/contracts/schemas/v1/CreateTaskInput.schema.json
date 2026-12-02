@@ -34,7 +34,9 @@
           "type": "string"
         }
       },
-      "required": ["goal"]
+      "required": [
+        "goal"
+      ]
     },
     "acceptanceCriteria": {
       "minItems": 1,
@@ -48,7 +50,7 @@
     },
     "parentTaskId": {
       "format": "uuid",
-      "pattern": "^[0-9a-fA-F-]{36}$",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
       "type": "string"
     },
     "dependencyIds": {
@@ -56,7 +58,7 @@
       "type": "array",
       "items": {
         "format": "uuid",
-        "pattern": "^[0-9a-fA-F-]{36}$",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
         "type": "string"
       }
     },
@@ -117,13 +119,14 @@
     },
     "repositoryId": {
       "format": "uuid",
-      "pattern": "^[0-9a-fA-F-]{36}$",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
       "type": "string"
     },
     "inputArtifactRefs": {
       "maxItems": 64,
       "type": "array",
       "items": {
+        "pattern": "^artifact:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(@[0-9]+)?$",
         "type": "string"
       }
     },
@@ -137,5 +140,10 @@
       "type": "integer"
     }
   },
-  "required": ["title", "kind", "input", "acceptanceCriteria"]
+  "required": [
+    "title",
+    "kind",
+    "input",
+    "acceptanceCriteria"
+  ]
 }

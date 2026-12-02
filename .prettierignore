@@ -3,3 +3,4 @@ docs/JINXED_SPEC.md
 artifacts/
 .next/
 dist/
+packages/contracts/schemas/

@@ -12,5 +12,8 @@
       "type": "string"
     }
   },
-  "required": ["version", "hash"]
+  "required": [
+    "version",
+    "hash"
+  ]
 }

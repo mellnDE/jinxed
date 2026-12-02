@@ -1,0 +1,8 @@
+{
+  "title": "Golden task",
+  "kind": "general",
+  "input": {
+    "goal": "Summarize sources"
+  },
+  "acceptanceCriteria": ["cites sources"]
+}

@@ -1,0 +1,13 @@
+{
+  "principalId": "agent:executor-1",
+  "organizationId": "00000000-0000-4000-8000-000000000002",
+  "projectId": "00000000-0000-4000-8000-000000000003",
+  "taskId": "00000000-0000-4000-8000-000000000004",
+  "attemptId": "00000000-0000-4000-8000-000000000005",
+  "action": "git.pr.merge",
+  "resourceId": "repo:1/pr:2",
+  "payloadHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "riskClass": "high",
+  "classification": "internal",
+  "idempotencyKey": "golden-0003"
+}

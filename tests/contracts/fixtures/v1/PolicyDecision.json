@@ -1,0 +1,6 @@
+{
+  "effect": "REQUIRE_APPROVAL",
+  "policyRevision": "rev-1",
+  "reasonCodes": ["MERGE_REQUIRES_APPROVAL"],
+  "obligations": ["approval:exact-sha"]
+}

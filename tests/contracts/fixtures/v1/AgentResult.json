@@ -1,0 +1,25 @@
+{
+  "status": "succeeded",
+  "attemptId": "00000000-0000-4000-8000-000000000005",
+  "sessionId": "00000000-0000-4000-8000-000000000006",
+  "providerSessionId": null,
+  "outputArtifactRefs": ["artifact:00000000-0000-4000-8000-000000000009"],
+  "claimRefs": ["claim:00000000-0000-4000-8000-000000000010"],
+  "errorClass": null,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "costMicros": 0,
+    "currency": null,
+    "priceRevision": null,
+    "source": "fake"
+  },
+  "provenance": {
+    "harness": "fake",
+    "harnessVersion": "1",
+    "modelFamily": null,
+    "model": null,
+    "fake": true,
+    "completedAt": "2026-12-02T00:00:00.000Z"
+  }
+}

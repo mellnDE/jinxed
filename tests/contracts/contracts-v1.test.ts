@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ActionRequest,
   AgentMessage,
+  AgentMessageDraft,
   AgentResult,
+  assertPayloadWithinLimit,
+  MAX_MESSAGE_PAYLOAD_BYTES,
   CONTRACT_SCHEMAS_V1,
   EventEnvelope,
   EVENT_TYPES,
@@ -58,7 +61,7 @@ describe('AgentMessage v1', () => {
   it('accepts a well-formed message', () => {
     expect(isValid(AgentMessage, message())).toBe(true);
   });
-  it('rejects unknown fields (no smuggled identity/permission fields)', () => {
+  it('rejects unknown fields (identity fields are excluded from agent input via AgentMessageDraft)', () => {
     expect(isValid(AgentMessage, message({ grantAccess: true }))).toBe(false);
     expect(isValid(AgentMessage, message({ principalOverride: 'admin' }))).toBe(false);
   });
@@ -147,5 +150,74 @@ describe('ActionRequest / AgentResult / EventEnvelope', () => {
     };
     expect(isValid(EventEnvelope, e)).toBe(true);
     expect(isValid(EventEnvelope, { ...e, type: 'project.hacked' })).toBe(false);
+  });
+});
+
+describe('contract freeze v1 — manifest and golden fixtures (protected, ADR-0010)', () => {
+  it('committed schemas match the protected MANIFEST.sha256 (any v1 change needs an explicit manifest update)', async () => {
+    const { createHash } = await import('node:crypto');
+    const manifest = (await readFile(join(SCHEMA_DIR, 'MANIFEST.sha256'), 'utf8'))
+      .trim()
+      .split('\n');
+    const files = (await readdir(SCHEMA_DIR)).filter((f) => f.endsWith('.schema.json')).sort();
+    expect(manifest.map((l) => l.split('  ')[1])).toEqual(files);
+    for (const line of manifest) {
+      const [hash, file] = line.split('  ');
+      const actual = createHash('sha256')
+        .update(await readFile(join(SCHEMA_DIR, file!)))
+        .digest('hex');
+      expect(actual, file).toBe(hash);
+    }
+  });
+  it('golden v1 fixtures keep validating (backward compatibility)', async () => {
+    const dir = join(import.meta.dirname, 'fixtures', 'v1');
+    const fixtures = (await readdir(dir)).filter((f) => f.endsWith('.json'));
+    expect(fixtures.length).toBeGreaterThanOrEqual(7);
+    for (const f of fixtures) {
+      const name = f.replace('.json', '') as keyof typeof CONTRACT_SCHEMAS_V1;
+      const schema = CONTRACT_SCHEMAS_V1[name];
+      expect(schema, f).toBeDefined();
+      expect(isValid(schema, JSON.parse(await readFile(join(dir, f), 'utf8'))), f).toBe(true);
+    }
+  });
+});
+
+describe('AgentMessageDraft — agents cannot supply identity (review finding N2)', () => {
+  const draft = {
+    recipientId: 'agent:x',
+    type: 'question',
+    idempotencyKey: 'idem-0001',
+    classification: 'internal',
+    payload: {},
+    artifactRefs: [],
+  };
+  it('accepts a minimal draft', () => {
+    expect(isValid(AgentMessageDraft, draft)).toBe(true);
+  });
+  it.each([
+    'senderId',
+    'senderSessionId',
+    'organizationId',
+    'projectId',
+    'taskId',
+    'attemptId',
+    'messageId',
+    'schemaVersion',
+  ])('rejects agent-supplied %s', (field) => {
+    expect(
+      isValid(AgentMessageDraft, { ...draft, [field]: field.endsWith('Id') ? randomUUID() : 1 }),
+    ).toBe(false);
+  });
+  it('bounded payload is enforced', () => {
+    expect(() => assertPayloadWithinLimit({ x: 'a'.repeat(MAX_MESSAGE_PAYLOAD_BYTES) })).toThrow(
+      /exceeds/,
+    );
+    expect(() => assertPayloadWithinLimit({ x: 'ok' })).not.toThrow();
+  });
+  it('uuid pattern rejects dash-only strings even without format checking', () => {
+    const pattern = new RegExp(
+      (CONTRACT_SCHEMAS_V1.AgentMessage.properties.messageId as { pattern: string }).pattern,
+    );
+    expect(pattern.test('-'.repeat(36))).toBe(false);
   });
 });

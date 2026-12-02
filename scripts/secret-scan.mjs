@@ -27,14 +27,22 @@ const RULES = [
     /\b[A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY)[A-Z0-9_]*\s*[=:]\s*['"]?([^\s'"#]{8,})/,
     (m) => m[1] !== DEV_PLACEHOLDER && !/^\$\{|^process\.env|^<|^\{\{/.test(m[1]),
   ],
+  [
+    'quoted-secret-value',
+    /\b[a-z_]*(?:password|passwd|secret|token|api_?key)[a-z_]*["']?\s*[:=]\s*["']([^"'\s]{8,})["']/i,
+    (m) =>
+      m[1] !== DEV_PLACEHOLDER &&
+      !/^\$\{|^<|^\{\{|^(string|number|boolean|undefined|null)$/.test(m[1]),
+  ],
 ];
 const ALLOW_FILES = new Set(['docs/JINXED_SPEC.md', 'scripts/secret-scan.mjs', 'pnpm-lock.yaml']);
-const ALLOW_MARKER = 'secret-scan:allow';
 
 export function scanText(text) {
   const hits = [];
   text.split('\n').forEach((line, i) => {
-    if (line.includes(ALLOW_MARKER)) return;
+    // The marker only counts with a written reason (>= 10 chars), e.g. `secret-scan:allow regex source only`.
+    const allow = line.match(/secret-scan:allow\s+(\S.{9,})/);
+    if (allow) return;
     for (const [name, re, accept] of RULES) {
       const m = line.match(re);
       if (m && (!accept || accept(m))) hits.push({ rule: name, line: i + 1 });

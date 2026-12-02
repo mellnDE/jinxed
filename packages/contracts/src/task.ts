@@ -1,5 +1,5 @@
 import { Type, type Static } from '@sinclair/typebox';
-import { Classification, RiskClass, Sha256Hex, Uuid } from './common';
+import { ArtifactRef, Classification, RiskClass, Sha256Hex, Uuid } from './common';
 
 /** Task contract (spec §7.1). Transitions are defined centrally in @jinxed/domain. */
 export const TASK_STATES = [
@@ -49,7 +49,7 @@ export const CreateTaskInput = Type.Object(
     riskClass: Type.Optional(RiskClass),
     classification: Type.Optional(Classification),
     repositoryId: Type.Optional(Uuid),
-    inputArtifactRefs: Type.Optional(Type.Array(Type.String(), { maxItems: 64 })),
+    inputArtifactRefs: Type.Optional(Type.Array(ArtifactRef, { maxItems: 64 })),
     verificationProfile: Type.Optional(Type.String({ maxLength: 100 })),
     timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 86_400 })),
   },

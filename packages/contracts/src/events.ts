@@ -28,6 +28,9 @@ export const EVENT_TYPES = [
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
+/** Max serialized size of a (redacted) event payload. */
+export const MAX_EVENT_PAYLOAD_BYTES = 32 * 1024;
+
 export const EventEnvelope = Type.Object(
   {
     eventId: Uuid,

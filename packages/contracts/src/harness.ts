@@ -1,5 +1,5 @@
 import { Type, type Static } from '@sinclair/typebox';
-import { Uuid, IsoDateTime } from './common';
+import { ArtifactRef, ClaimRef, Uuid, IsoDateTime } from './common';
 import type { AgentMessage } from './agent-message';
 
 /** Native harness adapter contract (spec §6.1). Optional ops must fail with UNSUPPORTED, not no-op. */
@@ -107,8 +107,8 @@ export const AgentResult = Type.Object(
     attemptId: Uuid,
     sessionId: Uuid,
     providerSessionId: Type.Union([Type.String({ maxLength: 200 }), Type.Null()]),
-    outputArtifactRefs: Type.Array(Type.String(), { maxItems: 256 }),
-    claimRefs: Type.Array(Type.String(), { maxItems: 256 }),
+    outputArtifactRefs: Type.Array(ArtifactRef, { maxItems: 256 }),
+    claimRefs: Type.Array(ClaimRef, { maxItems: 256 }),
     errorClass: Type.Union([Type.Union(ERROR_CLASSES.map((e) => Type.Literal(e))), Type.Null()]),
     usage: Type.Union([Usage, Type.Null()]),
     provenance: Type.Object(

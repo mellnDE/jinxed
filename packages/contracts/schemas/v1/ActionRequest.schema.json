@@ -11,19 +11,19 @@
     },
     "organizationId": {
       "format": "uuid",
-      "pattern": "^[0-9a-fA-F-]{36}$",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
       "type": "string"
     },
     "projectId": {
       "format": "uuid",
-      "pattern": "^[0-9a-fA-F-]{36}$",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
       "type": "string"
     },
     "taskId": {
       "anyOf": [
         {
           "format": "uuid",
-          "pattern": "^[0-9a-fA-F-]{36}$",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
           "type": "string"
         },
         {
@@ -35,7 +35,7 @@
       "anyOf": [
         {
           "format": "uuid",
-          "pattern": "^[0-9a-fA-F-]{36}$",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
           "type": "string"
         },
         {

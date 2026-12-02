@@ -1,0 +1,10 @@
+{
+  "recipientId": "agent:executor-1",
+  "type": "question",
+  "idempotencyKey": "golden-0002",
+  "classification": "internal",
+  "payload": {
+    "q": "?"
+  },
+  "artifactRefs": []
+}

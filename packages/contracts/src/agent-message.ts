@@ -1,5 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox';
-import { Classification, IsoDateTime, Identifier, Uuid } from './common';
+import { ArtifactRef, Classification, IsoDateTime, Identifier, Uuid } from './common';
+import { JinxedError } from './errors';
 
 /** Jinxed Agent Message Contract v1 (spec §6.3). Identity fields are set by the gateway, never by agents. */
 export const AGENT_MESSAGE_TYPES = [
@@ -44,6 +45,41 @@ export const AgentMessage = Type.Object(
 export type AgentMessage<T = unknown> = Omit<Static<typeof AgentMessage>, 'payload'> & {
   payload: T;
 };
+
+/**
+ * What an agent may SUBMIT to the message gateway. It deliberately contains no identity, tenancy or session
+ * fields: the gateway derives organizationId, projectId, taskId, attemptId, senderId and senderSessionId from the
+ * authenticated session and builds the full AgentMessage (review finding N2, spec §6.3).
+ */
+export const AgentMessageDraft = Type.Object(
+  {
+    recipientId: Identifier,
+    type: Type.Union(AGENT_MESSAGE_TYPES.map((t) => Type.Literal(t))),
+    correlationId: Type.Optional(Uuid),
+    causationId: Type.Optional(Uuid),
+    idempotencyKey: Type.String({ minLength: 8, maxLength: 200 }),
+    expiresAt: Type.Optional(IsoDateTime),
+    classification: Classification,
+    payload: Type.Unknown(),
+    artifactRefs: Type.Array(ArtifactRef, { maxItems: 64 }),
+  },
+  { $id: 'AgentMessageDraft', additionalProperties: false },
+);
+export type AgentMessageDraft = Static<typeof AgentMessageDraft>;
+
+/** Enforces the bounded payload of §6.3 (JSON byte length). */
+export function assertPayloadWithinLimit(
+  payload: unknown,
+  limit = MAX_MESSAGE_PAYLOAD_BYTES,
+): void {
+  let size: number;
+  try {
+    size = Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8');
+  } catch {
+    throw new JinxedError('VALIDATION_ERROR', 'payload is not serializable');
+  }
+  if (size > limit) throw new JinxedError('VALIDATION_ERROR', `payload exceeds ${limit} bytes`);
+}
 
 export const DELIVERY_STATES = [
   'PERSISTED',

@@ -1,6 +1,13 @@
 /** Architectural dependency rules (spec §19). Enforced in `pnpm lint` and CI. */
 module.exports = {
   forbidden: [
+    {
+      name: 'not-to-unresolvable',
+      comment: 'Unresolvable imports hide undeclared dependencies from the other rules.',
+      severity: 'error',
+      from: {},
+      to: { couldNotResolve: true, pathNot: '^next/image-types/' },
+    },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-web-into-core',

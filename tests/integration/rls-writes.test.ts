@@ -44,7 +44,7 @@ describe('RLS write constraints (runtime role)', () => {
       ).rejects.toThrow(rlsError);
     }
   });
-  it('cannot move a membership row to another org via UPDATE', async () => {
+  it('cannot move a membership row to another org via UPDATE (no UPDATE privilege at all)', async () => {
     await expect(
       withScope(db.appPool, arnoAcme, (q) =>
         q.query(`UPDATE jinxed.org_memberships SET organization_id = $1 WHERE user_id = $2`, [
@@ -55,12 +55,13 @@ describe('RLS write constraints (runtime role)', () => {
     ).rejects.toThrow();
   });
   it('without org scope a principal cannot update its own membership roles', async () => {
-    const r = await withScope(db.appPool, { principalId: SEED.users.arno.id }, (q) =>
-      q.query(`UPDATE jinxed.org_memberships SET roles = '{org_owner}' WHERE user_id = $1`, [
-        SEED.users.arno.id,
-      ]),
-    );
-    expect(r.rowCount).toBe(0);
+    await expect(
+      withScope(db.appPool, { principalId: SEED.users.arno.id }, (q) =>
+        q.query(`UPDATE jinxed.org_memberships SET roles = '{org_owner}' WHERE user_id = $1`, [
+          SEED.users.arno.id,
+        ]),
+      ),
+    ).rejects.toThrow(/permission denied/);
   });
   it('cannot read or create rows of another org and cannot delete memberships at all', async () => {
     const orgs = await withScope(db.appPool, arnoAcme, async (q) =>
@@ -72,6 +73,29 @@ describe('RLS write constraints (runtime role)', () => {
         q.query(`DELETE FROM jinxed.project_memberships WHERE user_id = $1`, [SEED.users.arno.id]),
       ),
     ).rejects.toThrow(/permission denied/);
+  });
+  it('cannot escalate roles even for memberships inside its active scope (0003 column grants)', async () => {
+    for (const sql of [
+      `UPDATE jinxed.org_memberships SET roles = '{org_owner}' WHERE user_id = $1`,
+      `UPDATE jinxed.project_memberships SET roles = '{project_owner}' WHERE user_id = $1`,
+    ]) {
+      await expect(
+        withScope(db.appPool, arnoAcme, (q) => q.query(sql, [SEED.users.arno.id])),
+      ).rejects.toThrow(/permission denied/);
+    }
+  });
+  it('cannot rewrite identity-binding columns of its own user row', async () => {
+    for (const col of ['issuer', 'external_subject', 'kind']) {
+      await expect(
+        withScope(db.appPool, arnoAcme, (q) =>
+          q.query(`UPDATE jinxed.users SET ${col} = 'human' WHERE id = $1`, [SEED.users.arno.id]),
+        ),
+      ).rejects.toThrow(/permission denied/);
+    }
+    const ok = await withScope(db.appPool, arnoAcme, (q) =>
+      q.query(`UPDATE jinxed.users SET display_name = 'Arno' WHERE id = $1`, [SEED.users.arno.id]),
+    );
+    expect(ok.rowCount).toBe(1);
   });
   it('scope functions are not executable by PUBLIC', async () => {
     const r = await db.appPool.query(

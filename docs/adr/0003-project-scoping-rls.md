@@ -22,6 +22,11 @@
 6. **RLS is defence in depth, not the only control.** The API performs RBAC/ABAC checks first (WP-02) and
    returns `NOT_FOUND` for out-of-scope ids (no enumeration).
 
+7. **Writes.** Policies are split per command: SELECT may include the principal's own membership rows; INSERT/UPDATE
+   are only allowed inside the active trusted scope (migration 0002). The runtime role has **no** UPDATE privilege on
+   memberships and may only update `users.display_name/email` (migration 0003) — role changes are an explicit,
+   authorized operation implemented in WP-02, never a plain UPDATE. No DELETE grants on identity tables.
+
 ## Consequences
 
 New tables must follow the pattern; reviewers reject migrations without composite FKs and forced RLS.

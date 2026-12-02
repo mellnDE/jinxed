@@ -25,12 +25,12 @@
     },
     "attemptId": {
       "format": "uuid",
-      "pattern": "^[0-9a-fA-F-]{36}$",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
       "type": "string"
     },
     "sessionId": {
       "format": "uuid",
-      "pattern": "^[0-9a-fA-F-]{36}$",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
       "type": "string"
     },
     "providerSessionId": {
@@ -48,6 +48,7 @@
       "maxItems": 256,
       "type": "array",
       "items": {
+        "pattern": "^artifact:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(@[0-9]+)?$",
         "type": "string"
       }
     },
@@ -55,6 +56,7 @@
       "maxItems": 256,
       "type": "array",
       "items": {
+        "pattern": "^claim:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
         "type": "string"
       }
     },
@@ -241,7 +243,14 @@
           "type": "string"
         }
       },
-      "required": ["harness", "harnessVersion", "modelFamily", "model", "fake", "completedAt"]
+      "required": [
+        "harness",
+        "harnessVersion",
+        "modelFamily",
+        "model",
+        "fake",
+        "completedAt"
+      ]
     }
   },
   "required": [

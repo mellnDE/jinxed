@@ -7,7 +7,19 @@ if (!FormatRegistry.Has('date-time')) {
   FormatRegistry.Set('date-time', (v) => DATE_TIME_RE.test(v) && !Number.isNaN(Date.parse(v)));
 }
 
-export const Uuid = Type.String({ format: 'uuid', pattern: '^[0-9a-fA-F-]{36}$' });
+export const Uuid = Type.String({
+  format: 'uuid',
+  pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+});
+/** Artifact reference `artifact:<versionId>[@n]`. A reference never grants access (spec §6.3, §8.2). */
+export const ArtifactRef = Type.String({
+  pattern:
+    '^artifact:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(@[0-9]+)?$',
+});
+/** Claim reference `claim:<uuid>`. */
+export const ClaimRef = Type.String({
+  pattern: '^claim:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+});
 export const IsoDateTime = Type.String({ format: 'date-time', maxLength: 40 });
 export const Sha256Hex = Type.String({ pattern: '^[0-9a-f]{64}$' });
 export const Identifier = Type.String({

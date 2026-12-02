@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000000001",
+  "organizationId": "00000000-0000-4000-8000-000000000002",
+  "projectId": "00000000-0000-4000-8000-000000000003",
+  "taskId": "00000000-0000-4000-8000-000000000004",
+  "attemptId": "00000000-0000-4000-8000-000000000005",
+  "senderId": "agent:primary",
+  "recipientId": "agent:executor-1",
+  "senderSessionId": "00000000-0000-4000-8000-000000000006",
+  "recipientSessionId": "00000000-0000-4000-8000-000000000007",
+  "type": "task",
+  "correlationId": "00000000-0000-4000-8000-000000000008",
+  "idempotencyKey": "golden-0001",
+  "createdAt": "2026-12-02T00:00:00.000Z",
+  "classification": "internal",
+  "payload": {
+    "goal": "golden"
+  },
+  "artifactRefs": ["artifact:00000000-0000-4000-8000-000000000009@1"]
+}

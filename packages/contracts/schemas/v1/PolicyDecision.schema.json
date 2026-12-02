@@ -42,5 +42,10 @@
       "type": "string"
     }
   },
-  "required": ["effect", "policyRevision", "reasonCodes", "obligations"]
+  "required": [
+    "effect",
+    "policyRevision",
+    "reasonCodes",
+    "obligations"
+  ]
 }

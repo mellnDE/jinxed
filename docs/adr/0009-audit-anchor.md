@@ -1,6 +1,6 @@
 # ADR-0009 — Audit integrity anchor
 
-- Status: Accepted (production WORM sink is an **open operator decision**) · Date: 2026-12-02 · Spec ref: §8.4
+- Status: Accepted — **target design; not implemented yet (WP-03)**. Production WORM sink is an open operator decision · Date: 2026-12-02 · Spec ref: §8.4
 
 - `audit_events` is append-only for the runtime role (INSERT/SELECT only; UPDATE/DELETE revoked and blocked by
   trigger). Per stream: `sequence`, `prev_hash`, `event_hash = SHA-256(canonical JSON of event without hash)`.

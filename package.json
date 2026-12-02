@@ -32,7 +32,9 @@
     "secrets:scan": "node scripts/secret-scan.mjs --history",
     "ci:check": "node scripts/ci-check.mjs",
     "storage:init": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/api/src/cli/storage-init.ts",
-    "contracts:export": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/contracts/src/cli/export-schemas.ts"
+    "contracts:export": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/contracts/src/cli/export-schemas.ts",
+    "smoke:dist": "node scripts/smoke-dist.mjs",
+    "contracts:manifest": "tsx packages/contracts/src/cli/write-manifest.ts"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

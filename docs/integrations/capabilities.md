@@ -75,15 +75,15 @@ Short legend in cells: `doc` = documented, `uns` = unsupported, `unv` = unverifi
 
 ## 3. Mapping to `HarnessCapabilities` (§6.1) — provisional, from docs only
 
-| Harness                | streaming  | resume     | interrupt                                       | nativeApprovals | usage              | nativeSubagents               | isolationMode                                        |
-| ---------------------- | ---------- | ---------- | ----------------------------------------------- | --------------- | ------------------ | ----------------------------- | ---------------------------------------------------- |
-| Pi (RPC/SDK)           | documented | documented | documented                                      | unsupported     | documented         | unsupported                   | `external-sandbox` (required)                        |
-| Codex (app-server/SDK) | documented | documented | documented                                      | documented      | documented         | unverified                    | `unverified` (provider sandbox documented, untested) |
-| Claude (Agent SDK)     | documented | documented | documented                                      | documented      | documented         | documented (must be governed) | `unverified` (sandbox option documented, untested)   |
-| Gemini CLI             | documented | documented | unverified                                      | documented      | documented         | documented                    | `unverified`                                         |
-| Antigravity            | unverified | unverified | unverified                                      | unverified      | unverified         | unverified                    | `unverified`                                         |
-| OpenCode (server)      | documented | documented | documented                                      | documented      | documented (types) | documented                    | `unverified`                                         |
-| Ollama / vLLM          | documented | n/a        | unverified / documented (vLLM Responses cancel) | n/a             | documented         | n/a                           | `external-sandbox`                                   |
+| Harness                | streaming  | resume     | interrupt                                       | nativeApprovals | usage              | nativeSubagents               | isolationMode                                                     |
+| ---------------------- | ---------- | ---------- | ----------------------------------------------- | --------------- | ------------------ | ----------------------------- | ----------------------------------------------------------------- |
+| Pi (RPC/SDK)           | documented | documented | documented                                      | unsupported     | documented         | unsupported                   | jinxed requirement: `external-sandbox` (not a harness capability) |
+| Codex (app-server/SDK) | documented | documented | documented                                      | documented      | documented         | unverified                    | `unverified` (provider sandbox documented, untested)              |
+| Claude (Agent SDK)     | documented | documented | documented                                      | documented      | documented         | documented (must be governed) | `unverified` (sandbox option documented, untested)                |
+| Gemini CLI             | documented | documented | unverified                                      | documented      | documented         | documented                    | `unverified`                                                      |
+| Antigravity            | unverified | unverified | unverified                                      | unverified      | unverified         | unverified                    | `unverified`                                                      |
+| OpenCode (server)      | documented | documented | documented                                      | documented      | documented (types) | documented                    | `unverified`                                                      |
+| Ollama / vLLM          | documented | n/a        | unverified / documented (vLLM Responses cancel) | n/a             | documented         | n/a                           | jinxed requirement: `external-sandbox` (not a harness capability) |
 
 All rows: **Live validation status: BLOCKED — no operator-approved credentials in this environment.** Every value must be re-confirmed by contract/PoC tests (G06) before `describe()` returns it in production.
 

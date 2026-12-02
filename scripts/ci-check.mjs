@@ -17,6 +17,7 @@ const steps = [
   ['test:chaos', ['test:chaos']],
   ['test:load', ['test:load']],
   ['build', ['build']],
+  ['smoke:dist', ['smoke:dist']],
 ];
 // Suites that are mandatory only once their gate is implemented. Keep in sync with docs/test-matrix.md.
 // Fixed in code (reviewed change), not overridable via env: a suite leaves this set when its gate is reached.
