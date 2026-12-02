@@ -2,6 +2,14 @@
 module.exports = {
   forbidden: [
     {
+      name: 'no-undeclared-npm',
+      comment:
+        'Imports must resolve to a declared dependency (not a hoisted @types or root package).',
+      severity: 'error',
+      from: { pathNot: '^apps/web/next-env' },
+      to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown'] },
+    },
+    {
       name: 'not-to-unresolvable',
       comment: 'Unresolvable imports hide undeclared dependencies from the other rules.',
       severity: 'error',

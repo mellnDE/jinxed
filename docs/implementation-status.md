@@ -26,3 +26,31 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 
 None claimed. Live harness (G06), live Git provider (G10b), production identity/secret manager/WORM
 (G12) require operator-approved accounts (spec §21).
+
+## WP-00 evidence (G00)
+
+- Clean clone → `pnpm install --frozen-lockfile` (exit 0) → `pnpm ci:check` (exit 0) at commit `42fdb63`:
+  `docs/evidence/ci-check-42fdb63d8977.json`.
+- After review fixes, `pnpm ci:check` exit 0 at `121337c` incl. `smoke:dist` (built api/scheduler/worker start):
+  `docs/evidence/ci-check-121337c0565f.json`, `docs/evidence/smoke-dist-121337c0565f.json`.
+- `/health/ready`: 200 with real Postgres/NATS/S3, 503 with dependencies absent (`tests/integration/bootstrap.test.ts`).
+- Independent review (separate agent context, 3 rounds): round 1 APPROVE_WITH_FIXES (3 MAJOR: RLS self-enrollment,
+  ineffective dependency rules, fail-open profile default), round 2 found 3 more MAJOR (built API crash, identity
+  smuggling, freeze not enforced) → all fixed; round 3 **APPROVE** at `121337c`.
+- Not DONE yet: CI workflow has not run on GitHub (no run evidence); Actions pinned by tag only (ADR-0002).
+
+## WP-01 evidence (G01)
+
+- Contracts v1 (`packages/contracts`, 15 JSON Schemas, protected manifest, golden fixtures): `pnpm test:contracts`
+  21 tests passing in the ci:check above. ADRs 0001–0013.
+- `docs/integrations/{capabilities,git-providers,protocols}.md`: documented/unsupported/unverified only; **no** `tested`
+  cells. Review: **APPROVE**.
+- **BLOCKED:** live PoCs for Pi/Codex/Claude/Gemini/OpenCode and GitHub/GitLab — missing input: operator-approved API
+  keys / sandbox accounts and repo (spec §21). Smallest next step: operator provides a dedicated API key per provider and a
+  sandbox GitHub repo + App installation; then run `pnpm test:live` (opt-in).
+
+## Known minor open items
+
+- Golden fixtures cover one value per enum; protected-path review is the backstop (review round 3).
+- Secret scan does not catch unquoted lowercase `password=value` assignments.
+- Review is same model family (ADR-0013).
