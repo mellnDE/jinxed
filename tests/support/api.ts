@@ -1,0 +1,106 @@
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { createDevAuthenticator, DEV_USER_HEADER } from '@jinxed/identity';
+import { createLogger } from '@jinxed/observability';
+import { createPrincipalDirectory, SEED } from '@jinxed/persistence';
+import { buildApp } from '../../apps/api/src/app';
+import type { SseOptions } from '../../apps/api/src/v1/context';
+import { createTestDatabase, type TestDatabase } from './db';
+
+export type SeedUser = keyof typeof SEED.users;
+type Headers = Record<string, string>;
+
+export interface Client {
+  get(url: string, headers?: Headers): Promise<LightMyRequestResponse>;
+  post(url: string, body?: unknown, headers?: Headers): Promise<LightMyRequestResponse>;
+  patch(url: string, body: unknown, headers?: Headers): Promise<LightMyRequestResponse>;
+  delete(url: string, headers?: Headers): Promise<LightMyRequestResponse>;
+}
+
+export interface TestApi {
+  db: TestDatabase;
+  app: FastifyInstance;
+  logs: Record<string, unknown>[];
+  /** Client authenticated as a seeded fictional dev user (or any raw subject string). */
+  as(user: SeedUser | { subject: string }): Client;
+  anonymous: Client;
+  close(): Promise<void>;
+}
+
+let keyCounter = 0;
+/** Unique Idempotency-Key per call unless the test passes one explicitly. */
+export const newKey = () => `test-key-${process.pid}-${Date.now()}-${++keyCounter}`;
+
+/** Real API (app.inject) over a fresh, migrated and seeded database on the compose Postgres. */
+export async function createTestApi(
+  opts: { sse?: Partial<SseOptions>; rateLimit?: { max: number; timeWindowMs: number } } = {},
+): Promise<TestApi> {
+  const db = await createTestDatabase({ seed: true });
+  const logs: Record<string, unknown>[] = [];
+  const up = async () => true;
+  const app = buildApp({
+    logger: createLogger({ level: 'debug', sink: (l) => logs.push(JSON.parse(l)) }),
+    checks: { postgres: up, nats: up, objectStorage: up },
+    api: {
+      pool: db.appPool,
+      authenticator: createDevAuthenticator('test', true),
+      directory: createPrincipalDirectory(db.appPool),
+      sse: { pollIntervalMs: 100, maxStreamMs: 1500, ...opts.sse },
+      rateLimit: opts.rateLimit ?? { max: 100_000, timeWindowMs: 60_000 },
+    },
+  });
+  await app.ready();
+  const client = (subject: string | null): Client => {
+    const h = (extra?: Headers): Headers => ({
+      ...(subject ? { [DEV_USER_HEADER]: subject } : {}),
+      ...extra,
+    });
+    return {
+      get: (url, headers) => app.inject({ method: 'GET', url, headers: h(headers) }),
+      post: (url, body, headers) =>
+        app.inject({
+          method: 'POST',
+          url,
+          headers: h({ 'idempotency-key': newKey(), ...headers }),
+          ...(body === undefined ? {} : { payload: body as object }),
+        }),
+      patch: (url, body, headers) =>
+        app.inject({ method: 'PATCH', url, headers: h(headers), payload: body as object }),
+      delete: (url, headers) => app.inject({ method: 'DELETE', url, headers: h(headers) }),
+    };
+  };
+  return {
+    db,
+    app,
+    logs,
+    as: (u) => client(typeof u === 'string' ? SEED.users[u].subject : u.subject),
+    anonymous: client(null),
+    async close() {
+      await app.close();
+      await db.drop();
+    },
+  };
+}
+
+export interface SseFrame {
+  id?: string;
+  event?: string;
+  data?: string;
+}
+export function parseSse(body: string): SseFrame[] {
+  return body
+    .split('\n\n')
+    .map((block) => block.trim())
+    .filter((b) => b && !b.startsWith(':') && !b.startsWith('retry:'))
+    .map((block) => {
+      const f: SseFrame = {};
+      for (const line of block.split('\n')) {
+        const i = line.indexOf(':');
+        const k = line.slice(0, i);
+        const v = line.slice(i + 1).trimStart();
+        if (k === 'id' || k === 'event' || k === 'data') f[k] = v;
+      }
+      return f;
+    });
+}
+
+export { SEED };

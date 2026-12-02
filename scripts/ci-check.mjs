@@ -21,12 +21,7 @@ const steps = [
 ];
 // Suites that are mandatory only once their gate is implemented. Keep in sync with docs/test-matrix.md.
 // Fixed in code (reviewed change), not overridable via env: a suite leaves this set when its gate is reached.
-const NOT_YET_MANDATORY = new Set([
-  'test:isolation',
-  'test:adversarial',
-  'test:chaos',
-  'test:load',
-]);
+const NOT_YET_MANDATORY = new Set(['test:adversarial', 'test:chaos', 'test:load']);
 // Suites not implemented at all are listed explicitly so the report never omits them.
 const NOT_IMPLEMENTED = [
   ['test:e2e', 'Playwright suite arrives with WP-09'],
