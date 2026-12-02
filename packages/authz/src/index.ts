@@ -7,7 +7,7 @@
  * (id, slug, name, lifecycle, workspace, timestamps) — see docs/adr/0015-org-project-directory.md.
  *
  * This package is pure: it never reads the database. Callers load memberships server-side (never from request
- * payloads) and pass them in. The DB enforces the same rules again through RLS (ADR-0003, migration 0004).
+ * payloads) and pass them in. The DB re-enforces the role rules as defence in depth (see DB_ENFORCEMENT below).
  */
 
 export const ORG_ROLES = ['org_owner', 'org_admin', 'operator', 'auditor', 'member'] as const;
@@ -71,7 +71,20 @@ type Rule =
       membershipManagement?: boolean;
     };
 
-/** Explicit action → role matrix. Keep in sync with docs/adr/0015 and the RLS policies in migration 0004. */
+/**
+ * Explicit action → role matrix (decision: docs/adr/0015). DB_ENFORCEMENT — where the database re-checks the same
+ * roles (migrations 0004/0005), so any change here must be made there too:
+ * - project.read & all *.read / events.subscribe: RLS visibility = active membership (project_in_scope scope list);
+ * - workspace.create, project.create: insert policies (org_owner/org_admin);
+ * - project.directory.read: jinxed.org_project_directory (org_owner/org_admin);
+ * - project.update (name/goal), activate, resume, pause, archive, configure/unconfigure: trigger
+ *   projects_lifecycle_guard (per changed column and target lifecycle, incl. activation preconditions);
+ * - project.orchestration.update, project.assignments.create: insert policies (project_owner/project_admin);
+ * - project.members.manage: SECURITY DEFINER add/change_project_member (owner/admin, owner-only owner grants,
+ *   no self-change, last owner kept).
+ * NOT re-checked in the DB (API-only): `blockedWhenReadOnly` for child rows (orchestration profiles, assignments,
+ * memberships of an ARCHIVED project) and the principal-kind rule.
+ */
 export const ACTION_MATRIX = {
   'organization.create': { scope: 'authenticated' },
   'organization.read': { scope: 'org', orgRoles: ALL_ORG },

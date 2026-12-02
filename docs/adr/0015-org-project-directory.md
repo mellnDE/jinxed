@@ -20,7 +20,9 @@
    not modelled yet (no workspace memberships table) — gap, see implementation status.
 4. **Lifecycle permissions.** activate/resume: owner/admin; pause: owner/admin/operator; archive: owner only. The pure
    lifecycle machine lives in `packages/domain` (infrastructure-free per dependency rules, reusable by scheduler/UI);
-   the DB trigger `projects_lifecycle_guard` mirrors the transition set. Activation requires an active project owner,
+   the DB trigger `projects_lifecycle_guard` (migration 0005) enforces the same transition set, the same roles per
+   target state and per content column (name/goal → owner/admin, archive → owner, pause → owner/admin/operator), and
+   the activation preconditions (valid current profile, active owner). Activation requires an active project owner,
    the actor's membership and a valid orchestration profile (Primary + Co configured), §5.2. `ACTIVE` must be paused
    before archiving.
 5. **Principal kinds.** `service`, `agent` and `worker` principals are denied every WP-02 action; they will receive
@@ -31,6 +33,12 @@
 7. **SSE.** Authorized on subscribe like any project read; memberships are re-loaded from the DB on every poll and the
    event query re-checks the caller's active membership in the same SQL statement, so events committed together with
    a revocation never reach the revoked user. Cursors are per-project sequences.
+
+## DB enforcement scope
+
+The database re-checks the role rules listed in `DB_ENFORCEMENT` in `packages/authz/src/index.ts`. Two rules are
+API-only today: the read-only rule for child rows of an ARCHIVED project (profiles, assignments, memberships) and the
+principal-kind rule (no service/agent principals exist yet).
 
 ## Consequences
 

@@ -1,0 +1,244 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withScope } from '@jinxed/persistence';
+import { createTestApi, SEED, type TestApi } from '../support/api';
+
+// WP-02 review fixes (migration 0005): DB-level guards exercised directly as the runtime role jinxed_app.
+let api: TestApi;
+beforeAll(async () => {
+  api = await createTestApi();
+});
+afterAll(async () => {
+  await api?.close();
+});
+
+const A = SEED.orgs.acme.id;
+const ws = SEED.workspaces.acme.id;
+const validProfile = {
+  kind: 'development',
+  primary: { harness: 'fake-harness', modelFamily: 'fake-family-a' },
+  coOrchestrator: { harness: 'fake-harness', modelFamily: 'fake-family-b' },
+  verificationProfile: null,
+};
+
+async function newProject(name: string, extra: [string, string[]][] = []) {
+  const alice = api.as('alice');
+  const p = (await alice.post(`/api/v1/workspaces/${ws}/projects`, { name, goal: 'g' })).json();
+  for (const [userId, roles] of extra) {
+    const r = await alice.post(`/api/v1/projects/${p.id}/members`, { userId, roles });
+    expect(r.statusCode).toBe(201);
+  }
+  return p.id as string;
+}
+
+const scopeOf = (principalId: string, projectId: string) => ({
+  principalId,
+  organizationId: A,
+  projectIds: [projectId],
+});
+
+/** A raw jinxed_app connection with an open transaction and transaction-local scope. */
+async function openTx(principalId: string, projectId: string) {
+  const c = new pg.Client({ connectionString: api.db.appUrl });
+  await c.connect();
+  await c.query('BEGIN');
+  await c.query(
+    `SELECT set_config('jinxed.principal_id', $1, true), set_config('jinxed.org_id', $2, true),
+            set_config('jinxed.project_ids', $3, true)`,
+    [principalId, A, projectId],
+  );
+  return c;
+}
+
+describe('fix 1: last-owner rule under concurrency', () => {
+  it('two owners revoking each other in parallel transactions leave at least one active owner', async () => {
+    const pid = await newProject('Concurrent Owners', [[SEED.users.vera.id, ['project_owner']]]);
+    const a = await openTx(SEED.users.alice.id, pid);
+    const b = await openTx(SEED.users.vera.id, pid);
+    try {
+      // alice revokes vera (holds the per-project lock, not yet committed)
+      await a.query('SELECT jinxed.change_project_member($1, $2, $3, NULL, 1)', [
+        A,
+        pid,
+        SEED.users.vera.id,
+      ]);
+      // vera concurrently revokes alice: must wait for the lock, then see alice's committed revoke
+      const bResult = b
+        .query('SELECT jinxed.change_project_member($1, $2, $3, NULL, 1)', [
+          A,
+          pid,
+          SEED.users.alice.id,
+        ])
+        .then(
+          () => 'ok',
+          (e: Error) => e.message,
+        );
+      await sleep(300);
+      let settled = false;
+      void bResult.then(() => (settled = true));
+      await sleep(50);
+      expect(settled).toBe(false); // blocked on the lock while alice's transaction is open
+      await a.query('COMMIT');
+      const outcome = await bResult;
+      expect(outcome).toMatch(/requires project_owner or project_admin/); // vera is no longer a member
+      await b.query('ROLLBACK');
+    } finally {
+      await a.end();
+      await b.end();
+    }
+    const owners = await withScope(api.db.appPool, scopeOf(SEED.users.alice.id, pid), async (q) =>
+      (
+        await q.query(
+          `SELECT user_id FROM jinxed.project_memberships
+           WHERE project_id = $1 AND revoked_at IS NULL AND 'project_owner' = ANY(roles)`,
+          [pid],
+        )
+      ).rows.map((r) => r.user_id),
+    );
+    expect(owners).toEqual([SEED.users.alice.id]);
+  });
+
+  it('parallel revocations through the API also keep an owner', async () => {
+    const pid = await newProject('Concurrent API', [[SEED.users.vera.id, ['project_owner']]]);
+    const [r1, r2] = await Promise.all([
+      api
+        .as('alice')
+        .delete(`/api/v1/projects/${pid}/members/${SEED.users.vera.id}`, { 'if-match': '1' }),
+      api
+        .as('vera')
+        .delete(`/api/v1/projects/${pid}/members/${SEED.users.alice.id}`, { 'if-match': '1' }),
+    ]);
+    expect([r1.statusCode, r2.statusCode].filter((s) => s === 204)).toHaveLength(1);
+    const pg2 = new pg.Client({ connectionString: api.db.adminUrl });
+    await pg2.connect();
+    const n = (
+      await pg2.query(
+        `SELECT count(*)::int AS n FROM jinxed.project_memberships
+         WHERE project_id = $1 AND revoked_at IS NULL AND 'project_owner' = ANY(roles)`,
+        [pid],
+      )
+    ).rows[0].n;
+    await pg2.end();
+    expect(n).toBe(1);
+  });
+});
+
+describe('fix 2: projects trigger mirrors the authz matrix and activation preconditions', () => {
+  const upd = (principal: string, pid: string, sql: string) =>
+    withScope(api.db.appPool, scopeOf(principal, pid), (q) =>
+      q.query(`UPDATE jinxed.projects SET ${sql}, version = version + 1 WHERE id = $1`, [pid]),
+    );
+
+  async function toState(pid: string, target: 'CONFIGURED' | 'ACTIVE' | 'PAUSED') {
+    const alice = api.as('alice');
+    await alice.patch(`/api/v1/projects/${pid}/orchestration`, validProfile, { 'if-match': '0' });
+    if (target === 'CONFIGURED') return;
+    let v = (await alice.get(`/api/v1/projects/${pid}`)).json().version;
+    v = (
+      await alice.post(`/api/v1/projects/${pid}/activate`, undefined, { 'if-match': `${v}` })
+    ).json().version;
+    if (target === 'PAUSED')
+      await alice.post(`/api/v1/projects/${pid}/pause`, undefined, { 'if-match': `${v}` });
+  }
+
+  it('operator cannot archive or rewrite name/goal directly; may pause', async () => {
+    const pid = await newProject('Operator Direct', [[SEED.users.vera.id, ['operator']]]);
+    await toState(pid, 'PAUSED');
+    await expect(upd(SEED.users.vera.id, pid, `lifecycle = 'ARCHIVED'`)).rejects.toThrow(
+      /requires project_owner/,
+    );
+    await expect(upd(SEED.users.vera.id, pid, `goal = 'rewritten'`)).rejects.toThrow(
+      /project content/,
+    );
+    await expect(upd(SEED.users.vera.id, pid, `name = 'rewritten'`)).rejects.toThrow(
+      /project content/,
+    );
+    await expect(upd(SEED.users.vera.id, pid, `lifecycle = 'ACTIVE'`)).rejects.toThrow(
+      /requires project_owner or project_admin/,
+    );
+  });
+
+  it('project_admin cannot archive directly; owner can', async () => {
+    const pid = await newProject('Admin Direct', [[SEED.users.vera.id, ['project_admin']]]);
+    await expect(upd(SEED.users.vera.id, pid, `lifecycle = 'ARCHIVED'`)).rejects.toThrow(
+      /archiving requires/,
+    );
+    await expect(upd(SEED.users.alice.id, pid, `lifecycle = 'ARCHIVED'`)).resolves.toMatchObject({
+      rowCount: 1,
+    });
+  });
+
+  it('CONFIGURED/ACTIVE require a valid current orchestration profile in the DB', async () => {
+    const pid = await newProject('No Profile');
+    await expect(upd(SEED.users.alice.id, pid, `lifecycle = 'CONFIGURED'`)).rejects.toThrow(
+      /valid orchestration profile/,
+    );
+    await toState(pid, 'CONFIGURED');
+    // a newer, invalid revision written directly makes activation impossible
+    await withScope(api.db.appPool, scopeOf(SEED.users.alice.id, pid), (q) =>
+      q.query(
+        `INSERT INTO jinxed.orchestration_profiles (organization_id, project_id, revision, kind, config, valid, created_by)
+         VALUES ($1, $2, 2, 'general', '{}'::jsonb, false, $3)`,
+        [A, pid, SEED.users.alice.id],
+      ),
+    );
+    await expect(upd(SEED.users.alice.id, pid, `lifecycle = 'ACTIVE'`)).rejects.toThrow(
+      /valid orchestration profile/,
+    );
+  });
+
+  it('a principal without project membership cannot change lifecycle even if the row were visible', async () => {
+    const pid = await newProject('Outsider');
+    // arno injected into scope without membership: RLS hides the row (0 rows), nothing changes
+    const r = await upd(SEED.users.arno.id, pid, `lifecycle = 'ARCHIVED'`);
+    expect(r.rowCount).toBe(0);
+  });
+});
+
+describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
+  it('jinxed_app can execute exactly the allowlisted functions in schema jinxed', async () => {
+    const rows = (
+      await api.db.appPool.query(
+        `SELECT p.oid::regprocedure::text AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'jinxed' AND has_function_privilege('jinxed_app', p.oid, 'EXECUTE') ORDER BY 1`,
+      )
+    ).rows.map((r) => r.f);
+    expect(rows).toEqual(
+      [
+        'jinxed.add_project_member(uuid,uuid,uuid,text[])',
+        'jinxed.caller_org_roles(uuid)',
+        'jinxed.caller_project_roles(uuid,uuid)',
+        'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',
+        'jinxed.current_org_id()',
+        'jinxed.current_principal_id()',
+        'jinxed.org_has_members(uuid)',
+        'jinxed.org_project_directory(uuid,uuid)',
+        'jinxed.project_has_members(uuid,uuid)',
+        'jinxed.project_in_scope(uuid,uuid)',
+        'jinxed.resolve_principal(text,text)',
+      ].sort(),
+    );
+  });
+
+  it('no default privilege auto-grants EXECUTE on future functions to jinxed_app or PUBLIC', async () => {
+    const acl = (
+      await api.db.appPool.query(
+        `SELECT defaclacl::text AS acl FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace
+         WHERE n.nspname = 'jinxed' AND d.defaclobjtype = 'f'`,
+      )
+    ).rows.map((r) => r.acl);
+    for (const a of acl) {
+      expect(a).not.toMatch(/jinxed_app=/);
+      expect(a).not.toMatch(/(^|[{,])=X/);
+    }
+  });
+
+  it('trigger functions still fire for the runtime role without EXECUTE grants', async () => {
+    const pid = await newProject('Trigger Fires');
+    const r = await api
+      .as('alice')
+      .patch(`/api/v1/projects/${pid}`, { goal: 'x' }, { 'if-match': '1' });
+    expect(r.statusCode).toBe(200);
+  });
+});
