@@ -16,16 +16,19 @@ const steps = [
   ['test:adversarial', ['test:adversarial']],
   ['test:chaos', ['test:chaos']],
   ['test:load', ['test:load']],
+  // WP-03: the audit verifier runs against the (migrated) development database; populated-chain verification and
+  // tamper detection are proven by tests/security/audit-tamper.test.ts.
+  ['db:migrate', ['db:migrate']],
+  ['audit:verify', ['audit:verify']],
   ['build', ['build']],
   ['smoke:dist', ['smoke:dist']],
 ];
 // Suites that are mandatory only once their gate is implemented. Keep in sync with docs/test-matrix.md.
 // Fixed in code (reviewed change), not overridable via env: a suite leaves this set when its gate is reached.
-const NOT_YET_MANDATORY = new Set(['test:adversarial', 'test:chaos', 'test:load']);
+const NOT_YET_MANDATORY = new Set(['test:chaos', 'test:load']);
 // Suites not implemented at all are listed explicitly so the report never omits them.
 const NOT_IMPLEMENTED = [
   ['test:e2e', 'Playwright suite arrives with WP-09'],
-  ['audit:verify', 'audit chain verifier arrives with WP-03'],
   ['test:live', 'BLOCKED: requires operator-approved live accounts (spec §21)'],
 ];
 
