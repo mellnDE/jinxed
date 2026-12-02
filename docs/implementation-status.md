@@ -60,7 +60,10 @@ None claimed. Live harness (G06), live Git provider (G10b), production identity/
 - API `/api/v1` (Fastify + TypeBox, OpenAPI committed at `docs/api/openapi.json`, `pnpm api:openapi`), web `/global`
   and `/projects/new` (DEV identity selector, development only).
 - `test:isolation` is mandatory in `pnpm ci:check` since WP-02. G02 criterion → test mapping: `docs/test-matrix.md`.
-- ci:check evidence: see the follow-up evidence commit below.
+- `pnpm ci:check` (JINXED_PROFILE unset) **exit 0** at commit `a4c87cd` on a clean tree:
+  `docs/evidence/ci-check-a4c87cd38be5.json`, `docs/evidence/smoke-dist-a4c87cd38be5.json`
+  (unit 224, contracts 21, integration 31, isolation 31, security 3 tests passing; build + dist smoke passed;
+  adversarial/chaos/load/e2e/audit:verify/live NOT_RUN as before).
 - Known gaps: Workspace Admin role and workspace memberships not modelled; org membership role changes have no API;
   denial audit only in structured logs (DB audit store is WP-03); idempotency keys never expire yet; no live OIDC IdP;
   web has no automated UI test (manual verification only, WP-09); generated API client not produced (OpenAPI only);
