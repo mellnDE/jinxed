@@ -173,6 +173,15 @@ importers:
 
   packages/authz: {}
 
+  packages/autonomy-manager:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/policy-engine':
+        specifier: workspace:*
+        version: link:../policy-engine
+
   packages/config: {}
 
   packages/contracts:
@@ -213,6 +222,15 @@ importers:
       '@types/pg':
         specifier: 8.15.6
         version: 8.15.6
+
+  packages/policy-engine:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@sinclair/typebox':
+        specifier: 0.34.41
+        version: 0.34.41
 
   tests:
     dependencies:

@@ -1,0 +1,13 @@
+{
+  "name": "@jinxed/policy-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/contracts": "workspace:*",
+    "@sinclair/typebox": "0.34.41"
+  }
+}
