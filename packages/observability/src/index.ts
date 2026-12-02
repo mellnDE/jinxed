@@ -7,24 +7,31 @@ const ORDER: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 
 
 const SENSITIVE_KEY =
   /pass(word)?|secret|token|authorization|cookie|api[-_]?key|credential|private[-_]?key|session[-_]?key/i;
-const SENSITIVE_VALUE: RegExp[] = [
-  /\b(gh[pousr]_[A-Za-z0-9]{20,})\b/g,
-  /\b(sk-[A-Za-z0-9_-]{16,})\b/g,
-  /\b(AKIA[0-9A-Z]{16})\b/g,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-  /(postgres(?:ql)?:\/\/[^:\s/]+:)([^@\s]+)(@)/g,
-  /\bBearer\s+[A-Za-z0-9._~+/-]+=*/g,
-  /JINXED_CANARY_[A-Za-z0-9]+/g,
+type Replacer = (match: string, ...groups: string[]) => string;
+const full: Replacer = () => REDACTED;
+const keepPrefix: Replacer = (_m, prefix = '') => `${prefix}${REDACTED}`;
+const SENSITIVE_VALUE: [RegExp, Replacer][] = [
+  [/\b(gh[pousr]_[A-Za-z0-9]{20,})\b/g, full],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, full],
+  [/\b(sk-[A-Za-z0-9_-]{16,})\b/g, full],
+  [/\b(AKIA[0-9A-Z]{16})\b/g, full],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, full],
+  // URL userinfo: keep the scheme and user name, mask the password part.
+  [/([a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)[^@\s/]+@/gi, (_m, prefix = '') => `${prefix}${REDACTED}@`], // secret-scan:allow regex source, not a credential
+  // password=..., token: ... inside free text
+  [
+    /\b((?:password|passwd|pwd|secret|token|api[-_]?key)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s&;,]+)/gi,
+    keepPrefix,
+  ],
+  [/\bBearer\s+[A-Za-z0-9._~+/-]+=*/g, full],
+  [/JINXED_CANARY_[A-Za-z0-9]+/g, full],
 ];
 export const REDACTED = '[REDACTED]';
 
 export function redactString(s: string): string {
   let out = s;
-  for (const re of SENSITIVE_VALUE) {
-    out = out.replace(re, (...m: string[]) =>
-      m[0]?.startsWith('postgres') ? `${m[1]}${REDACTED}${m[3]}` : REDACTED,
-    );
-  }
+  for (const [re, replace] of SENSITIVE_VALUE)
+    out = out.replace(re, replace as (m: string) => string);
   return out;
 }
 

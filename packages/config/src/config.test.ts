@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig, parseProfile } from './index';
 
 const base = {
+  JINXED_PROFILE: 'development',
   JINXED_DB_APP_URL: 'postgres://jinxed_app:x@127.0.0.1:5432/jinxed',
   JINXED_NATS_URL: 'nats://127.0.0.1:4222',
   JINXED_S3_ENDPOINT: 'http://127.0.0.1:8333',
@@ -10,7 +11,15 @@ const base = {
 };
 
 describe('config', () => {
-  it('defaults to development with dev auth enabled', () => {
+  it('requires an explicit profile (no fail-open default)', () => {
+    const { JINXED_PROFILE: _p, ...noProfile } = base;
+    expect(() => loadConfig(noProfile)).toThrow(/JINXED_PROFILE must be set/);
+    expect(() => parseProfile(undefined)).toThrow(ConfigError);
+  });
+  it('refuses dev auth when NODE_ENV=production even in a non-production profile', () => {
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/NODE_ENV/);
+  });
+  it('development profile enables dev auth by default', () => {
     const c = loadConfig(base);
     expect(c.profile).toBe('development');
     expect(c.devAuth).toBe(true);

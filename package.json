@@ -10,8 +10,8 @@
   "scripts": {
     "infra:up": "docker compose up -d --wait postgres nats objectstore && pnpm storage:init",
     "infra:down": "docker compose down",
-    "db:migrate": "tsx packages/persistence/src/cli/migrate.ts",
-    "db:seed:test": "tsx packages/persistence/src/cli/seed.ts",
+    "db:migrate": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/persistence/src/cli/migrate.ts",
+    "db:seed:test": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/persistence/src/cli/seed.ts",
     "dev": "node scripts/dev.mjs",
     "lint": "eslint . --max-warnings=0 && depcruise apps packages --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
@@ -29,10 +29,10 @@
     "test:load": "vitest run --project load --outputFile.junit=artifacts/test-reports/junit-load.xml",
     "test:live": "node scripts/run-suite.mjs live",
     "audit:verify": "node scripts/run-suite.mjs audit-verify",
-    "secrets:scan": "node scripts/secret-scan.mjs",
+    "secrets:scan": "node scripts/secret-scan.mjs --history",
     "ci:check": "node scripts/ci-check.mjs",
-    "storage:init": "tsx apps/api/src/cli/storage-init.ts",
-    "contracts:export": "tsx packages/contracts/src/cli/export-schemas.ts"
+    "storage:init": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/api/src/cli/storage-init.ts",
+    "contracts:export": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/contracts/src/cli/export-schemas.ts"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

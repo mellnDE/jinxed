@@ -19,14 +19,19 @@ const steps = [
   ['build', ['build']],
 ];
 // Suites that are mandatory only once their gate is implemented. Keep in sync with docs/test-matrix.md.
-const NOT_YET_MANDATORY = new Set(
-  (
-    process.env.JINXED_CI_NOT_YET_MANDATORY ??
-    'test:contracts,test:isolation,test:security,test:adversarial,test:chaos,test:load'
-  )
-    .split(',')
-    .filter(Boolean),
-);
+// Fixed in code (reviewed change), not overridable via env: a suite leaves this set when its gate is reached.
+const NOT_YET_MANDATORY = new Set([
+  'test:isolation',
+  'test:adversarial',
+  'test:chaos',
+  'test:load',
+]);
+// Suites not implemented at all are listed explicitly so the report never omits them.
+const NOT_IMPLEMENTED = [
+  ['test:e2e', 'Playwright suite arrives with WP-09'],
+  ['audit:verify', 'audit chain verifier arrives with WP-03'],
+  ['test:live', 'BLOCKED: requires operator-approved live accounts (spec §21)'],
+];
 
 const results = [];
 for (const [name, args] of steps) {
@@ -40,6 +45,7 @@ for (const [name, args] of steps) {
   }
   results.push(runStep(name, pnpm, args));
 }
+for (const [name, reason] of NOT_IMPLEMENTED) results.push({ name, status: 'NOT_RUN', reason });
 const failed = results.filter((r) => r.status === 'FAILED');
 const report = {
   kind: 'ci-check',

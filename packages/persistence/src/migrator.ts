@@ -4,7 +4,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
-export const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
+// Overridable for bundled deployments where import.meta.url no longer points into the package.
+export const MIGRATIONS_DIR =
+  process.env.JINXED_MIGRATIONS_DIR ??
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 const LOCK_KEY = 0x6a696e78; // "jinx"
 
 export interface MigrationFile {
@@ -59,7 +62,15 @@ export async function migrate(
         )
       ).rows.map((r) => [r.id, r.checksum]),
     );
-    for (const m of await listMigrations(opts.dir)) {
+    const files = await listMigrations(opts.dir);
+    const ids = files.map((f) => f.id);
+    const dup = ids.find((id, i) => ids.indexOf(id) !== i);
+    if (dup) throw new Error(`duplicate migration id ${dup}`);
+    const unknown = [...done.keys()].filter((id) => !ids.includes(id));
+    if (unknown.length > 0) {
+      throw new Error(`applied migrations missing on disk: ${unknown.join(', ')}`);
+    }
+    for (const m of files) {
       const prev = done.get(m.id);
       if (prev !== undefined) {
         if (prev !== m.checksum) {
@@ -79,6 +90,8 @@ export async function migrate(
           [m.id, m.file, m.checksum],
         );
         await client.query('COMMIT');
+        // Session settings changed by a migration must not leak into the next one.
+        await client.query('RESET ROLE; RESET search_path');
         result.applied.push(m.file);
       } catch (err) {
         await client.query('ROLLBACK');

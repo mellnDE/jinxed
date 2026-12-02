@@ -3,7 +3,15 @@ import { defineConfig } from 'vitest/config';
 // One vitest project per suite. A suite without test files FAILS (no passWithNoTests),
 // so absent suites can never report success (spec §19).
 const suite = (name: string, include: string[], extra: Record<string, unknown> = {}) => ({
-  test: { name, include, environment: 'node', testTimeout: 30_000, hookTimeout: 60_000, ...extra },
+  test: {
+    name,
+    include,
+    environment: 'node',
+    env: { JINXED_PROFILE: 'test' },
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+    ...extra,
+  },
 });
 
 export default defineConfig({

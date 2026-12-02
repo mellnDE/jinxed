@@ -26,8 +26,10 @@ pnpm db:seed:test               # 2 fictional orgs x 2 projects, dev users alice
 pnpm dev                        # api :4000, web :3000, scheduler, worker
 ```
 
-Dev authentication uses the `x-jinxed-dev-user: <subject>` header and is refused in the
-`production` profile.
+`JINXED_PROFILE` must be set explicitly for runtime processes (`pnpm dev` sets `development`; CLI
+scripts default to `development`; tests use `test`). Dev authentication (`x-jinxed-dev-user` header)
+is refused in the `production` profile and when `NODE_ENV=production`. As of WP-00 no `/api/v1`
+route exists yet; authenticated routes arrive with WP-02.
 
 ## Checks
 

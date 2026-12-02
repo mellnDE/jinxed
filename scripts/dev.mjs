@@ -7,7 +7,8 @@ const procs = [
   ['worker', ['--filter', '@jinxed/worker', 'dev']],
   ['web', ['--filter', '@jinxed/web', 'dev']],
 ].map(([name, args]) => {
-  const env = { ...process.env };
+  // `pnpm dev` is explicitly local development; production entrypoints (`start`) never default.
+  const env = { JINXED_PROFILE: 'development', ...process.env };
   if (name === 'worker')
     for (const k of Object.keys(env))
       if (/^JINXED_(DB|NATS_USER|NATS_PASSWORD|S3_ACCESS|S3_SECRET)/.test(k)) delete env[k];

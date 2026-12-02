@@ -12,13 +12,29 @@ export interface WorkerConfig {
 export const FORBIDDEN_WORKER_ENV = [
   /^JINXED_DB_/,
   /^DATABASE_URL$/,
-  /^PG(HOST|USER|PASSWORD|DATABASE)$/,
-  /^JINXED_NATS_(USER|PASSWORD)$/,
+  /^PG(HOST|HOSTADDR|PORT|USER|PASSWORD|DATABASE|PASSFILE|SERVICE|SERVICEFILE)$/,
+  /^JINXED_NATS_(USER|PASSWORD|CREDS|TOKEN|NKEY)/,
+  /^NATS_(USER|PASSWORD|CREDS|TOKEN|NKEY)/,
   /^JINXED_S3_(ACCESS|SECRET)_KEY$/,
+  /^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|PROFILE|SHARED_CREDENTIALS_FILE|WEB_IDENTITY_TOKEN_FILE)$/,
 ];
 
+/** True if any env value is a URL carrying embedded userinfo credentials (scheme://user:pass@). */
+function hasUrlCredentials(value: string): boolean {
+  return /[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i.test(value);
+}
+
+export function forbiddenWorkerEnvKeys(env: Record<string, string | undefined>): string[] {
+  return Object.entries(env)
+    .filter(
+      ([k, v]) =>
+        FORBIDDEN_WORKER_ENV.some((re) => re.test(k)) || (v !== undefined && hasUrlCredentials(v)),
+    )
+    .map(([k]) => k);
+}
+
 export function loadWorkerConfig(env: Record<string, string | undefined>): WorkerConfig {
-  const leaked = Object.keys(env).filter((k) => FORBIDDEN_WORKER_ENV.some((re) => re.test(k)));
+  const leaked = forbiddenWorkerEnvKeys(env);
   if (leaked.length > 0) {
     throw new Error(
       `worker refuses to start: control-plane credentials present in env (${leaked.join(', ')})`,

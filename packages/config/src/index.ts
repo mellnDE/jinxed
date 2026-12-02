@@ -39,7 +39,13 @@ function opt(env: Env, key: string, def: string): string {
 }
 
 export function parseProfile(raw: string | undefined): Profile {
-  const v = (raw ?? 'development').trim();
+  if (raw === undefined || raw.trim() === '') {
+    // Fail closed (review finding WP-00 #3): a forgotten variable must never yield dev mode.
+    throw new ConfigError(
+      'JINXED_PROFILE must be set explicitly (development | test | production)',
+    );
+  }
+  const v = raw.trim();
   if (v === 'development' || v === 'test' || v === 'production') return v;
   throw new ConfigError(`invalid JINXED_PROFILE "${v}"`);
 }
@@ -56,6 +62,9 @@ export function loadConfig(env: Env = process.env): JinxedConfig {
   const devAuth = devAuthRaw === 'enabled';
   if (profile === 'production' && devAuth) {
     throw new ConfigError('dev auth is forbidden in production profile');
+  }
+  if (devAuth && env.NODE_ENV === 'production') {
+    throw new ConfigError('dev auth is forbidden when NODE_ENV=production');
   }
   const cfg: JinxedConfig = {
     profile,
@@ -116,11 +125,16 @@ export async function readDotEnv(path: string): Promise<Env> {
   return out;
 }
 
-/** process.env wins over .env / .env.example (example only outside production). */
+/**
+ * process.env wins over .env, which wins over .env.example. The profile itself is NEVER taken from
+ * .env.example, and example values are only used when the explicit profile is development or test.
+ */
 export async function loadEnv(cwd = process.cwd()): Promise<Env> {
   const { join } = await import('node:path');
-  const profile = parseProfile(process.env.JINXED_PROFILE);
-  const example = profile === 'production' ? {} : await readDotEnv(join(cwd, '.env.example'));
   const local = await readDotEnv(join(cwd, '.env'));
-  return { ...example, ...local, ...process.env };
+  const explicit = { ...local, ...process.env };
+  const profile = parseProfile(explicit.JINXED_PROFILE);
+  const example = profile === 'production' ? {} : await readDotEnv(join(cwd, '.env.example'));
+  delete example.JINXED_PROFILE;
+  return { ...example, ...explicit };
 }

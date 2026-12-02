@@ -6,6 +6,8 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  JINXED_PROFILE: test
 jobs:
   check:
     runs-on: ubuntu-24.04

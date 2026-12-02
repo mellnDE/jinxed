@@ -21,7 +21,14 @@ module.exports = {
       comment: 'Execution plane has no direct database access (spec §3, §13).',
       severity: 'error',
       from: { path: '^apps/worker' },
-      to: { path: ['node_modules/pg/', 'node_modules/pg-', '^packages/persistence'] },
+      to: {
+        path: [
+          'node_modules/pg/',
+          'node_modules/\\.pnpm/pg@',
+          'node_modules/\\.pnpm/pg-',
+          '^packages/persistence',
+        ],
+      },
     },
     {
       name: 'domain-contracts-pure',
@@ -44,7 +51,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: ['\\.next', 'dist', 'node_modules/\\.pnpm'] },
+    exclude: { path: ['\\.next', '(^|/)dist/'] },
     tsConfig: { fileName: 'tsconfig.json' },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {

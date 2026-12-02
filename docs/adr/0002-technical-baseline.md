@@ -19,7 +19,8 @@
 | App bundling    | esbuild bundles apps; workspace packages ship TS sources          | `esbuild@0.25.12`                                                                 |
 
 Start as a modular monolith (api) + separate scheduler, worker and web processes. Packages are domain
-boundaries; apps wire them. Architectural rules are enforced by `.dependency-cruiser.cjs` in `pnpm lint`.
+boundaries; apps wire them. Architectural rules are enforced by `.dependency-cruiser.cjs` in `pnpm lint`; `tests/security/architecture-rules.test.ts`
+proves with violation fixtures that the rules fire under pnpm's `.pnpm` layout (review finding WP-00 #2).
 
 ## Deviations and reasons
 
@@ -35,6 +36,11 @@ boundaries; apps wire them. Architectural rules are enforced by `.dependency-cru
 3. **Additional package `packages/config`** (not in §19 list): central fail-closed configuration shared by
    apps; contains no domain logic.
 4. **Root workspace package `tests/`** (`@jinxed/tests`) holds cross-package suites and their deps.
+
+## Open supply-chain item
+
+GitHub Actions in `.github/workflows/ci.yml` are pinned by major tag, not commit SHA (SHAs could not be resolved
+from this environment). Pin to full SHAs before relying on CI as a trusted gate.
 
 ## Production blockers (open operator decisions)
 

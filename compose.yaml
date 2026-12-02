@@ -8,7 +8,7 @@ services:
       POSTGRES_DB: jinxed
       POSTGRES_USER: jinxed_admin
       POSTGRES_PASSWORD: jinxed-dev-only-not-a-secret
-    ports: ['${JINXED_PG_PORT:-55432}:5432']
+    ports: ['127.0.0.1:${JINXED_PG_PORT:-55432}:5432']
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U jinxed_admin -d jinxed']
       interval: 2s
@@ -19,7 +19,8 @@ services:
   nats:
     image: nats:2.10.24-alpine@sha256:fd981e2ab99000964bd15286054e61fcc445732fd907db039f260fc0b824b314
     command: ['-c', '/etc/nats/nats.conf']
-    ports: ['${JINXED_NATS_PORT:-54222}:4222', '${JINXED_NATS_MON_PORT:-58222}:8222']
+    ports:
+      ['127.0.0.1:${JINXED_NATS_PORT:-54222}:4222', '127.0.0.1:${JINXED_NATS_MON_PORT:-58222}:8222']
     volumes:
       - ./infrastructure/nats/nats-dev.conf:/etc/nats/nats.conf:ro
       - natsdata:/data
@@ -41,7 +42,7 @@ services:
         '-volume.max=10',
         '-master.volumeSizeLimitMB=256',
       ]
-    ports: ['${JINXED_S3_PORT:-58333}:8333']
+    ports: ['127.0.0.1:${JINXED_S3_PORT:-58333}:8333']
     volumes:
       - ./infrastructure/object-storage/s3-dev.json:/etc/seaweedfs/s3.json:ro
       - s3data:/data

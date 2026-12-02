@@ -55,13 +55,18 @@ export async function withScope<T>(
 }
 
 export async function pingDb(pool: pg.Pool, timeoutMs = 1500): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([
       pool.query('SELECT 1'),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
+      new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error('timeout')), timeoutMs);
+      }),
     ]);
     return true;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }

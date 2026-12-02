@@ -5,6 +5,7 @@ export default tseslint.config(
   {
     ignores: [
       '.dependency-cruiser.cjs',
+      'tests/fixtures/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/.next/**',

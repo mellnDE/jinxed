@@ -15,14 +15,27 @@ export async function checkReadiness(
 ): Promise<ReadinessReport> {
   const entries = await Promise.all(
     (Object.entries(checks) as [DependencyName, DependencyCheck][]).map(async ([name, fn]) => {
+      let timer: NodeJS.Timeout | undefined;
       const ok = await Promise.race([
         fn().catch(() => false),
-        new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs)),
-      ]);
+        new Promise<boolean>((r) => {
+          timer = setTimeout(() => r(false), timeoutMs);
+        }),
+      ]).finally(() => clearTimeout(timer));
       return [name, ok ? 'up' : 'down'] as const;
     }),
   );
   const dependencies = Object.fromEntries(entries) as ReadinessReport['dependencies'];
   const status = Object.values(dependencies).every((s) => s === 'up') ? 'ready' : 'not_ready';
   return { status, dependencies };
+}
+
+/** Caches a dependency check result briefly so unauthenticated probes cannot amplify load. */
+export function cachedCheck(fn: DependencyCheck, ttlMs = 2000): DependencyCheck {
+  let last: { at: number; value: Promise<boolean> } | undefined;
+  return () => {
+    const now = Date.now();
+    if (!last || now - last.at > ttlMs) last = { at: now, value: fn().catch(() => false) };
+    return last.value;
+  };
 }

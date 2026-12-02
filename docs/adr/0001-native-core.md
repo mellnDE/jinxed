@@ -1,6 +1,9 @@
 # ADR-0001 — Native jinxed core; AX only as optional adapter
 
 - Status: Accepted (adopts spec §2 ADR-001) · Date: 2026-12-02
+- Validation (re-checked in WP-01, see `docs/integrations/protocols.md`, AX v0.9.0 @ `b5b11ff8`): Go broker,
+  private Unix socket, SQLite WAL, names scoped to the OS user across repositories, MIT — confirmed from source.
+  Corrections: AX does not support Gemini CLI; AX's own README marks live exchanges on Linux as unverified.
 - Validation: documentary only. AX was **not** installed, load tested or code-audited. Source refs are
   re-checked in WP-01 (`docs/integrations/protocols.md`).
 
