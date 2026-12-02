@@ -25,9 +25,13 @@ roles | NULL, expected_version)`; NULL roles = soft revoke (`revoked_at`). Both 
   `project_owner`/`project_admin` membership of the caller, and that the target is not the caller (no
   self-modification). Additionally: only owners may grant, change or remove `project_owner`; the last owner cannot be
   removed; the target must be a member of the same organization; optimistic version check (`JX409` on stale).
+- Concurrency (migration 0005, review fix): `assert_member_manager` takes a per-project `pg_advisory_xact_lock` before
+  any check and is `VOLATILE`, so all membership changes of one project serialize and every check (caller role, last
+  owner, version) reads post-lock state. Two owners revoking each other in parallel leave one owner
+  (`tests/isolation/db-guards.test.ts`).
 - Functions use `SET search_path = jinxed, pg_temp`, raise typed SQLSTATEs (`JX403/JX404/JX409/JX422`) mapped by the
   API to `FORBIDDEN/NOT_FOUND/CONFLICT/VALIDATION_ERROR`. `assert_member_manager` itself is not executable by
-  `jinxed_app`.
+  `jinxed_app`. Since 0005 `jinxed_app` holds EXECUTE only on an explicit function allowlist (no default privilege).
 - Direct `INSERT` into `project_memberships` by `jinxed_app` stays possible but the policy now requires the same
   owner/admin rule, or the bootstrap case (creator inserts itself as the first `project_owner` of a project without
   members while holding `org_owner/org_admin`). `org_memberships` inserts require an `org_owner` of the org in scope or

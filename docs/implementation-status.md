@@ -66,8 +66,16 @@ None claimed. Live harness (G06), live Git provider (G10b), production identity/
   adversarial/chaos/load/e2e/audit:verify/live NOT_RUN as before).
 - Known gaps: Workspace Admin role and workspace memberships not modelled; org membership role changes have no API;
   denial audit only in structured logs (DB audit store is WP-03); idempotency keys never expire yet; no live OIDC IdP;
-  web has no automated UI test (manual verification only, WP-09); generated API client not produced (OpenAPI only);
+  web has no automated UI test (manual verification only, WP-09);
   per-instance rate limit / SSE caps.
+
+### WP-02 review round 1 (APPROVE_WITH_FIXES, 0 blocker/major, 6 minor) → fixes
+
+1. Last-owner race: per-project advisory lock in `assert_member_manager` (migration 0005); 2. projects trigger now
+   mirrors the authz roles per column/target state and enforces activation preconditions; 3. optional scoped
+   Idempotency-Key on PATCH/DELETE (ADR-0012); 4. SSE cursor test really reuses a foreign cursor; 5. generated typed API
+   client `packages/api-client` used by the web; 6. explicit EXECUTE allowlist for `jinxed_app`. Status stays REVIEW
+   until re-review. ci:check evidence for the fixes: see the following evidence commit.
 
 ## Known minor open items
 

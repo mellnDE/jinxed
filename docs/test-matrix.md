@@ -73,7 +73,8 @@ real executions recorded in `artifacts/test-reports/` / CI; `NOT_RUN` and `BLOCK
 | Rate limiting typed error                               | `api-projects.test.ts` › "rate limiting"                                                            |
 
 Web (`/global`, `/projects/new`) was verified manually against the running dev API (states: no identity, empty,
-forbidden, API unavailable, list, wizard create + idempotent double submit). No automated UI test exists yet (WP-09).
+forbidden, API unavailable, list, wizard create + idempotent double submit), again after switching to the generated
+client. No automated UI test exists yet (WP-09).
 
 ## Suites (`pnpm test:<suite>`)
 
