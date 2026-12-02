@@ -8,7 +8,7 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | ----- | ------------------------------------------ | ----------- | --------- | ------------------------------------------------------ |
 | WP-00 | Bootstrap                                  | IN_PROGRESS | G00       | see below                                              |
 | WP-01 | Validation + contract freeze v1            | TODO        | G01       | depends on G00                                         |
-| WP-02 | Identity, Org/Workspace/Project            | TODO        | G02       |                                                        |
+| WP-02 | Identity, Org/Workspace/Project            | REVIEW      | G02       | see below; awaiting independent review                 |
 | WP-03 | Security foundation                        | TODO        | G03       |                                                        |
 | WP-04 | Durable task engine, bus, budget           | TODO        | G04       |                                                        |
 | WP-05 | Worker runtime + FakeHarness               | TODO        | G05       |                                                        |
@@ -48,6 +48,23 @@ None claimed. Live harness (G06), live Git provider (G10b), production identity/
 - **BLOCKED:** live PoCs for Pi/Codex/Claude/Gemini/OpenCode and GitHub/GitLab — missing input: operator-approved API
   keys / sandbox accounts and repo (spec §21). Smallest next step: operator provides a dedicated API key per provider and a
   sandbox GitHub repo + App installation; then run `pnpm test:live` (opt-in).
+
+## WP-02 evidence (G02) — status REVIEW (not VERIFIED: independent review pending)
+
+- Migration `0004_projects_wp02.sql`: teams, org/project audit hooks, project event feed (SSE outbox-lite, per-project
+  sequence), orchestration profile revisions, agent assignments skeleton, scoped idempotency keys, membership soft
+  revoke + version, tightened write policies with in-DB role checks, lifecycle trigger, `jinxed_definer` SECURITY
+  DEFINER operations (ADR-0014, ADR-0015).
+- Packages: `@jinxed/authz` (matrix, ABAC, `resolveScope`), `@jinxed/domain` (lifecycle machine, profile validity),
+  `@jinxed/identity` (user resolution, OIDC contract), `@jinxed/persistence` (principal directory, membership loader).
+- API `/api/v1` (Fastify + TypeBox, OpenAPI committed at `docs/api/openapi.json`, `pnpm api:openapi`), web `/global`
+  and `/projects/new` (DEV identity selector, development only).
+- `test:isolation` is mandatory in `pnpm ci:check` since WP-02. G02 criterion → test mapping: `docs/test-matrix.md`.
+- ci:check evidence: see the follow-up evidence commit below.
+- Known gaps: Workspace Admin role and workspace memberships not modelled; org membership role changes have no API;
+  denial audit only in structured logs (DB audit store is WP-03); idempotency keys never expire yet; no live OIDC IdP;
+  web has no automated UI test (manual verification only, WP-09); generated API client not produced (OpenAPI only);
+  per-instance rate limit / SSE caps.
 
 ## Known minor open items
 

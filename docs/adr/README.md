@@ -15,6 +15,8 @@
 | [0011](0011-verification-profiles.md)      | Verification profiles                                            | Accepted                | 2026-12-02 |
 | [0012](0012-api-schema-versioning.md)      | API and schema versioning                                        | Accepted                | 2026-12-02 |
 | [0013](0013-development-review-process.md) | Development review process and its limits                        | Accepted                | 2026-12-02 |
+| [0014](0014-membership-changes.md)         | Membership role changes via SECURITY DEFINER ops, soft revoke    | Accepted                | 2026-12-02 |
+| [0015](0015-org-project-directory.md)      | WP-02 authz model; metadata-only org project directory           | Accepted                | 2026-12-02 |
 
 Operator decisions (spec §21) are recorded as _open_ until an authorized operator decides; agents never
 record agreement on the operator's behalf.

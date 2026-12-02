@@ -32,3 +32,6 @@
 New tables must follow the pattern; reviewers reject migrations without composite FKs and forced RLS.
 Cross-project system jobs (scheduler) operate per project scope; a dedicated, audited system path will be
 specified by ADR when needed (no BYPASSRLS role).
+
+Update (WP-02): the authorized membership operations and the org project directory are specified in ADR-0014 and
+ADR-0015 (migration 0004 tightens the write policies of 0001/0002 with in-DB role checks).
