@@ -20,13 +20,14 @@ Last updated: 2026-12-02 (after WP-02 implementation, before WP-02 review).
 | ---------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                                |
 | WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`                       |
-| WP-02 Identity/Org/Project   | REVIEW                      | implemented by agent (commits 28d429e..0899f30); ci:check exit 0 at `a4c87cd`; **independent review pending** |
+| WP-02 Identity/Org/Project   | REVIEW                      | implemented by agent (commits 28d429e..0899f30); ci:check exit 0 at `a4c87cd`; review APPROVE_WITH_FIXES (0 blocker/major, 6 minor) → fixes in progress by implementation agent (migration 0005) |
 | WP-03 … WP-14                | TODO                        | strictly after the previous gate                                                                              |
 
 ## Current work in progress
 
-- Next action: launch an independent WP-02 review agent (requirements first: spec §5.1/5.2/8.1/14/15/18 WP-02/G02, then
-  `git diff 1e12b87..HEAD`), fix findings, re-verify, mark VERIFIED with evidence.
+- WP-02 review findings being fixed: (1) last-owner rule race → advisory lock; (2) DB trigger/policy role checks + activation
+  preconditions mirror authz; (3) Idempotency-Key on PATCH/DELETE; (4) SSE cross-project cursor test; (5) generated API
+  client; (6) per-function EXECUTE grants + allowlist test. Then: same reviewer re-verifies → mark VERIFIED.
 - Dev DB contains one manual "Wizard Smoke" project (harmless synthetic data; `docker compose down -v` resets).
 
 ## Key decisions (details in docs/adr)
