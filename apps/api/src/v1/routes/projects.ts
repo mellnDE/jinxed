@@ -9,6 +9,7 @@ import type { ApiContext } from '../context';
 import {
   check,
   idempotent,
+  idempotentIfKeyed,
   inProject,
   notVisible,
   orgScope,
@@ -27,6 +28,7 @@ import {
   WorkspaceIdParams,
   idempotencyHeader,
   ifMatchHeader,
+  updateHeaders,
   pageOfSchema,
   withErrors,
 } from '../schemas';
@@ -228,52 +230,60 @@ export function projectRoutes(app: FastifyInstance, ctx: ApiContext): void {
       schema: {
         tags: ['projects'],
         params: ProjectIdParams,
-        headers: ifMatchHeader,
+        headers: updateHeaders,
         body: PatchProject,
         response: withErrors({ 200: Project }),
       },
     },
     async (req, reply) => {
       const expected = requireIfMatch(req);
-      const out = await inProject(
-        ctx,
-        req,
-        req.params.projectId,
-        'project.update',
-        { lock: true },
-        async ({ q, project }) => {
-          if (project.version !== expected)
-            throw new JinxedError('CONFLICT', 'stale project version');
-          const updated = (
-            await q.query<ProjectRow>(
-              `UPDATE jinxed.projects SET name = COALESCE($3, name), goal = COALESCE($4, goal),
+      return withIdempotencyRetry(reply, () =>
+        inProject(
+          ctx,
+          req,
+          req.params.projectId,
+          'project.update',
+          { lock: true },
+          ({ q, project }) =>
+            idempotentIfKeyed(
+              req,
+              q,
+              { organizationId: project.organization_id, projectId: project.id },
+              async () => {
+                if (project.version !== expected)
+                  throw new JinxedError('CONFLICT', 'stale project version');
+                const updated = (
+                  await q.query<ProjectRow>(
+                    `UPDATE jinxed.projects SET name = COALESCE($3, name), goal = COALESCE($4, goal),
                version = version + 1, updated_at = now()
              WHERE organization_id = $1 AND id = $2 AND version = $5
              RETURNING id, organization_id, workspace_id, slug, name, goal, lifecycle, version, created_at, updated_at`,
-              [
-                project.organization_id,
-                project.id,
-                req.body.name ?? null,
-                req.body.goal ?? null,
-                expected,
-              ],
-            )
-          ).rows[0];
-          if (!updated) throw new JinxedError('CONFLICT', 'stale project version');
-          await recordProjectMutation(q, req, {
-            organizationId: project.organization_id,
-            projectId: project.id,
-            action: 'project.update',
-            resourceType: 'project',
-            resourceId: project.id,
-            resourceVersion: updated.version,
-            eventType: 'project.updated',
-            payload: { fields: Object.keys(req.body).sort() },
-          });
-          return toProject(updated, requirePrincipal(req));
-        },
+                    [
+                      project.organization_id,
+                      project.id,
+                      req.body.name ?? null,
+                      req.body.goal ?? null,
+                      expected,
+                    ],
+                  )
+                ).rows[0];
+                if (!updated) throw new JinxedError('CONFLICT', 'stale project version');
+                await recordProjectMutation(q, req, {
+                  organizationId: project.organization_id,
+                  projectId: project.id,
+                  action: 'project.update',
+                  resourceType: 'project',
+                  resourceId: project.id,
+                  resourceVersion: updated.version,
+                  eventType: 'project.updated',
+                  payload: { fields: Object.keys(req.body).sort() },
+                });
+                const out = toProject(updated, requirePrincipal(req));
+                return { status: 200, body: out, headers: { etag: etag(out.version) } };
+              },
+            ),
+        ),
       );
-      return reply.header('etag', etag(out.version)).send(out);
     },
   );
 

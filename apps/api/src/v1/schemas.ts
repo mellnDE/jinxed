@@ -232,3 +232,8 @@ export const idempotencyHeader = Type.Object({
   'idempotency-key': Type.String({ pattern: '^[A-Za-z0-9._:-]{8,200}$' }),
 });
 export const ifMatchHeader = Type.Object({ 'if-match': Type.String({ maxLength: 20 }) });
+/** PATCH/DELETE: If-Match required, Idempotency-Key optional (scoped replay when present). */
+export const updateHeaders = Type.Object({
+  'if-match': Type.String({ maxLength: 20 }),
+  'idempotency-key': Type.Optional(Type.String({ pattern: '^[A-Za-z0-9._:-]{8,200}$' })),
+});

@@ -82,23 +82,40 @@ describe('SSE /projects/{id}/events', () => {
   });
 
   it('a Last-Event-ID taken from another project never replays that project (per-project cursor)', async () => {
-    // bob's Globex project has a high sequence; alice reuses a cursor value of 0 and of bob's last id on her project
-    const bobStream = await api
-      .as('bob')
-      .get(`/api/v1/projects/${globexOps}/events`, { 'last-event-id': '0' });
-    const bobIds = parseSse(bobStream.body)
-      .filter((f) => f.id)
-      .map((f) => Number(f.id));
-    expect(bobIds.length).toBeGreaterThan(0);
-    const r = await api
-      .as('alice')
-      .get(`/api/v1/projects/${acmeResearch}/events`, { 'last-event-id': '0' });
-    const events = parseSse(r.body)
-      .filter((f) => f.event !== 'end')
-      .map((f) => JSON.parse(f.data!));
-    expect(events.length).toBeGreaterThan(0);
-    expect(events.every((e) => e.projectId === acmeResearch)).toBe(true);
-    expect(r.body).not.toContain(globexOps);
+    const seqs = async (user: 'alice' | 'bob', pid: string, cursor: string) => {
+      const r = await api
+        .as(user)
+        .get(`/api/v1/projects/${pid}/events`, { 'last-event-id': cursor });
+      expect(r.statusCode).toBe(200);
+      const frames = parseSse(r.body).filter((f) => f.id);
+      return {
+        body: r.body,
+        ids: frames.map((f) => Number(f.id)),
+        data: frames.map((f) => JSON.parse(f.data!)),
+      };
+    };
+    // bob's highest Globex event id
+    const bob = await seqs('bob', globexOps, '0');
+    expect(bob.ids.length).toBeGreaterThan(0);
+    const bobMax = Math.max(...bob.ids);
+    // make alice's project hold more events than bobMax, so the foreign cursor lands inside her sequence
+    const before = await seqs('alice', acmeResearch, '0');
+    const acmeCount = before.ids.length;
+    for (let i = acmeCount; i < bobMax + 3; i++) await bump('alice', acmeResearch, `acme-${i}`);
+    const full = await seqs('alice', acmeResearch, '0');
+    const acmeMax = Math.max(...full.ids);
+    expect(acmeMax).toBeGreaterThan(bobMax);
+    expect(full.ids).toEqual(Array.from({ length: acmeMax }, (_, k) => k + 1)); // gap-free per-project sequence
+
+    // alice uses bob's max id as her cursor on HER project
+    const resumed = await seqs('alice', acmeResearch, String(bobMax));
+    // exactly her events after that position: no Globex data, no skipped Acme events
+    expect(resumed.ids).toEqual(full.ids.filter((id) => id > bobMax));
+    expect(resumed.data.every((e) => e.projectId === acmeResearch && e.organizationId === A)).toBe(
+      true,
+    );
+    expect(resumed.body).not.toContain(globexOps);
+    expect(resumed.body).not.toContain(SEED.orgs.globex.id);
   });
 
   it('without Last-Event-ID the stream starts at the tail (no history replay)', async () => {

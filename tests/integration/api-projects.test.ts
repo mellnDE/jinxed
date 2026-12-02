@@ -329,6 +329,82 @@ describe('idempotent POST (Idempotency-Key)', () => {
   });
 });
 
+describe('idempotent PATCH/DELETE (optional Idempotency-Key)', () => {
+  it('PATCH with a key replays after the version bump; same key + other body → 409', async () => {
+    const alice = api.as('alice');
+    const p = await createProject('IdemPatch');
+    const key = newKey();
+    const h = { 'if-match': '1', 'idempotency-key': key };
+    const first = await alice.patch(`/api/v1/projects/${p.id}`, { goal: 'once' }, h);
+    const again = await alice.patch(`/api/v1/projects/${p.id}`, { goal: 'once' }, h);
+    expect(first.statusCode).toBe(200);
+    expect(again.statusCode).toBe(200);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    expect(again.json()).toEqual(first.json());
+    expect((await alice.get(`/api/v1/projects/${p.id}`)).json().version).toBe(2);
+    const other = await alice.patch(`/api/v1/projects/${p.id}`, { goal: 'different' }, h);
+    expect(other.statusCode).toBe(409);
+    // without a key the stale If-Match is a plain conflict
+    expect(
+      (await alice.patch(`/api/v1/projects/${p.id}`, { goal: 'once' }, { 'if-match': '1' }))
+        .statusCode,
+    ).toBe(409);
+    // another principal with the same key and its own resource gets no replay
+    const bob = await api
+      .as('bob')
+      .patch(
+        `/api/v1/projects/${SEED.projects.globexWeb.id}`,
+        { goal: 'once' },
+        { 'if-match': '1', 'idempotency-key': key },
+      );
+    expect(bob.statusCode).toBe(200);
+    expect(bob.headers['idempotent-replayed']).toBeUndefined();
+    expect(bob.json().id).toBe(SEED.projects.globexWeb.id);
+  });
+
+  it('orchestration PATCH and member PATCH/DELETE replay with a key', async () => {
+    const alice = api.as('alice');
+    const p = await createProject('IdemChildren');
+    const k1 = newKey();
+    const o1 = await alice.patch(`/api/v1/projects/${p.id}/orchestration`, validProfile, {
+      'if-match': '0',
+      'idempotency-key': k1,
+    });
+    const o2 = await alice.patch(`/api/v1/projects/${p.id}/orchestration`, validProfile, {
+      'if-match': '0',
+      'idempotency-key': k1,
+    });
+    expect([o1.statusCode, o2.statusCode]).toEqual([200, 200]);
+    expect(o2.json().revision).toBe(1);
+    await alice.post(`/api/v1/projects/${p.id}/members`, {
+      userId: SEED.users.arno.id,
+      roles: ['viewer'],
+    });
+    const url = `/api/v1/projects/${p.id}/members/${SEED.users.arno.id}`;
+    const k2 = newKey();
+    const m1 = await alice.patch(
+      url,
+      { roles: ['contributor'] },
+      { 'if-match': '1', 'idempotency-key': k2 },
+    );
+    const m2 = await alice.patch(
+      url,
+      { roles: ['contributor'] },
+      { 'if-match': '1', 'idempotency-key': k2 },
+    );
+    expect([m1.statusCode, m2.statusCode]).toEqual([200, 200]);
+    expect(m2.json()).toEqual(m1.json());
+    const k3 = newKey();
+    const d1 = await alice.delete(url, { 'if-match': '2', 'idempotency-key': k3 });
+    const d2 = await alice.delete(url, { 'if-match': '2', 'idempotency-key': k3 });
+    expect([d1.statusCode, d2.statusCode]).toEqual([204, 204]);
+    expect(d2.headers['idempotent-replayed']).toBe('true');
+    expect(d2.body).toBe('');
+    // without the key, the repeated DELETE is a 404 (membership already revoked)
+    expect((await alice.delete(url, { 'if-match': '2' })).statusCode).toBe(404);
+  });
+});
+
 describe('organizations, workspaces, assignments, members', () => {
   it('creates an organization (creator = org_owner) and a workspace; slug conflicts → 409', async () => {
     const nina = api.as('nina');

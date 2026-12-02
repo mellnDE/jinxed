@@ -200,6 +200,20 @@ export async function idempotent(
   return { ...res, replayed: false };
 }
 
+/**
+ * PATCH/DELETE: Idempotency-Key is optional (If-Match already prevents double application); when present it has the
+ * same scoped replay semantics as on POST, so a retried request replays instead of failing on the bumped version.
+ */
+export async function idempotentIfKeyed(
+  req: FastifyRequest,
+  q: Queryable,
+  bind: { organizationId: string | null; projectId: string | null },
+  run: () => Promise<MutationResult>,
+): Promise<MutationResult & { replayed: boolean }> {
+  if (req.headers['idempotency-key'] === undefined) return { ...(await run()), replayed: false };
+  return idempotent(req, q, bind, run);
+}
+
 /** Retries once when a concurrent request with the same Idempotency-Key committed first (then replays it). */
 export async function withIdempotencyRetry(
   reply: FastifyReply,

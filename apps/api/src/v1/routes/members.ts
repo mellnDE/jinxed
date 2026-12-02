@@ -5,6 +5,7 @@ import type { ApiContext } from '../context';
 import {
   check,
   idempotent,
+  idempotentIfKeyed,
   inProject,
   recordProjectMutation,
   withIdempotencyRetry,
@@ -18,7 +19,7 @@ import {
   PatchMember,
   ProjectIdParams,
   idempotencyHeader,
-  ifMatchHeader,
+  updateHeaders,
   pageOfSchema,
   withErrors,
 } from '../schemas';
@@ -144,7 +145,7 @@ export function memberRoutes(app: FastifyInstance, ctx: ApiContext): void {
   const changeSchema = {
     tags: ['members'],
     params: MemberParams,
-    headers: ifMatchHeader,
+    headers: updateHeaders,
   };
 
   app.patch<{ Params: { projectId: string; userId: string }; Body: PatchMember }>(
@@ -161,45 +162,48 @@ export function memberRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req, reply) => {
       const expected = requireIfMatch(req);
       const { projectId, userId } = req.params;
-      const out = await inProject(
-        ctx,
-        req,
-        projectId,
-        'project.members.manage',
-        { lock: true, resource: { targetUserId: userId, requestedRoles: req.body.roles } },
-        async ({ q, organizationId, project }) => {
-          const cur = await activeMember(q, organizationId, projectId, userId);
-          if (!cur) throw notFound();
-          check(ctx, req, 'project.members.manage', {
-            organizationId,
-            projectId,
-            lifecycle: project.lifecycle,
-            targetUserId: userId,
-            targetCurrentRoles: cur.roles,
-            requestedRoles: req.body.roles,
-          });
-          await q.query('SELECT jinxed.change_project_member($1, $2, $3, $4, $5)', [
-            organizationId,
-            projectId,
-            userId,
-            req.body.roles,
-            expected,
-          ]);
-          const m = (await activeMember(q, organizationId, projectId, userId))!;
-          await recordProjectMutation(q, req, {
-            organizationId,
-            projectId,
-            action: 'project.members.change_roles',
-            resourceType: 'project_membership',
-            resourceId: userId,
-            resourceVersion: m.version,
-            eventType: 'project.member_roles_changed',
-            payload: { userId, from: cur.roles, to: m.roles },
-          });
-          return toMember(m);
-        },
+      return withIdempotencyRetry(reply, () =>
+        inProject(
+          ctx,
+          req,
+          projectId,
+          'project.members.manage',
+          { lock: true, resource: { targetUserId: userId, requestedRoles: req.body.roles } },
+          ({ q, organizationId, project }) =>
+            idempotentIfKeyed(req, q, { organizationId, projectId }, async () => {
+              const cur = await activeMember(q, organizationId, projectId, userId);
+              if (!cur) throw notFound();
+              check(ctx, req, 'project.members.manage', {
+                organizationId,
+                projectId,
+                lifecycle: project.lifecycle,
+                targetUserId: userId,
+                targetCurrentRoles: cur.roles,
+                requestedRoles: req.body.roles,
+              });
+              await q.query('SELECT jinxed.change_project_member($1, $2, $3, $4, $5)', [
+                organizationId,
+                projectId,
+                userId,
+                req.body.roles,
+                expected,
+              ]);
+              const m = (await activeMember(q, organizationId, projectId, userId))!;
+              await recordProjectMutation(q, req, {
+                organizationId,
+                projectId,
+                action: 'project.members.change_roles',
+                resourceType: 'project_membership',
+                resourceId: userId,
+                resourceVersion: m.version,
+                eventType: 'project.member_roles_changed',
+                payload: { userId, from: cur.roles, to: m.roles },
+              });
+              const out = toMember(m);
+              return { status: 200, body: out, headers: { etag: etag(out.version) } };
+            }),
+        ),
       );
-      return reply.header('etag', etag(out.version)).send(out);
     },
   );
 
@@ -215,41 +219,44 @@ export function memberRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req, reply) => {
       const expected = requireIfMatch(req);
       const { projectId, userId } = req.params;
-      await inProject(
-        ctx,
-        req,
-        projectId,
-        'project.members.manage',
-        { lock: true, resource: { targetUserId: userId } },
-        async ({ q, organizationId, project }) => {
-          const cur = await activeMember(q, organizationId, projectId, userId);
-          if (!cur) throw notFound();
-          check(ctx, req, 'project.members.manage', {
-            organizationId,
-            projectId,
-            lifecycle: project.lifecycle,
-            targetUserId: userId,
-            targetCurrentRoles: cur.roles,
-          });
-          const version = (
-            await q.query<{ v: number }>(
-              'SELECT jinxed.change_project_member($1, $2, $3, NULL, $4) AS v',
-              [organizationId, projectId, userId, expected],
-            )
-          ).rows[0]!.v;
-          await recordProjectMutation(q, req, {
-            organizationId,
-            projectId,
-            action: 'project.members.revoke',
-            resourceType: 'project_membership',
-            resourceId: userId,
-            resourceVersion: version,
-            eventType: 'project.member_revoked',
-            payload: { userId },
-          });
-        },
+      return withIdempotencyRetry(reply, () =>
+        inProject(
+          ctx,
+          req,
+          projectId,
+          'project.members.manage',
+          { lock: true, resource: { targetUserId: userId } },
+          ({ q, organizationId, project }) =>
+            idempotentIfKeyed(req, q, { organizationId, projectId }, async () => {
+              const cur = await activeMember(q, organizationId, projectId, userId);
+              if (!cur) throw notFound();
+              check(ctx, req, 'project.members.manage', {
+                organizationId,
+                projectId,
+                lifecycle: project.lifecycle,
+                targetUserId: userId,
+                targetCurrentRoles: cur.roles,
+              });
+              const version = (
+                await q.query<{ v: number }>(
+                  'SELECT jinxed.change_project_member($1, $2, $3, NULL, $4) AS v',
+                  [organizationId, projectId, userId, expected],
+                )
+              ).rows[0]!.v;
+              await recordProjectMutation(q, req, {
+                organizationId,
+                projectId,
+                action: 'project.members.revoke',
+                resourceType: 'project_membership',
+                resourceId: userId,
+                resourceVersion: version,
+                eventType: 'project.member_revoked',
+                payload: { userId },
+              });
+              return { status: 204, body: null };
+            }),
+        ),
       );
-      return reply.status(204).send();
     },
   );
 }

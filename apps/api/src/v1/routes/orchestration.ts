@@ -2,13 +2,18 @@ import type { FastifyInstance } from 'fastify';
 import { JinxedError } from '@jinxed/contracts';
 import { validateOrchestrationConfig, type OrchestrationConfig } from '@jinxed/domain';
 import type { ApiContext } from '../context';
-import { inProject, recordProjectMutation } from '../access';
+import {
+  idempotentIfKeyed,
+  inProject,
+  recordProjectMutation,
+  withIdempotencyRetry,
+} from '../access';
 import { etag, iso, requireIfMatch } from '../http';
 import {
   OrchestrationProfile,
   ProjectIdParams,
   PutOrchestration,
-  ifMatchHeader,
+  updateHeaders,
   withErrors,
 } from '../schemas';
 import { applyTransition, currentProfile, type ProfileRow } from '../project-service';
@@ -67,72 +72,75 @@ export function orchestrationRoutes(app: FastifyInstance, ctx: ApiContext): void
         summary:
           'Create the next immutable profile revision (If-Match: current revision, 0 if none). A valid profile moves DRAFT→CONFIGURED.',
         params: ProjectIdParams,
-        headers: ifMatchHeader,
+        headers: updateHeaders,
         body: PutOrchestration,
         response: withErrors({ 200: OrchestrationProfile }),
       },
     },
     async (req, reply) => {
       const expected = requireIfMatch(req);
-      const out = await inProject(
-        ctx,
-        req,
-        req.params.projectId,
-        'project.orchestration.update',
-        { lock: true },
-        async ({ q, organizationId, project }) => {
-          const cur = await currentProfile(q, organizationId, project.id);
-          if ((cur?.revision ?? 0) !== expected) {
-            throw new JinxedError('CONFLICT', 'stale orchestration profile revision');
-          }
-          const config: OrchestrationConfig = {
-            primary: req.body.primary,
-            coOrchestrator: req.body.coOrchestrator,
-            verificationProfile: req.body.verificationProfile ?? null,
-          };
-          const { valid } = validateOrchestrationConfig(config);
-          if (!valid && (project.lifecycle === 'ACTIVE' || project.lifecycle === 'PAUSED')) {
-            throw new JinxedError(
-              'CONFLICT',
-              'an active or paused project requires a valid orchestration profile',
-            );
-          }
-          const row = (
-            await q.query<ProfileRow>(
-              `INSERT INTO jinxed.orchestration_profiles
+      return withIdempotencyRetry(reply, () =>
+        inProject(
+          ctx,
+          req,
+          req.params.projectId,
+          'project.orchestration.update',
+          { lock: true },
+          ({ q, organizationId, project }) =>
+            idempotentIfKeyed(req, q, { organizationId, projectId: project.id }, async () => {
+              const cur = await currentProfile(q, organizationId, project.id);
+              if ((cur?.revision ?? 0) !== expected) {
+                throw new JinxedError('CONFLICT', 'stale orchestration profile revision');
+              }
+              const config: OrchestrationConfig = {
+                primary: req.body.primary,
+                coOrchestrator: req.body.coOrchestrator,
+                verificationProfile: req.body.verificationProfile ?? null,
+              };
+              const { valid } = validateOrchestrationConfig(config);
+              if (!valid && (project.lifecycle === 'ACTIVE' || project.lifecycle === 'PAUSED')) {
+                throw new JinxedError(
+                  'CONFLICT',
+                  'an active or paused project requires a valid orchestration profile',
+                );
+              }
+              const row = (
+                await q.query<ProfileRow>(
+                  `INSERT INTO jinxed.orchestration_profiles
                  (organization_id, project_id, revision, kind, config, valid, created_by)
                VALUES ($1, $2, $3, $4, $5, $6, $7)
                RETURNING revision, kind, config, valid, created_at, created_by`,
-              [
+                  [
+                    organizationId,
+                    project.id,
+                    expected + 1,
+                    req.body.kind,
+                    JSON.stringify(config),
+                    valid,
+                    req.principal!.id,
+                  ],
+                )
+              ).rows[0]!;
+              await recordProjectMutation(q, req, {
                 organizationId,
-                project.id,
-                expected + 1,
-                req.body.kind,
-                JSON.stringify(config),
-                valid,
-                req.principal!.id,
-              ],
-            )
-          ).rows[0]!;
-          await recordProjectMutation(q, req, {
-            organizationId,
-            projectId: project.id,
-            action: 'project.orchestration.update',
-            resourceType: 'orchestration_profile',
-            resourceId: project.id,
-            resourceVersion: row.revision,
-            eventType: 'orchestration.profile_revised',
-            payload: { revision: row.revision, kind: row.kind, valid },
-          });
-          if (valid && project.lifecycle === 'DRAFT') {
-            await applyTransition(q, req, project, 'configure', { hasValidConfig: true });
-          } else if (!valid && project.lifecycle === 'CONFIGURED') {
-            await applyTransition(q, req, project, 'unconfigure', { hasValidConfig: false });
-          }
-          return toProfile(project.id, row);
-        },
+                projectId: project.id,
+                action: 'project.orchestration.update',
+                resourceType: 'orchestration_profile',
+                resourceId: project.id,
+                resourceVersion: row.revision,
+                eventType: 'orchestration.profile_revised',
+                payload: { revision: row.revision, kind: row.kind, valid },
+              });
+              if (valid && project.lifecycle === 'DRAFT') {
+                await applyTransition(q, req, project, 'configure', { hasValidConfig: true });
+              } else if (!valid && project.lifecycle === 'CONFIGURED') {
+                await applyTransition(q, req, project, 'unconfigure', { hasValidConfig: false });
+              }
+              const out = toProfile(project.id, row);
+              return { status: 200, body: out, headers: { etag: etag(out.revision) } };
+            }),
+        ),
       );
-      return reply.header('etag', etag(out.revision)).send(out);
     },
   );
 }

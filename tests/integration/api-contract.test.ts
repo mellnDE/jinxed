@@ -58,8 +58,11 @@ describe('API contract (OpenAPI)', () => {
         expect(op.responses['404'], `${method} ${path}`).toBeDefined();
         const headers = (op.parameters ?? []).filter((p) => p.in === 'header').map((p) => p.name);
         if (method === 'post') expect(headers, `${method} ${path}`).toContain('idempotency-key');
-        if (method === 'patch' || method === 'delete')
+        if (method === 'patch' || method === 'delete') {
           expect(headers, `${method} ${path}`).toContain('if-match');
+          // §15: mutations accept Idempotency-Key (optional on PATCH/DELETE, If-Match is required there)
+          expect(headers, `${method} ${path}`).toContain('idempotency-key');
+        }
       }
     }
     expect(doc.components.schemas.ErrorBody).toBeDefined();
