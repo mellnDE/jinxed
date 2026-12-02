@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { ApiContext } from './context';
-import { authenticateRequest } from './access';
+import { authenticateRequest, flushDenials } from './access';
 import { ErrorBody } from './schemas';
 import { assignmentRoutes } from './routes/assignments';
 import { eventRoutes } from './routes/events';
@@ -17,8 +17,16 @@ export function v1Plugin(ctx: ApiContext) {
   return async (app: FastifyInstance) => {
     app.addSchema(ErrorBody);
     app.decorateRequest('principal', null);
+    app.decorateRequest('denials', null);
     app.addHook('onRequest', async (req) => {
+      req.denials = [];
       await authenticateRequest(ctx, req);
+    });
+    // Denials are written to the hash-chained audit store before the response leaves (own transaction, because the
+    // request's own transaction has been rolled back).
+    app.addHook('onSend', async (req, _reply, payload) => {
+      await flushDenials(ctx, req);
+      return payload;
     });
     orgRoutes(app, ctx);
     projectRoutes(app, ctx);

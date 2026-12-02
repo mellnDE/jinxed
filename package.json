@@ -28,7 +28,7 @@
     "test:chaos": "vitest run --project chaos --outputFile.junit=artifacts/test-reports/junit-chaos.xml",
     "test:load": "vitest run --project load --outputFile.junit=artifacts/test-reports/junit-load.xml",
     "test:live": "node scripts/run-suite.mjs live",
-    "audit:verify": "node scripts/run-suite.mjs audit-verify",
+    "audit:verify": "JINXED_PROFILE=${JINXED_PROFILE:-development} node scripts/run-suite.mjs audit-verify",
     "secrets:scan": "node scripts/secret-scan.mjs --history",
     "ci:check": "node scripts/ci-check.mjs",
     "storage:init": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/api/src/cli/storage-init.ts",
@@ -36,7 +36,8 @@
     "smoke:dist": "node scripts/smoke-dist.mjs",
     "contracts:manifest": "tsx packages/contracts/src/cli/write-manifest.ts",
     "api:openapi": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/api/src/cli/openapi.ts",
-    "api:client": "tsx packages/api-client/src/cli/generate.ts"
+    "api:client": "tsx packages/api-client/src/cli/generate.ts",
+    "audit:checkpoint": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/audit/src/cli/checkpoint.ts"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

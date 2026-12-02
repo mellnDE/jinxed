@@ -64,10 +64,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const mapped = err instanceof JinxedError ? err : fromDbError(err);
     if (mapped) {
       if (mapped.code === 'FORBIDDEN' && !(err instanceof JinxedError)) {
-        deps.logger.warn('db.denied', {
-          requestId: req.id,
-          sqlstate: (err as { code?: string }).code,
-        });
+        const sqlstate = (err as { code?: string }).code;
+        deps.logger.warn('db.denied', { requestId: req.id, sqlstate });
+        const denials = (req as { denials?: unknown }).denials;
+        if (Array.isArray(denials)) {
+          denials.push({
+            action: 'db.write',
+            reasonCode: sqlstate === '42501' ? 'DB_RLS_OR_PRIVILEGE' : 'DB_RIGHTS_CHECK',
+            resourceId: `route:${(req.routeOptions.url ?? 'unmatched').replace(/[^A-Za-z0-9._:/@-]/g, '_')}`,
+          });
+        }
       }
       return send(reply, req.id, mapped.code, mapped.httpStatus, mapped.message, mapped.details);
     }

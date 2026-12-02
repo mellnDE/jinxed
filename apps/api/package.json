@@ -12,6 +12,7 @@
     "@aws-sdk/client-s3": "3.940.0",
     "@fastify/rate-limit": "11.2.2",
     "@fastify/swagger": "9.9.5",
+    "@jinxed/audit": "workspace:*",
     "@jinxed/authz": "workspace:*",
     "@jinxed/config": "workspace:*",
     "@jinxed/contracts": "workspace:*",

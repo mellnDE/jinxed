@@ -207,6 +207,8 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
     expect(rows).toEqual(
       [
         'jinxed.add_project_member(uuid,uuid,uuid,text[])',
+        // WP-03 (0007): audit stream head + lock for the hash-chained writer
+        'jinxed.audit_stream_head(text)',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',

@@ -53,6 +53,9 @@ importers:
       '@fastify/swagger':
         specifier: 9.9.5
         version: 9.9.5
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../../packages/audit
       '@jinxed/authz':
         specifier: workspace:*
         version: link:../../packages/authz
@@ -143,6 +146,31 @@ importers:
         specifier: 7.13.0
         version: 7.13.0(typescript@5.9.3)
 
+  packages/audit:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.940.0
+        version: 3.940.0
+      '@jinxed/config':
+        specifier: workspace:*
+        version: link:../config
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
+    devDependencies:
+      '@types/pg':
+        specifier: 8.15.6
+        version: 8.15.6
+
   packages/authz: {}
 
   packages/config: {}
@@ -197,6 +225,9 @@ importers:
       '@jinxed/api-client':
         specifier: workspace:*
         version: link:../packages/api-client
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../packages/audit
       '@jinxed/authz':
         specifier: workspace:*
         version: link:../packages/authz

@@ -10,9 +10,10 @@ import {
   type ResolvedScope,
 } from '@jinxed/authz';
 import { resolveUser } from '@jinxed/identity';
+import { appendAuditEvent } from '@jinxed/audit';
 import { loadMemberships, withScope, type Queryable } from '@jinxed/persistence';
 import type { ProjectLifecycle } from '@jinxed/domain';
-import type { ApiContext } from './context';
+import type { ApiContext, DenialRecord } from './context';
 import { denyToError, notFound } from './errors';
 import { requestHash, requireIdempotencyKey, requirePrincipal } from './http';
 
@@ -50,7 +51,67 @@ export function check(
       organizationId: resource.organizationId,
       projectId: resource.projectId,
     });
+    recordDenial(req, {
+      action,
+      reasonCode: `AUTHZ_${d.reason}`,
+      organizationId: resource.organizationId,
+      projectId: resource.projectId,
+      resourceId: resource.projectId ? `project:${resource.projectId}` : `action:${action}`,
+    });
     throw denyToError(d.reason);
+  }
+}
+
+export function recordDenial(req: FastifyRequest, d: DenialRecord): void {
+  if (Array.isArray(req.denials) && req.denials.length < 20) req.denials.push(d);
+}
+
+/**
+ * Writes collected denials (onSend hook). A denial is recorded in the project stream only when the principal is a
+ * member of that project; otherwise in the principal's own stream (no information about foreign projects is
+ * attached beyond the id the caller itself supplied — as a digest if it is not a safe identifier).
+ */
+export async function flushDenials(ctx: ApiContext, req: FastifyRequest): Promise<void> {
+  const principal = req.principal;
+  const denials = req.denials;
+  if (!principal || !Array.isArray(denials) || denials.length === 0) return;
+  req.denials = [];
+  for (const d of denials) {
+    const m = d.projectId ? principal.projects.get(d.projectId) : undefined;
+    const member = !!m && m.organizationId === d.organizationId && !!d.projectId;
+    try {
+      if (member) {
+        const scope = resolveScope(principal, m.organizationId);
+        if (!scope) throw new Error('scope unavailable');
+        await withScope(ctx.pool, scope, (q) =>
+          appendAuditEvent(q, {
+            stream: { kind: 'project', organizationId: m.organizationId, projectId: d.projectId! },
+            actorId: principal.id,
+            action: d.action,
+            resourceId: d.resourceId,
+            decision: 'DENY',
+            reasonCodes: [d.reasonCode],
+            correlationId: req.id,
+            policyRevision: d.policyRevision ?? null,
+          }),
+        );
+      } else {
+        await withScope(ctx.pool, { principalId: principal.id }, (q) =>
+          appendAuditEvent(q, {
+            stream: { kind: 'principal' },
+            actorId: principal.id,
+            action: d.action,
+            resourceId: d.resourceId,
+            decision: 'DENY',
+            reasonCodes: [d.reasonCode],
+            correlationId: req.id,
+            policyRevision: d.policyRevision ?? null,
+          }),
+        );
+      }
+    } catch (err) {
+      ctx.logger.error('audit.denial_write_failed', { requestId: req.id, err });
+    }
   }
 }
 
@@ -67,6 +128,11 @@ export function notVisible(
     action,
     reason: 'NOT_VISIBLE',
     resourceId,
+  });
+  recordDenial(req, {
+    action,
+    reasonCode: 'AUTHZ_NOT_VISIBLE',
+    resourceId: `resource:${resourceId}`,
   });
   return notFound();
 }
@@ -279,6 +345,16 @@ export async function recordProjectMutation(
       JSON.stringify(m.payload),
     ],
   );
+  await appendAuditEvent(q, {
+    stream: { kind: 'project', organizationId: m.organizationId, projectId: m.projectId },
+    actorId: actor,
+    action: m.action,
+    resourceId: `${m.resourceType}:${m.resourceId}`,
+    resourceVersion: m.resourceVersion,
+    decision: 'SUCCEEDED',
+    correlationId: req.id,
+    payload: m.payload,
+  });
 }
 
 /** Audit hook for org-level mutations (organizations, workspaces). */
@@ -309,4 +385,14 @@ export async function recordOrgMutation(
       JSON.stringify(m.details),
     ],
   );
+  await appendAuditEvent(q, {
+    stream: { kind: 'org', organizationId: m.organizationId },
+    actorId: requirePrincipal(req).id,
+    action: m.action,
+    resourceId: `${m.resourceType}:${m.resourceId}`,
+    resourceVersion: m.resourceVersion,
+    decision: 'SUCCEEDED',
+    correlationId: req.id,
+    payload: m.details,
+  });
 }

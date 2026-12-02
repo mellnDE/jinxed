@@ -36,8 +36,20 @@ export interface ApiContext {
   sse: SseOptions;
 }
 
+/** A denial to be written to the tamper-evident audit store when the response is sent (own transaction). */
+export interface DenialRecord {
+  action: string;
+  reasonCode: string;
+  organizationId?: string | undefined;
+  projectId?: string | undefined;
+  resourceId: string;
+  policyRevision?: string | null;
+}
+
 declare module 'fastify' {
   interface FastifyRequest {
     principal: AuthzPrincipal | null;
+    /** Denials collected during the request; written to the audit chain in onSend (see access.ts). */
+    denials: DenialRecord[] | null;
   }
 }
