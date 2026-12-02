@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-02 (WP-02 VERIFIED; WP-03 started).
+Last updated: 2026-12-02 (WP-03 implementation complete → REVIEW).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -21,20 +21,18 @@ Last updated: 2026-12-02 (WP-02 VERIFIED; WP-03 started).
 | WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
 | WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
 | WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
-| WP-03 Security foundation    | IN_PROGRESS                 | see "Current work in progress"                                                                  |
+| WP-03 Security foundation    | REVIEW                      | implementation done, ci:check exit 0 at 569b737; awaiting independent review                    |
 | WP-04 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-03 implementation (agent), branch `claude/lucid-mayer-7f91if`. Done + committed: audit chain (0007, `@jinxed/audit`,
-  `pnpm audit:verify`), policy-engine, autonomy-manager, migration 0008 + secret-broker, action-broker + API routes
-  (policy/simulate/bindings, autonomy, kill switch, actions, approvals) with `tests/security/action-broker.test.ts`.
-- Remaining WP-03: migration 0009 + context-service + artifact-gateway (+ API), worker-runtime path guard / egress /
-  tool gateway / sandbox port, prompt-injection fixtures + `tests/adversarial`, canary leak scan, ci-check changes
-  (adversarial + audit:verify mandatory), docs (ADR-0016 policy language + governance four-eyes, ADR-0017 checkpoint
-  key custody, ADR-0018 artifact quarantine/context zones), threat model, test matrix, status → REVIEW, evidence.
+- WP-03 implementation finished (commits `720e088..569b737` + docs/evidence commit). `pnpm ci:check` exit 0 at `569b737`
+  (`docs/evidence/ci-check-569b7371d7f1.json`), `pnpm audit:verify` exit 0 (dev DB chain empty; tamper detection is
+  proven in `tests/security/audit-tamper.test.ts`). Status REVIEW — needs an independent review agent (requirements
+  first, then diff); fix findings, then VERIFIED.
+- G03 criterion → test mapping: `docs/test-matrix.md`; known gaps: `docs/implementation-status.md` › WP-03 evidence.
 - After a container/worker restart: start `dockerd &`, then `docker compose up -d --wait postgres nats objectstore`,
-  `pnpm db:migrate`.
+  `pnpm db:migrate`. SeaweedFS needs `-volume.max=40` (compose.yaml) for two buckets.
 
 ## Key decisions (details in docs/adr)
 
@@ -55,6 +53,8 @@ Last updated: 2026-12-02 (WP-02 VERIFIED; WP-03 started).
 - `.pnpm` excluded in depcruise made node_modules rules dead; unsafe-regex in depcruise rules is rejected (use simple paths).
 - Credential-shaped literals in tests trip the secret scanner → assemble at runtime; regex sources need
   `secret-scan:allow <reason>` on the same line.
+- Secret scan flags secret REF NAMES in `secretName: '…'` payloads and regex sources → use constants/placeholders
+  or a same-line `secret-scan:allow <reason>`; history findings need justified `.secret-scan-history-allow` entries.
 - Postgres ARE regex repetition bound max is 255 (`{1,300}` fails at runtime) → use `length()` checks.
 - Human governance changes through the preset matrix would lock Observe projects forever → governance path is
   separate (four-eyes approval for loosening, direct tightening; ADR-0016).
@@ -73,6 +73,5 @@ Last updated: 2026-12-02 (WP-02 VERIFIED; WP-03 started).
 
 ## Next steps (in order)
 
-1. WP-03 security foundation (policy engine, action broker, approvals, secret broker fake, context/artifact gateway,
-   audit hash chain + checkpoints + `audit:verify`, sandbox/egress interface, path guard, prompt-injection fixtures; G03).
+1. Independent review of WP-03 (G03); fix findings; record review result and set VERIFIED.
 2. WP-04 task engine/outbox/NATS/budget/leases (G04) → WP-05 worker + FakeHarness (G05) → WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
