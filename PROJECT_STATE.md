@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-02 (after WP-02 implementation, before WP-02 review).
+Last updated: 2026-12-02 20:45 UTC (WP-02 fixes done at e63e6ca; re-verification running).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -16,18 +16,19 @@ Last updated: 2026-12-02 (after WP-02 implementation, before WP-02 review).
 
 ## Status by work package
 
-| WP                           | Status                      | Notes                                                                                                                                                                                            |
-| ---------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                                                                                                                   |
-| WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`                                                                                                          |
-| WP-02 Identity/Org/Project   | REVIEW                      | implemented by agent (commits 28d429e..0899f30); ci:check exit 0 at `a4c87cd`; review APPROVE_WITH_FIXES (0 blocker/major, 6 minor) → fixes in progress by implementation agent (migration 0005) |
-| WP-03 … WP-14                | TODO                        | strictly after the previous gate                                                                                                                                                                 |
+| WP                           | Status                      | Notes                                                                                                                                                 |
+| ---------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                                                                        |
+| WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`                                                               |
+| WP-02 Identity/Org/Project   | REVIEW                      | fixes for 6 minor findings done (e63e6ca, migration 0005, packages/api-client); ci:check exit 0 at `815dd85`; **re-verification by reviewer running** |
+| WP-03 … WP-14                | TODO                        | strictly after the previous gate                                                                                                                      |
 
 ## Current work in progress
 
-- WP-02 review findings being fixed: (1) last-owner rule race → advisory lock; (2) DB trigger/policy role checks + activation
-  preconditions mirror authz; (3) Idempotency-Key on PATCH/DELETE; (4) SSE cross-project cursor test; (5) generated API
-  client; (6) per-function EXECUTE grants + allowlist test. Then: same reviewer re-verifies → mark VERIFIED.
+- WP-02: all 6 review fixes landed (advisory lock for last-owner rule, DB trigger mirrors authz + activation preconditions,
+  optional Idempotency-Key on PATCH/DELETE, real cross-project SSE cursor test, generated `packages/api-client`, per-function
+  EXECUTE grants + allowlist test). Re-verification interrupted once by a usage limit and resumed → on APPROVE mark VERIFIED.
+- After a container/worker restart: start `dockerd &`, then `docker compose up -d --wait postgres nats objectstore`.
 - Dev DB contains one manual "Wizard Smoke" project (harmless synthetic data; `docker compose down -v` resets).
 
 ## Key decisions (details in docs/adr)
