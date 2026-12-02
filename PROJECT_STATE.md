@@ -16,12 +16,12 @@ Last updated: 2026-12-02 (after WP-02 implementation, before WP-02 review).
 
 ## Status by work package
 
-| WP                           | Status                      | Notes                                                                                                         |
-| ---------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                                |
-| WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`                       |
+| WP                           | Status                      | Notes                                                                                                                                                                                            |
+| ---------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                                                                                                                   |
+| WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`                                                                                                          |
 | WP-02 Identity/Org/Project   | REVIEW                      | implemented by agent (commits 28d429e..0899f30); ci:check exit 0 at `a4c87cd`; review APPROVE_WITH_FIXES (0 blocker/major, 6 minor) → fixes in progress by implementation agent (migration 0005) |
-| WP-03 … WP-14                | TODO                        | strictly after the previous gate                                                                              |
+| WP-03 … WP-14                | TODO                        | strictly after the previous gate                                                                                                                                                                 |
 
 ## Current work in progress
 
