@@ -1,0 +1,226 @@
+/**
+ * Authorization (spec §8.1): RBAC (org + project roles) + ABAC (principal kind, resource lifecycle, target roles).
+ * Default deny: an action that is not in ACTION_MATRIX, or a principal/resource that does not satisfy it, is denied.
+ *
+ * Membership determines visibility. A management role alone never grants project CONTENT: org_owner/org_admin
+ * without a project membership may only use `project.directory.read`, which returns project metadata
+ * (id, slug, name, lifecycle, workspace, timestamps) — see docs/adr/0015-org-project-directory.md.
+ *
+ * This package is pure: it never reads the database. Callers load memberships server-side (never from request
+ * payloads) and pass them in. The DB enforces the same rules again through RLS (ADR-0003, migration 0004).
+ */
+
+export const ORG_ROLES = ['org_owner', 'org_admin', 'operator', 'auditor', 'member'] as const;
+export type OrgRole = (typeof ORG_ROLES)[number];
+
+export const PROJECT_ROLES = [
+  'project_owner',
+  'project_admin',
+  'operator',
+  'contributor',
+  'reviewer',
+  'viewer',
+  'auditor',
+] as const;
+export type ProjectRole = (typeof PROJECT_ROLES)[number];
+
+export type PrincipalKind = 'human' | 'service' | 'agent' | 'worker';
+
+export interface ProjectMembership {
+  organizationId: string;
+  roles: readonly ProjectRole[];
+}
+
+/** Server-derived principal with its ACTIVE memberships. */
+export interface AuthzPrincipal {
+  id: string;
+  kind: PrincipalKind;
+  /** organizationId → org roles */
+  orgRoles: ReadonlyMap<string, readonly OrgRole[]>;
+  /** projectId → membership (revoked memberships are never included) */
+  projects: ReadonlyMap<string, ProjectMembership>;
+}
+
+export type ProjectLifecycleAttr =
+  'DRAFT' | 'CONFIGURED' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED' | 'DELETING' | 'DELETED';
+
+export interface AuthzResource {
+  organizationId?: string;
+  projectId?: string;
+  /** Current lifecycle of the project (ABAC). */
+  lifecycle?: ProjectLifecycleAttr;
+  /** For membership management: the user being changed and its current / requested roles. */
+  targetUserId?: string;
+  targetCurrentRoles?: readonly ProjectRole[];
+  requestedRoles?: readonly ProjectRole[];
+}
+
+const ALL_ORG: readonly OrgRole[] = ORG_ROLES;
+const ALL_PROJECT: readonly ProjectRole[] = PROJECT_ROLES;
+const PROJECT_MANAGERS: readonly ProjectRole[] = ['project_owner', 'project_admin'];
+
+type Rule =
+  | { scope: 'authenticated' }
+  | { scope: 'org'; orgRoles: readonly OrgRole[] }
+  | {
+      scope: 'project';
+      projectRoles: readonly ProjectRole[];
+      /** Denied while the project is ARCHIVED/DELETING/DELETED. */
+      blockedWhenReadOnly?: boolean;
+      /** Additional ABAC rules for membership management. */
+      membershipManagement?: boolean;
+    };
+
+/** Explicit action → role matrix. Keep in sync with docs/adr/0015 and the RLS policies in migration 0004. */
+export const ACTION_MATRIX = {
+  'organization.create': { scope: 'authenticated' },
+  'organization.read': { scope: 'org', orgRoles: ALL_ORG },
+  'workspace.read': { scope: 'org', orgRoles: ALL_ORG },
+  'workspace.create': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
+  'project.directory.read': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
+  'project.create': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
+  'project.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.update': { scope: 'project', projectRoles: PROJECT_MANAGERS, blockedWhenReadOnly: true },
+  'project.activate': { scope: 'project', projectRoles: PROJECT_MANAGERS },
+  'project.pause': {
+    scope: 'project',
+    projectRoles: ['project_owner', 'project_admin', 'operator'],
+  },
+  'project.resume': { scope: 'project', projectRoles: PROJECT_MANAGERS },
+  'project.archive': { scope: 'project', projectRoles: ['project_owner'] },
+  'project.members.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.members.manage': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+    membershipManagement: true,
+  },
+  'project.orchestration.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.orchestration.update': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.assignments.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.assignments.create': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.events.subscribe': { scope: 'project', projectRoles: ALL_PROJECT },
+} as const satisfies Record<string, Rule>;
+
+export type Action = keyof typeof ACTION_MATRIX;
+export const ACTIONS = Object.keys(ACTION_MATRIX) as Action[];
+
+export type DenyReason =
+  /** The principal may not even know the resource exists → callers answer NOT_FOUND. */
+  | 'NOT_VISIBLE'
+  | 'ROLE_REQUIRED'
+  | 'RESOURCE_READ_ONLY'
+  | 'PRINCIPAL_KIND'
+  | 'SELF_MODIFICATION'
+  | 'OWNER_ROLE_REQUIRES_OWNER'
+  | 'UNKNOWN_ACTION'
+  | 'INVALID_RESOURCE';
+
+export type Decision = { allow: true } | { allow: false; reason: DenyReason };
+
+const deny = (reason: DenyReason): Decision => ({ allow: false, reason });
+const READ_ONLY: readonly ProjectLifecycleAttr[] = ['ARCHIVED', 'DELETING', 'DELETED'];
+
+/** Default-deny authorization decision. */
+export function authorize(
+  principal: AuthzPrincipal,
+  action: string,
+  resource: AuthzResource = {},
+): Decision {
+  if (!Object.hasOwn(ACTION_MATRIX, action)) return deny('UNKNOWN_ACTION');
+  const rule: Rule = ACTION_MATRIX[action as Action];
+  // Service/agent/worker principals never receive user-management rights (§8.1); they get dedicated scopes later.
+  if (principal.kind !== 'human') return deny('PRINCIPAL_KIND');
+
+  if (rule.scope === 'authenticated') return { allow: true };
+
+  if (rule.scope === 'org') {
+    if (!resource.organizationId) return deny('INVALID_RESOURCE');
+    const roles = principal.orgRoles.get(resource.organizationId);
+    if (!roles || roles.length === 0) return deny('NOT_VISIBLE');
+    return roles.some((r) => rule.orgRoles.includes(r)) ? { allow: true } : deny('ROLE_REQUIRED');
+  }
+
+  // Project scope: visibility comes ONLY from an active project membership in the same org.
+  if (!resource.projectId || !resource.organizationId) return deny('INVALID_RESOURCE');
+  const m = principal.projects.get(resource.projectId);
+  if (!m || m.organizationId !== resource.organizationId || m.roles.length === 0) {
+    return deny('NOT_VISIBLE');
+  }
+  if (!principal.orgRoles.has(resource.organizationId)) return deny('NOT_VISIBLE');
+  if (!m.roles.some((r) => rule.projectRoles.includes(r))) return deny('ROLE_REQUIRED');
+  if (rule.blockedWhenReadOnly && (!resource.lifecycle || READ_ONLY.includes(resource.lifecycle))) {
+    return deny('RESOURCE_READ_ONLY');
+  }
+  if (rule.membershipManagement) {
+    if (!resource.targetUserId) return deny('INVALID_RESOURCE');
+    if (resource.targetUserId === principal.id) return deny('SELF_MODIFICATION');
+    const touchesOwner =
+      (resource.targetCurrentRoles ?? []).includes('project_owner') ||
+      (resource.requestedRoles ?? []).includes('project_owner');
+    if (touchesOwner && !m.roles.includes('project_owner'))
+      return deny('OWNER_ROLE_REQUIRES_OWNER');
+  }
+  return { allow: true };
+}
+
+/** Trusted DB scope for one transaction (shape of `DbScope` in @jinxed/persistence). */
+export interface ResolvedScope {
+  principalId: string;
+  organizationId: string;
+  projectIds: string[];
+}
+
+/**
+ * Derives the transaction scope for `organizationId` from the principal's server-loaded memberships.
+ * Returns null (fail closed) when the principal has no membership in that organization.
+ * Project ids are only those with an active membership in the SAME organization.
+ */
+export function resolveScope(
+  principal: AuthzPrincipal,
+  organizationId: string,
+): ResolvedScope | null {
+  const orgRoles = principal.orgRoles.get(organizationId);
+  if (!orgRoles || orgRoles.length === 0) return null;
+  const projectIds = [...principal.projects.entries()]
+    .filter(([, m]) => m.organizationId === organizationId && m.roles.length > 0)
+    .map(([id]) => id)
+    .sort();
+  return { principalId: principal.id, organizationId, projectIds };
+}
+
+/** Builds an AuthzPrincipal from raw membership rows, dropping unknown roles (fail closed). */
+export function buildPrincipal(input: {
+  id: string;
+  kind: PrincipalKind;
+  orgMemberships: readonly { organizationId: string; roles: readonly string[] }[];
+  projectMemberships: readonly {
+    organizationId: string;
+    projectId: string;
+    roles: readonly string[];
+  }[];
+}): AuthzPrincipal {
+  const orgRoles = new Map<string, OrgRole[]>();
+  for (const m of input.orgMemberships) {
+    const roles = m.roles.filter((r): r is OrgRole => (ORG_ROLES as readonly string[]).includes(r));
+    if (roles.length > 0) orgRoles.set(m.organizationId, roles);
+  }
+  const projects = new Map<string, ProjectMembership>();
+  for (const m of input.projectMemberships) {
+    // A project membership without a matching org membership is ignored (cannot happen with FKs; fail closed).
+    if (!orgRoles.has(m.organizationId)) continue;
+    const roles = m.roles.filter((r): r is ProjectRole =>
+      (PROJECT_ROLES as readonly string[]).includes(r),
+    );
+    if (roles.length > 0) projects.set(m.projectId, { organizationId: m.organizationId, roles });
+  }
+  return { id: input.id, kind: input.kind, orgRoles, projects };
+}

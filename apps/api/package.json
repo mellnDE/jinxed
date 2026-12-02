@@ -10,11 +10,16 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.940.0",
+    "@fastify/rate-limit": "11.2.2",
+    "@fastify/swagger": "9.9.5",
+    "@jinxed/authz": "workspace:*",
     "@jinxed/config": "workspace:*",
     "@jinxed/contracts": "workspace:*",
+    "@jinxed/domain": "workspace:*",
     "@jinxed/identity": "workspace:*",
     "@jinxed/observability": "workspace:*",
     "@jinxed/persistence": "workspace:*",
+    "@sinclair/typebox": "0.34.41",
     "fastify": "5.6.2",
     "nats": "2.29.3",
     "pg": "8.16.3"
