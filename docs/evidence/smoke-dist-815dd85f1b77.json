@@ -1,0 +1,19 @@
+{
+  "kind": "smoke-dist",
+  "commit": "815dd85f1b772238f0821a5c8f1f61e6560faddc",
+  "overall": "PASSED",
+  "results": [
+    {
+      "name": "api",
+      "status": "PASSED"
+    },
+    {
+      "name": "scheduler",
+      "status": "PASSED"
+    },
+    {
+      "name": "worker",
+      "status": "PASSED"
+    }
+  ]
+}

@@ -75,7 +75,9 @@ None claimed. Live harness (G06), live Git provider (G10b), production identity/
    mirrors the authz roles per column/target state and enforces activation preconditions; 3. optional scoped
    Idempotency-Key on PATCH/DELETE (ADR-0012); 4. SSE cursor test really reuses a foreign cursor; 5. generated typed API
    client `packages/api-client` used by the web; 6. explicit EXECUTE allowlist for `jinxed_app`. Status stays REVIEW
-   until re-review. ci:check evidence for the fixes: see the following evidence commit.
+   until re-review. `pnpm ci:check` **exit 0** at `815dd85` (clean tree):
+   `docs/evidence/ci-check-815dd85f1b77.json`, `docs/evidence/smoke-dist-815dd85f1b77.json` (unit 224, contracts 24,
+   integration 33, isolation 40, security 3).
 
 ## Known minor open items
 
