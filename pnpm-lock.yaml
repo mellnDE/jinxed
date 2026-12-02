@@ -232,6 +232,12 @@ importers:
         specifier: 0.34.41
         version: 0.34.41
 
+  packages/secret-broker:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   tests:
     dependencies:
       '@aws-sdk/client-s3':
