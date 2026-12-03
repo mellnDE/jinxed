@@ -221,7 +221,7 @@ export function contextRoutes(app: FastifyInstance, ctx: ApiContext): void {
     },
     async (req) => {
       requireIdempotencyKey(req);
-      const { projectId, permissionId } = req.params;
+      const { projectId, contextId, permissionId } = req.params;
       await inProject(
         ctx,
         req,
@@ -229,7 +229,7 @@ export function contextRoutes(app: FastifyInstance, ctx: ApiContext): void {
         'project.contexts.manage',
         { lock: false },
         ({ q, organizationId }) =>
-          revokeContextPermission(call(req, q, organizationId, projectId), permissionId),
+          revokeContextPermission(call(req, q, organizationId, projectId), contextId, permissionId),
       );
       return { id: permissionId, revoked: true };
     },

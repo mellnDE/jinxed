@@ -3,7 +3,7 @@ import { Type, type Static } from '@sinclair/typebox';
 import { JinxedError } from '@jinxed/contracts';
 import type { ArtifactGateway, ArtifactVersionView } from '@jinxed/artifact-gateway';
 import { appendAuditEvent } from '@jinxed/audit';
-import type { Queryable } from '@jinxed/persistence';
+import { SESSION_ZONES, type Queryable, type SessionZone } from '@jinxed/persistence';
 import type { ApiContext } from '../context';
 import { inProject, recordDenial } from '../access';
 import { notFound } from '../errors';
@@ -62,10 +62,30 @@ const CreateGrant = Type.Object(
 );
 type CreateGrant = Static<typeof CreateGrant>;
 const Grant = Type.Object({ id: Uuid, revoked: Type.Boolean() });
+const Zone = Type.Unsafe<SessionZone>(Type.Union(SESSION_ZONES.map((z) => Type.Literal(z))));
+/**
+ * Session selector for reads (review WP-03 #6): a session-bound grant is usable only when the read runs in that
+ * session. `sessionId` + `zone` are set on the scoped transaction (jinxed.session_id/zone) and the DB grant check
+ * (artifact_access) compares them. Until WP-05 the human caller declares its session (ADR-0018).
+ */
+const SessionSelector = {
+  sessionId: Type.Optional(Uuid),
+  zone: Type.Optional(Zone),
+};
+const ReadQuery = Type.Object(SessionSelector, { additionalProperties: false });
 const ContentQuery = Type.Object(
-  { versionId: Type.Optional(Uuid) },
+  { versionId: Type.Optional(Uuid), ...SessionSelector },
   { additionalProperties: false },
 );
+type SessionQuery = { sessionId?: string; zone?: SessionZone };
+
+function sessionOf(q: SessionQuery): { sessionId: string; zone: SessionZone } | undefined {
+  if (q.sessionId === undefined && q.zone === undefined) return undefined;
+  if (q.sessionId === undefined || q.zone === undefined) {
+    throw new JinxedError('VALIDATION_ERROR', 'sessionId and zone must be given together');
+  }
+  return { sessionId: q.sessionId, zone: q.zone };
+}
 
 function gateway(ctx: ApiContext): ArtifactGateway {
   if (!ctx.artifacts)
@@ -163,13 +183,14 @@ export function artifactRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req, reply) => reply.status(201).send(await upload(req)),
   );
 
-  app.get<{ Params: { projectId: string } }>(
+  app.get<{ Params: { projectId: string }; Querystring: SessionQuery }>(
     '/projects/:projectId/artifacts',
     {
       schema: {
         tags: ['artifacts'],
         summary: 'Artifact versions the caller holds a grant for',
         params: ProjectIdParams,
+        querystring: ReadQuery,
         response: withErrors({ 200: pageOfSchema(ArtifactVersion) }),
       },
     },
@@ -180,19 +201,20 @@ export function artifactRoutes(app: FastifyInstance, ctx: ApiContext): void {
         req,
         req.params.projectId,
         'project.artifacts.read',
-        { lock: false },
+        { lock: false, session: sessionOf(req.query) },
         ({ q, organizationId, project }) => gw.list(q, organizationId, project.id),
       );
       return { items, nextCursor: null };
     },
   );
 
-  app.get<{ Params: { projectId: string; artifactId: string } }>(
+  app.get<{ Params: { projectId: string; artifactId: string }; Querystring: SessionQuery }>(
     '/projects/:projectId/artifacts/:artifactId',
     {
       schema: {
         tags: ['artifacts'],
         params: ArtifactParams,
+        querystring: ReadQuery,
         response: withErrors({ 200: Type.Object({ versions: Type.Array(ArtifactVersion) }) }),
       },
     },
@@ -204,7 +226,7 @@ export function artifactRoutes(app: FastifyInstance, ctx: ApiContext): void {
         req,
         projectId,
         'project.artifacts.read',
-        { lock: false },
+        { lock: false, session: sessionOf(req.query) },
         ({ q, organizationId }) => gw.describe(call(req, q, organizationId, projectId), artifactId),
       );
       if (versions.length === 0) {
@@ -223,7 +245,7 @@ export function artifactRoutes(app: FastifyInstance, ctx: ApiContext): void {
 
   app.get<{
     Params: { projectId: string; artifactId: string };
-    Querystring: { versionId?: string };
+    Querystring: { versionId?: string } & SessionQuery;
   }>(
     '/projects/:projectId/artifacts/:artifactId/content',
     {
@@ -244,7 +266,7 @@ export function artifactRoutes(app: FastifyInstance, ctx: ApiContext): void {
         req,
         projectId,
         'project.artifacts.read',
-        { lock: false },
+        { lock: false, session: sessionOf(req.query) },
         async ({ q, organizationId }) => {
           try {
             return await gw.read(

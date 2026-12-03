@@ -4925,7 +4925,8 @@
                               "maxItems": 50,
                               "type": "array",
                               "items": {
-                                "pattern": "^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9._:/@-]{1,200}$",
+                                "pattern": "^(?=[a-z][a-z0-9_-]{0,31}:)(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$",
+                                "maxLength": 200,
                                 "type": "string"
                               }
                             }
@@ -5085,7 +5086,9 @@
                     "type": "string"
                   },
                   "resourceId": {
-                    "pattern": "^[A-Za-z0-9._:/@-]{1,300}$",
+                    "pattern": "^(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$",
+                    "minLength": 1,
+                    "maxLength": 300,
                     "type": "string"
                   },
                   "resourceVersion": {
@@ -5846,7 +5849,8 @@
                           "maxItems": 50,
                           "type": "array",
                           "items": {
-                            "pattern": "^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9._:/@-]{1,200}$",
+                            "pattern": "^(?=[a-z][a-z0-9_-]{0,31}:)(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$",
+                            "maxLength": 200,
                             "type": "string"
                           }
                         }
@@ -5990,7 +5994,8 @@
                         "maxItems": 50,
                         "type": "array",
                         "items": {
-                          "pattern": "^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9._:/@-]{1,200}$",
+                          "pattern": "^(?=[a-z][a-z0-9_-]{0,31}:)(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$",
+                          "maxLength": 200,
                           "type": "string"
                         }
                       }
@@ -6069,7 +6074,8 @@
                           "maxItems": 50,
                           "type": "array",
                           "items": {
-                            "pattern": "^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9._:/@-]{1,200}$",
+                            "pattern": "^(?=[a-z][a-z0-9_-]{0,31}:)(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$",
+                            "maxLength": 200,
                             "type": "string"
                           }
                         }
@@ -6561,7 +6567,9 @@
                     "type": "string"
                   },
                   "resourceId": {
-                    "pattern": "^[A-Za-z0-9._:/@-]{1,300}$",
+                    "pattern": "^(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$",
+                    "minLength": 1,
+                    "maxLength": 300,
                     "type": "string"
                   },
                   "resourceVersion": {
@@ -7359,7 +7367,9 @@
                     "type": "string"
                   },
                   "resourceId": {
-                    "pattern": "^[A-Za-z0-9._:/@-]{1,300}$",
+                    "pattern": "^(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$",
+                    "minLength": 1,
+                    "maxLength": 300,
                     "type": "string"
                   },
                   "resourceVersion": {
@@ -8955,6 +8965,48 @@
               "format": "uuid",
               "type": "string"
             },
+            "in": "query",
+            "name": "sessionId",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "A_EXECUTION"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "B_BLIND"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "C_ADVERSARIAL"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "D_ARBITRATION"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "zone",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
             "in": "path",
             "name": "projectId",
             "required": true
@@ -9369,6 +9421,48 @@
               "format": "uuid",
               "type": "string"
             },
+            "in": "query",
+            "name": "sessionId",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "A_EXECUTION"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "B_BLIND"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "C_ADVERSARIAL"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "D_ARBITRATION"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "zone",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
             "in": "path",
             "name": "projectId",
             "required": true
@@ -9550,6 +9644,48 @@
             },
             "in": "query",
             "name": "versionId",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "sessionId",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "A_EXECUTION"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "B_BLIND"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "C_ADVERSARIAL"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "D_ARBITRATION"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "zone",
             "required": false
           },
           {

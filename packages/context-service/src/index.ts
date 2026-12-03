@@ -165,11 +165,16 @@ export async function grantContextPermission(
   return { id };
 }
 
-export async function revokeContextPermission(c: ContextCall, permissionId: string): Promise<void> {
+/** Revokes a permission of THIS context (the permission id alone is not enough: review WP-03 #8). */
+export async function revokeContextPermission(
+  c: ContextCall,
+  contextId: string,
+  permissionId: string,
+): Promise<void> {
   const r = await c.q.query(
     `UPDATE jinxed.context_permissions SET revoked_at = now(), revoked_by = $4
-     WHERE organization_id = $1 AND project_id = $2 AND id = $3 AND revoked_at IS NULL`,
-    [c.organizationId, c.projectId, permissionId, c.principalId],
+     WHERE organization_id = $1 AND project_id = $2 AND id = $3 AND context_id = $5 AND revoked_at IS NULL`,
+    [c.organizationId, c.projectId, permissionId, c.principalId, contextId],
   );
   if (r.rowCount !== 1) throw new JinxedError('NOT_FOUND', 'not found');
   await audit(c, 'context.permission.revoke', `context_permission:${permissionId}`);

@@ -192,6 +192,31 @@ describe('artifacts: content-addressed storage and grants', () => {
       q.query('SELECT id FROM jinxed.artifact_versions WHERE id = $1', [versionId]),
     );
     expect(inS2.rowCount).toBe(0);
+
+    // review WP-03 #6: the API sets the declared session on the read transaction, so the grant is usable there
+    const base = `/api/v1/projects/${P}/artifacts`;
+    const inSession = (sessionId: string) => `sessionId=${sessionId}&zone=A_EXECUTION`;
+    const dl = await api.as('alice').get(`${base}/${artifactId}/content?${inSession(S1)}`);
+    expect(dl.statusCode, dl.body).toBe(200);
+    expect(dl.body).toBe(content);
+    expect(
+      (await api.as('alice').get(`${base}/${artifactId}?${inSession(S1)}`)).json().versions,
+    ).toHaveLength(1);
+    expect(
+      (await api.as('alice').get(`${base}?${inSession(S1)}`))
+        .json()
+        .items.map((i: { artifactId: string }) => i.artifactId),
+    ).toContain(artifactId);
+    // another session, or no session, sees nothing
+    expect(
+      (await api.as('alice').get(`${base}/${artifactId}/content?${inSession(randomUUID())}`))
+        .statusCode,
+    ).toBe(404);
+    expect((await api.as('alice').get(`${base}/${artifactId}`)).statusCode).toBe(404);
+    // half a selector is refused
+    expect(
+      (await api.as('alice').get(`${base}/${artifactId}/content?sessionId=${S1}`)).statusCode,
+    ).toBe(400);
   });
 
   it('a tampered object fails hash verification on read (409, audited)', async () => {
@@ -481,6 +506,15 @@ describe('contexts: explicit per-read permission, session + zone separation', ()
         [C, arno],
       )
     ).rows[0];
+    // review WP-03 #8: the permission id alone is not enough — revoking it through ANOTHER context's path fails
+    expect(
+      (
+        await api
+          .as('alice')
+          .post(`/api/v1/projects/${P}/contexts/${D}/permissions/${perm.id}/revoke`)
+      ).statusCode,
+    ).toBe(404);
+    expect((await entries('arno', C, S1, 'A_EXECUTION')).statusCode).toBe(200);
     expect(
       (
         await api
@@ -498,6 +532,45 @@ describe('contexts: explicit per-read permission, session + zone separation', ()
       'contexts',
       'memory_entries',
     ]);
+  });
+
+  it('review WP-03 #5: one principal never holds permissions in both A_EXECUTION and B_BLIND of a project', async () => {
+    const grant = (ctx: string) =>
+      api.as('alice').post(`/api/v1/projects/${P}/contexts/${ctx}/permissions`, {
+        principalId: arno,
+        access: 'read',
+      });
+    const a = await grant(C);
+    expect(a.statusCode, a.body).toBe(201);
+    const b = await grant(D);
+    expect(b.statusCode, b.body).toBe(409);
+    // the database refuses it too (not only the API)
+    await expect(
+      withScope(api.db.appPool, { principalId: alice, organizationId: ORG, projectIds: [P] }, (q) =>
+        q.query(
+          `INSERT INTO jinxed.context_permissions (organization_id, project_id, context_id, principal_id, access, granted_by)
+             VALUES ($1, $2, $3, $4, 'read', $5)`,
+          [ORG, P, D, arno, alice],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'JX409' });
+    // after the A permission is revoked, the B permission can be granted — and then A is refused
+    expect(
+      (
+        await api
+          .as('alice')
+          .post(`/api/v1/projects/${P}/contexts/${C}/permissions/${a.json().id}/revoke`)
+      ).statusCode,
+    ).toBe(200);
+    const b2 = await grant(D);
+    expect(b2.statusCode, b2.body).toBe(201);
+    expect((await grant(C)).statusCode).toBe(409);
+    // the other zones are not restricted by this rule; other principals are independent
+    const own = await api.as('alice').post(`/api/v1/projects/${P}/contexts/${C}/permissions`, {
+      principalId: alice,
+      access: 'read',
+    });
+    expect(own.statusCode, own.body).toBe(201);
   });
 
   it('cross-org and cross-project context access is denied; denials are audited', async () => {

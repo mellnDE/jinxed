@@ -1993,7 +1993,10 @@ export interface paths {
         /** Artifact versions the caller holds a grant for */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    sessionId?: string;
+                    zone?: "A_EXECUTION" | "B_BLIND" | "C_ADVERSARIAL" | "D_ARBITRATION";
+                };
                 header?: never;
                 path: {
                     projectId: string;
@@ -2207,7 +2210,10 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    sessionId?: string;
+                    zone?: "A_EXECUTION" | "B_BLIND" | "C_ADVERSARIAL" | "D_ARBITRATION";
+                };
                 header?: never;
                 path: {
                     artifactId: string;
@@ -2319,7 +2325,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    sessionId?: string;
                     versionId?: string;
+                    zone?: "A_EXECUTION" | "B_BLIND" | "C_ADVERSARIAL" | "D_ARBITRATION";
                 };
                 header?: never;
                 path: {
