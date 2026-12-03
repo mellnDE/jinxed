@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { JinxedError } from '@jinxed/contracts';
 import {
   buildPolicyContext,
+  loadRuntimeState,
   loadAutonomyProfile,
   loadKillSwitch,
   loadProjectPolicyState,
@@ -171,7 +172,9 @@ export function governanceRoutes(app: FastifyInstance, ctx: ApiContext): void {
           } catch {
             state = null;
           }
-          const ev = evaluate(ar, buildPolicyContext(call, state, new Date()));
+          // WP-04: the same budget/lease facts the broker would see (an API caller holds no lease).
+          const runtime = await loadRuntimeState(call, ar.taskId);
+          const ev = evaluate(ar, buildPolicyContext(call, state, new Date(), runtime));
           return {
             decision: ev.decision,
             effectiveRisk: ev.effectiveRisk,

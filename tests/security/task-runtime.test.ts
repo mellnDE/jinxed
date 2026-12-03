@@ -166,6 +166,19 @@ describe('BUDGET_LEASE stage uses the real lease (fencing) — ADR-0016 follow-u
     expect(codes(o)).not.toContain('LEASE_UNAVAILABLE');
   });
 
+  it('policy simulation sees the same real runtime: budget within, no lease → LEASE_INVALID (not unavailable)', async () => {
+    const { pid, task } = await leasedTask(1000);
+    const r = await api.as('alice').post(`/api/v1/projects/${pid}/policy/simulate`, {
+      action: 'fake.model.invoke',
+      resourceId: `task:${task.id}`,
+      payload: { maxTokens: 1, prompt: '' },
+      taskId: task.id,
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    const stage = r.json().trace.find((t: { stage: string }) => t.stage === 'BUDGET_LEASE');
+    expect(stage).toMatchObject({ reasonCodes: ['LEASE_INVALID'] });
+  });
+
   it('an action outside the lease grant is denied for an agent even with a valid lease', async () => {
     const { pid, task, lease } = await leasedTask(1000, ['fake.model.invoke']);
     const o = await invoke(pid, task.id, lease, { n: 1 }, 'internal.noop');
