@@ -31,8 +31,7 @@ Last updated: 2026-12-03 (WP-04 review round 2 APPROVE; round-2 fixes (0013) don
   tests 8e5be11, docs bb4cd0f, be3fbed); next: coordinator sets VERIFIED, then WP-05. G05 gate obligations
   (ADR-0019): worker↔project binding; runtime consumers on a restricted NATS identity with per-consumer pull rights
   and a subject-limited control identity. Round 1 history: WP-04 review round 1 (CHANGES_REQUIRED) fixed: migration 0012 + engine (10010f1, 2b1673e), tests (b0c2bd2), docs
-  (b6d2003) + evidence commit; finding → fix → test table in docs/implementation-status.md. Next: independent
-  re-review of WP-04. Residual (documented): non-member agent can claim a lease via lease_acquire until WP-05 worker
+  (b6d2003) + evidence commit; finding → fix → test table in docs/implementation-status.md. Residual (documented): non-member agent can claim a lease via lease_acquire until WP-05 worker
   binding; runtime consumers still use the control NATS identity. Gaps for WP-05:
   worker↔project binding + lease issuance over the worker protocol; WP-08 replaces the self-reported acceptance check.
 - Editing migrations 0011–0013 before review sign-off requires recreating the dev DB (drop/create, `db:migrate`, `db:seed:test`).
