@@ -35,3 +35,31 @@ describe('redaction', () => {
     expect(JSON.parse(lines[0]!).level).toBe('info');
   });
 });
+
+describe('jinxed worker tokens (WP-05 review round 1, MINOR 11)', () => {
+  // Assembled at runtime: no token-shaped literal in the source tree.
+  const enroll = ['jxe', 'A'.repeat(20) + 'b_c-d' + '9'.repeat(18)].join('_');
+  const session = ['jxw', 'Z'.repeat(43)].join('_');
+  it('redacts jxe_/jxw_ tokens anywhere in values (free text, headers, errors) and through the logger', () => {
+    const out = JSON.stringify(
+      redact({
+        note: `enroll with ${enroll} now`,
+        header: `Bearer-less ${session}`,
+        list: [session],
+        err: new Error(`bad token ${enroll}`),
+      }),
+    );
+    expect(out).not.toContain(enroll);
+    expect(out).not.toContain(session);
+    expect(out).not.toMatch(/jx[ew]_[A-Za-z0-9_-]{16,}/);
+    const lines: string[] = [];
+    const log = createLogger({ level: 'info', sink: (l) => lines.push(l) });
+    log.info(`token ${session}`, { detail: `x=${enroll}` });
+    expect(lines.join('\n')).not.toMatch(/jx[ew]_[A-Za-z0-9_-]{16,}/);
+  });
+  it('leaves unrelated words alone', () => {
+    expect(redact('jxe_short and myjxw_notatoken_because_prefixed')).toBe(
+      'jxe_short and myjxw_notatoken_because_prefixed',
+    );
+  });
+});

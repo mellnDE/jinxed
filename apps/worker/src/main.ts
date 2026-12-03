@@ -35,11 +35,7 @@ function chooseSandbox(): Sandbox {
       'container sandbox unavailable (docker + pinned image required); refusing to run',
     );
   }
-  const c = new ContainerSandbox({ hostLabel: cfg.workerName });
-  const reaped = c.reapOrphans();
-  if (reaped > 0)
-    logger.warn('removed orphaned sandboxes of a previous worker process', { reaped });
-  return c;
+  return new ContainerSandbox({ group: cfg.workerName });
 }
 
 async function probe(): Promise<void> {
@@ -86,13 +82,21 @@ if (!cfg.enrollmentToken) {
     });
     process.exit(1);
   }
+  sandbox.bind?.(enrolled.workerId);
+  if (sandbox instanceof ContainerSandbox) {
+    // Only containers of provably DEAD worker processes of this group / worker id (never a live instance's).
+    const reaped = sandbox.reapOrphans();
+    if (reaped > 0) logger.warn('removed orphaned sandboxes of a dead worker process', { reaped });
+  }
   logger.info('worker enrolled', {
     workerId: enrolled.workerId,
     projects: enrolled.projectIds.length,
     tier: enrolled.sandboxTier,
     sandbox: sandbox.kind,
   });
-  const workspaces = new WorkspaceManager(cfg.workspaceRoot);
+  const workspaces = new WorkspaceManager(cfg.workspaceRoot, {
+    quotaBytes: cfg.workspaceQuotaBytes,
+  });
   await workspaces.init();
   const toolsDir = join(cfg.workspaceRoot, '.tools');
   await prepareFakeAgentTools(toolsDir);
@@ -121,5 +125,6 @@ if (!cfg.enrollmentToken) {
   );
   const n = await agent.run();
   logger.info('worker stopped', { attempts: n });
-  process.exit(0);
+  // A lost session needs a new enrollment: exit non-zero so the supervisor notices.
+  process.exit(agent.sessionLost ? 2 : 0);
 }

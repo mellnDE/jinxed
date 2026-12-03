@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adminQuery } from '../support/tasks';
+import { WorkspaceManager } from '@jinxed/worker-runtime';
 import {
   cancelOpenTasks,
   createTask,
@@ -39,6 +40,8 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
   await env?.close();
+  // A SIGKILLed worker leaves its tmpfs workspace mounted: init() unmounts stale workspace mounts.
+  await new WorkspaceManager(wsRoot).init();
   await rm(wsRoot, { recursive: true, force: true });
 });
 
@@ -49,7 +52,9 @@ function startWorkerProcess(token: string): { child: ChildProcess; out: () => st
     env: {
       PATH: process.env.PATH,
       NODE_OPTIONS: '',
+      JINXED_PROFILE: 'test',
       JINXED_WORKER_GATEWAY_URL: env.baseUrl,
+      JINXED_WORKER_WORKSPACE_QUOTA_MB: '64',
       JINXED_WORKER_ENROLLMENT_TOKEN: token,
       JINXED_WORKER_NAME: NAME,
       JINXED_WORKER_SANDBOX: 'container',
@@ -78,7 +83,7 @@ function sandboxesOf(host: string): string[] {
       '--filter',
       'label=jinxed.sandbox=1',
       '--filter',
-      `label=jinxed.sandbox.host=${host}`,
+      `label=jinxed.sandbox.group=${host}`,
     ],
     { encoding: 'utf8' },
   );
@@ -132,7 +137,7 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
     const noEffects = await adminQuery<{ n: string }>(
       env.api.db,
       `SELECT (SELECT count(*) FROM jinxed.artifact_grants WHERE session_id = $1)
-            + (SELECT count(*) FROM jinxed.usage_records WHERE attempt_id = $1 AND usage_known) AS n`,
+            + (SELECT count(*) FROM jinxed.usage_records WHERE attempt_id = $1) AS n`,
       [lost[0]!.id],
     );
     expect(noEffects[0]!.n).toBe('0');
@@ -164,12 +169,13 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
       [P],
     );
     expect(effects.map((e) => e.session_id)).toEqual([all[1]!.id]);
-    const usage = await adminQuery<{ attempt_id: string; actual_tokens: string }>(
+    const usage = await adminQuery<{ attempt_id: string; charged_tokens: string }>(
       env.api.db,
-      'SELECT attempt_id, actual_tokens::text FROM jinxed.usage_records WHERE task_id = $1 AND usage_known',
+      'SELECT attempt_id, charged_tokens::text FROM jinxed.usage_records WHERE task_id = $1',
       [taskId],
     );
-    expect(usage).toEqual([{ attempt_id: all[1]!.id, actual_tokens: '200' }]);
+    // exactly ONE settled attempt (the reservation floor applies to self-reported usage, ADR-0020)
+    expect(usage).toEqual([{ attempt_id: all[1]!.id, charged_tokens: '1000' }]);
     const t = await taskRow(env, taskId);
     expect(t.attempt_count).toBe(2);
 
@@ -196,7 +202,7 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
     expect(sandboxesOf(NAME)).toEqual(orphan);
     // ...until the next worker process with the same host label starts and reaps it before taking work.
     const w2 = startWorkerProcess(await issueToken(env, P));
-    await waitFor(async () => /orphaned sandboxes/.test(w2.out()), 30_000);
+    await waitFor(async () => /orphaned sandboxes of a dead worker process/.test(w2.out()), 30_000);
     expect(sandboxesOf(NAME).filter((id) => orphan.includes(id))).toEqual([]);
     await cancelOpenTasks(env, P);
     w2.child.kill('SIGTERM');

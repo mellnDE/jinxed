@@ -1,6 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 /**
  * Worker configuration. The execution plane MUST NOT hold database or broker admin credentials
@@ -16,6 +14,8 @@ export interface WorkerConfig {
   /** Sandbox backend; `auto` = container when Docker + the pinned image are available, else refuse (fail closed). */
   sandbox: 'auto' | 'container' | 'process';
   workspaceRoot: string;
+  /** Size limit of each per-attempt workspace (tmpfs `size=`), bytes. */
+  workspaceQuotaBytes: number;
   leaseTtlSeconds: number;
   maxRunMs: number;
   pollMs: number;
@@ -25,11 +25,19 @@ export const FORBIDDEN_WORKER_ENV = [
   /^JINXED_DB_/,
   /^DATABASE_URL$/,
   /^PG(HOST|HOSTADDR|PORT|USER|PASSWORD|DATABASE|PASSFILE|SERVICE|SERVICEFILE)$/,
-  /^JINXED_NATS_(USER|PASSWORD|CREDS|TOKEN|NKEY)/,
-  /^NATS_(USER|PASSWORD|CREDS|TOKEN|NKEY)/,
-  /^JINXED_S3_(ACCESS|SECRET)_KEY$/,
-  /^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|PROFILE|SHARED_CREDENTIALS_FILE|WEB_IDENTITY_TOKEN_FILE)$/,
+  // Review round 1 (MINOR 5): every broker / storage setting, not a fixed list of names.
+  /^JINXED_NATS_/,
+  /^NATS_/,
+  /^JINXED_S3_/,
+  /^AWS_/,
+  // Any credential-shaped name (…PASSWORD, …SECRET, …TOKEN, …API_KEY, …PRIVATE_KEY, …CREDENTIALS) unless allowlisted.
+  /(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIALS?)(_FILE)?$/,
 ];
+/** Credential-shaped variables the worker legitimately reads (its own one-time enrollment token). */
+export const ALLOWED_WORKER_SECRET_ENV = new Set([
+  'JINXED_WORKER_ENROLLMENT_TOKEN',
+  'JINXED_WORKER_ENROLLMENT_TOKEN_FILE',
+]);
 
 /** True if any env value is a URL carrying embedded userinfo credentials (scheme://user:pass@). */
 function hasUrlCredentials(value: string): boolean {
@@ -40,10 +48,40 @@ export function forbiddenWorkerEnvKeys(env: Record<string, string | undefined>):
   return Object.entries(env)
     .filter(
       ([k, v]) =>
-        FORBIDDEN_WORKER_ENV.some((re) => re.test(k)) || (v !== undefined && hasUrlCredentials(v)),
+        (!ALLOWED_WORKER_SECRET_ENV.has(k) && FORBIDDEN_WORKER_ENV.some((re) => re.test(k))) ||
+        (v !== undefined && hasUrlCredentials(v)),
     )
     .map(([k]) => k);
 }
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
+/**
+ * The gateway carries the session secret: https only, except plain http to a LOOPBACK address in the development or
+ * test profile (review round 1, MINOR 11). A missing profile counts as production (fail closed).
+ */
+export function checkGatewayUrl(raw: string, profile: string | undefined): string {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error('invalid JINXED_WORKER_GATEWAY_URL');
+  }
+  if (u.username || u.password)
+    throw new Error('JINXED_WORKER_GATEWAY_URL must not carry credentials');
+  if (u.protocol === 'https:') return raw;
+  if (
+    u.protocol === 'http:' &&
+    LOOPBACK.has(u.hostname) &&
+    (profile === 'development' || profile === 'test')
+  ) {
+    return raw;
+  }
+  throw new Error(
+    'JINXED_WORKER_GATEWAY_URL must be https (plain http only to loopback in the development/test profile)',
+  );
+}
+
+const SHARED_TMP = /^\/(tmp|var\/tmp|dev\/shm)(\/|$)/;
 
 export function loadWorkerConfig(env: Record<string, string | undefined>): WorkerConfig {
   const leaked = forbiddenWorkerEnvKeys(env);
@@ -69,20 +107,24 @@ export function loadWorkerConfig(env: Record<string, string | undefined>): Worke
   if (sandbox !== 'auto' && sandbox !== 'container' && sandbox !== 'process') {
     throw new Error('invalid JINXED_WORKER_SANDBOX');
   }
-  const workspaceRoot =
-    env.JINXED_WORKER_WORKSPACE_ROOT ?? join(tmpdir(), 'jinxed-worker-workspaces');
-  if (!workspaceRoot.startsWith('/'))
+  const profile = env.JINXED_PROFILE;
+  // Review round 1 (MINOR 8): a dedicated workspace base directory, never the shared host temp dirs (except tests).
+  const workspaceRoot = env.JINXED_WORKER_WORKSPACE_ROOT ?? '/var/lib/jinxed-worker/workspaces';
+  if (!workspaceRoot.startsWith('/') || workspaceRoot.split('/').includes('..'))
     throw new Error('JINXED_WORKER_WORKSPACE_ROOT must be absolute');
+  if (SHARED_TMP.test(workspaceRoot) && profile !== 'test')
+    throw new Error('JINXED_WORKER_WORKSPACE_ROOT must not be a shared temp directory');
   const name = env.JINXED_WORKER_NAME ?? 'local-dev-worker';
   if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(name)) throw new Error('invalid JINXED_WORKER_NAME');
   return {
-    gatewayUrl: env.JINXED_WORKER_GATEWAY_URL ?? 'http://127.0.0.1:4000',
+    gatewayUrl: checkGatewayUrl(env.JINXED_WORKER_GATEWAY_URL ?? 'http://127.0.0.1:4000', profile),
     workerName: name,
     heartbeatMs,
     logLevel: env.JINXED_LOG_LEVEL ?? 'info',
     enrollmentToken: token,
     sandbox,
     workspaceRoot,
+    workspaceQuotaBytes: int('JINXED_WORKER_WORKSPACE_QUOTA_MB', '256', 1, 65_536) * 1024 * 1024,
     leaseTtlSeconds: int('JINXED_WORKER_LEASE_TTL_S', '30', 5, 3600),
     maxRunMs: int('JINXED_WORKER_MAX_RUN_MS', '600000', 1000, 3_600_000),
     pollMs: int('JINXED_WORKER_POLL_MS', '1000', 50, 60_000),

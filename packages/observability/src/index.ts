@@ -25,6 +25,8 @@ const SENSITIVE_VALUE: [RegExp, Replacer][] = [
   ],
   [/\bBearer\s+[A-Za-z0-9._~+/-]+=*/g, full],
   [/JINXED_CANARY_[A-Za-z0-9]+/g, full],
+  // jinxed worker enrollment (jxe_) and worker session (jxw_) tokens (WP-05 review round 1, MINOR 11).
+  [/(?<![A-Za-z0-9])jx[ew]_[A-Za-z0-9_-]{16,}/g, full],
 ];
 export const REDACTED = '[REDACTED]';
 
