@@ -9,6 +9,7 @@ import { activeProject, addMember, approve, setAutonomy, submit } from '../suppo
 /** Names of secret refs (not secret values). */
 const DEPLOY_REF = 'deploy-token';
 const MISSING_REF = 'missing-secret';
+const REPORT_ONLY_REF = 'report-only';
 
 // G03 / T-004: approvals bound to payload/resource/policy revision/principal/project/expiry; no self-approval;
 // deny precedence; idempotent execution; kill switch; only fake/internal executors. All via the real API + DB.
@@ -292,14 +293,14 @@ describe('external (fake) write under Supervised with scope', () => {
       (q) =>
         q.query(
           `INSERT INTO jinxed.secret_refs (organization_id, project_id, name, ref, purposes, created_by)
-           VALUES ($1, $2, 'report-only', 'fake://acme/broker-p', '{report.read}', $3)`,
-          [SEED.orgs.acme.id, P, SEED.users.alice.id],
+           VALUES ($1, $2, $3, 'fake://acme/broker-p', '{report.read}', $4)`,
+          [SEED.orgs.acme.id, P, REPORT_ONLY_REF, SEED.users.alice.id],
         ),
     );
     const wrongPurpose = await submit(api, 'alice', P, {
       action: 'fake.external_write',
       resourceId: 'fake:sink/purpose',
-      payload: { body: 'x', secretName: 'report-only' },
+      payload: { body: 'x', secretName: REPORT_ONLY_REF },
     });
     expect(wrongPurpose.statusCode, wrongPurpose.body).toBe(403);
     expect(wrongPurpose.json().error.details.reason).toBe('PURPOSE_NOT_REGISTERED');

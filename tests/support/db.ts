@@ -42,6 +42,9 @@ export async function createTestDatabase(opts: { seed?: boolean } = {}): Promise
     appUrl,
     appPool,
     async drop() {
+      // Teardown only: a pooled connection that is still closing when DROP … WITH (FORCE) terminates it emits
+      // 57P01 on the pool; without a listener that surfaces as an uncaught error of whichever test file is running.
+      appPool.on('error', () => undefined);
       await appPool.end();
       const a = new pg.Client({ connectionString: cfg.db.adminUrl });
       await a.connect();
