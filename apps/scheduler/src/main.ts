@@ -51,9 +51,14 @@ for (const [name, stream, handler] of [
   consumers.push(c);
 }
 
-const loop = new SchedulerLoop(pool, new TaskEngine({ logger }), new OutboxRelay(pool, bus, { logger }), {
-  logger,
-});
+const loop = new SchedulerLoop(
+  pool,
+  new TaskEngine({ logger }),
+  new OutboxRelay(pool, bus, { logger }),
+  {
+    logger,
+  },
+);
 logger.info('scheduler started', { dbUp: await pingDb(pool), tickMs });
 loop.start(tickMs);
 
