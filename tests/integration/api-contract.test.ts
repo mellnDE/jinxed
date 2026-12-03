@@ -13,6 +13,7 @@ import { FakeSecretBroker } from '@jinxed/secret-broker';
 interface Operation {
   responses: Record<string, unknown>;
   parameters?: { in: string; name: string }[];
+  security?: Record<string, string[]>[];
 }
 
 const committedPath = join(import.meta.dirname, '..', '..', 'docs', 'api', 'openapi.json');
@@ -58,6 +59,15 @@ describe('API contract (OpenAPI)', () => {
         expect(op.responses['401'], `${method} ${path}`).toBeDefined();
         expect(op.responses['404'], `${method} ${path}`).toBeDefined();
         const headers = (op.parameters ?? []).filter((p) => p.in === 'header').map((p) => p.name);
+        if (path.startsWith('/api/v1/worker/')) {
+          // WP-05 worker protocol (ADR-0020): its own credential, never the user schemes; retries are made safe by
+          // the fenced lease (and per-attempt budget keys), not by Idempotency-Key.
+          expect(op.security, `${method} ${path}`).toEqual(
+            path === '/api/v1/worker/enroll' ? [] : [{ workerSession: [] }],
+          );
+          expect(method, path).toBe('post');
+          continue;
+        }
         if (method === 'post') expect(headers, `${method} ${path}`).toContain('idempotency-key');
         if (method === 'patch' || method === 'delete') {
           expect(headers, `${method} ${path}`).toContain('if-match');

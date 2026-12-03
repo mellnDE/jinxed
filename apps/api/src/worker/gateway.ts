@@ -403,6 +403,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [], // the one-time enrollment token in the body is the credential
           summary:
             'Redeem a one-time enrollment token (issued by a project owner/admin) for a worker identity + short-lived session. Every refusal is the same 403.',
           body: EnrollRequest,
@@ -478,6 +479,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary:
             'Rotate the worker session secret (the presented session is revoked atomically).',
           response: workerErrors({
@@ -522,6 +524,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary:
             'Worker liveness; answers the worker status (DRAINING = finish current work, take no new leases).',
           response: workerErrors({ 200: HeartbeatResponse }),
@@ -549,6 +552,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary:
             'Acquire a lease on the next eligible task of one enrolled project (or any, in order). 204 = nothing to do.',
           body: AcquireRequest,
@@ -600,6 +604,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary:
             'Extend the lease (fencing-token CAS). 409 LEASE_STALE = cancelled/expired/re-assigned: stop the attempt now.',
           body: LeaseHeartbeatRequest,
@@ -618,6 +623,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary: 'ASSIGNED → RUNNING; reserves the attempt usage on the task budget.',
           body: LeaseOnlyRequest,
           response: workerErrors({ 200: Type.Object({ taskState: Type.String() }) }),
@@ -644,6 +650,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
         bodyLimit: 2 * 1024 * 1024,
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary:
             'Submit an output artifact of the current attempt (validated, scanned; write grant bound to the attempt session).',
           body: ArtifactSubmitRequest,
@@ -688,6 +695,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary:
             'Mediated tool call (allowlist, schema, per-call authorization against the lease grants, egress policy, audit). Output is untrusted data.',
           body: ToolInvokeRequest,
@@ -717,6 +725,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       {
         schema: {
           tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
           summary:
             'Report the attempt result or failure with actual usage. A stale lease is QUARANTINED (never applied).',
           body: ReportRequest,

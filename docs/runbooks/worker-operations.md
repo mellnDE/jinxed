@@ -10,9 +10,9 @@ worker gateway (`/api/v1/worker/*`) with a short-lived session.
    provides (`container` by default; `process` only on trusted dev machines, ADR-0006):
    `POST /api/v1/projects/{projectId}/worker-enrollment-tokens` (Idempotency-Key required). The `token` (`jxe_…`) is
    shown **once**; a replay of the same request returns `token: null` — issue a new one instead.
-2. Hand the token to the worker host out of band and start the worker with it in a file:
-   `JINXED_WORKER_ENROLLMENT_TOKEN_FILE=/run/secrets/enroll JINXED_WORKER_GATEWAY_URL=https://… JINXED_WORKER_NAME=<host>`
-   (`JINXED_WORKER_SANDBOX=container|process|auto`). The worker refuses to start if its sandbox is weaker than the
+2. Hand the token to the worker host out of band, put it in a file readable only by the worker and point
+   `JINXED_WORKER_ENROLLMENT_TOKEN_FILE` at that file; set `JINXED_WORKER_GATEWAY_URL`, `JINXED_WORKER_NAME` (the
+   host name) and `JINXED_WORKER_SANDBOX` (`container`, `process` or `auto`). The worker refuses to start if its sandbox is weaker than the
    enrolled tier, if docker or the pinned sandbox image is missing (container), or if any control-plane credential is
    in its environment. The token is single-use and expires; it is removed from the process environment after reading.
 3. Check: `GET /api/v1/orgs/{orgId}/workers` shows the worker `ACTIVE` with a recent `lastHeartbeatAt`.
@@ -21,7 +21,8 @@ worker gateway (`/api/v1/worker/*`) with a short-lived session.
 
 - **Drain** (finish the current lease, take no new ones): `POST /api/v1/orgs/{orgId}/workers/{workerId}/status`
   `{ "status": "DRAINING" }` with `If-Match`. Undrain with `ACTIVE`. Stop the process once it is idle (SIGTERM).
-- **Remove from one project**: `DELETE /api/v1/projects/{projectId}/workers/{workerId}` (project owner/admin). Its
+- **Remove from one project**: `DELETE /api/v1/projects/{projectId}/workers/{workerId}` with `If-Match: <worker
+version>` (project owner/admin). Its
   leases in that project end immediately.
 - **Revoke** (suspected compromise): status `REVOKED` (org owner/admin). Every session is invalid at once (401), its
   leases end immediately and the scheduler tick requeues the tasks (`LEASE_LOST`). A late report of a revoked worker is

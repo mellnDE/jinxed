@@ -10,6 +10,7 @@ import {
   recordOrgMutation,
   recordProjectMutation,
 } from '../access';
+import { JinxedError } from '@jinxed/contracts';
 import { notFound } from '../errors';
 import { iso, requireIfMatch } from '../http';
 import { withScope } from '@jinxed/persistence';
@@ -233,13 +234,16 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     {
       schema: {
         tags: ['workers'],
-        summary: 'Remove a worker from this project (its leases here end immediately).',
+        summary:
+          'Remove a worker from this project (If-Match: worker version); its leases here end immediately.',
         params: ProjectWorkerParams,
+        headers: updateHeaders,
         response: withErrors({ 204: Type.Null() }),
       },
     },
     async (req, reply) => {
       const { projectId, workerId } = req.params;
+      const expected = requireIfMatch(req);
       await inProject(
         ctx,
         req,
@@ -247,6 +251,15 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         'project.workers.manage',
         { lock: true },
         async ({ q, organizationId }) => {
+          // The worker is readable here only while it is enrolled in this project (RLS); otherwise 404.
+          const cur = await q.query<{ version: number }>(
+            'SELECT version FROM jinxed.workers WHERE organization_id = $1 AND id = $2',
+            [organizationId, workerId],
+          );
+          if (!cur.rows[0]) throw notFound();
+          if (cur.rows[0].version !== expected) {
+            throw new JinxedError('CONFLICT', 'stale worker version');
+          }
           await q.query('SELECT jinxed.worker_enrollment_revoke($1, $2, $3)', [
             organizationId,
             projectId,
@@ -258,7 +271,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
             action: 'project.workers.enrollment_revoke',
             resourceType: 'worker',
             resourceId: workerId,
-            resourceVersion: null,
+            resourceVersion: expected,
             eventType: 'project.worker_removed',
             payload: { workerId },
           });

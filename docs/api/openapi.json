@@ -15408,7 +15408,7 @@
     },
     "/api/v1/projects/{projectId}/workers/{workerId}": {
       "delete": {
-        "summary": "Remove a worker from this project (its leases here end immediately).",
+        "summary": "Remove a worker from this project (If-Match: worker version); its leases here end immediately.",
         "tags": [
           "workers"
         ],
@@ -15430,6 +15430,24 @@
             "in": "path",
             "name": "workerId",
             "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false
           }
         ],
         "responses": {
@@ -15536,6 +15554,7 @@
             }
           }
         },
+        "security": [],
         "responses": {
           "201": {
             "description": "Default Response",
@@ -15675,6 +15694,11 @@
         "tags": [
           "worker-protocol"
         ],
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15764,6 +15788,11 @@
         "summary": "Worker liveness; answers the worker status (DRAINING = finish current work, take no new leases).",
         "tags": [
           "worker-protocol"
+        ],
+        "security": [
+          {
+            "workerSession": []
+          }
         ],
         "responses": {
           "200": {
@@ -15890,6 +15919,11 @@
             }
           }
         },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16120,6 +16154,11 @@
             }
           }
         },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16242,6 +16281,11 @@
             }
           }
         },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16379,6 +16423,11 @@
             }
           }
         },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
         "responses": {
           "201": {
             "description": "Default Response",
@@ -16516,6 +16565,11 @@
             }
           }
         },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16722,6 +16776,11 @@
             }
           }
         },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",

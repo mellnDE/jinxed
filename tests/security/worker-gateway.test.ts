@@ -250,7 +250,11 @@ describe('G05 #1: leases only for the enrolled projects of an authenticated work
     const id = await queued(P1, 'fake-scenario:success unenroll');
     const acq = (await w.client.acquire(30, P1))!;
     expect(acq.lease.taskId).toBe(id);
-    const del = await env.api.as('alice').delete(`/api/v1/projects/${P1}/workers/${w.workerId}`);
+    const url = `/api/v1/projects/${P1}/workers/${w.workerId}`;
+    expect((await env.api.as('alice').delete(url)).statusCode).toBe(400); // If-Match required
+    const stale = await env.api.as('alice').delete(url, { 'if-match': '"99"' });
+    expect(stale.statusCode, stale.body).toBe(409);
+    const del = await env.api.as('alice').delete(url, { 'if-match': '"1"' });
     expect(del.statusCode, del.body).toBe(204);
     expect(await gatewayError(w.client.leaseHeartbeat(acq.lease, 30))).toMatchObject({
       status: 404,

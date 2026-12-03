@@ -85,7 +85,11 @@ NODE_ENV JINXED_AGENT_*`), per-attempt workspace (0700, owned by the sandbox use
 7. **Enrollment tier is declared by the issuing human** and checked by the worker itself (refuses to start with a
    weaker sandbox); the control plane cannot attest the worker's real isolation (attestation/mTLS: WP-12/WP-13).
 8. **Human API sessions/zones stay caller-declared** with per-project exclusivity for untasked contexts (ADR-0018).
-9. The acceptance check is still the WP-04 placeholder (verification profiles are WP-08); usage is the fake 200 tokens.
+9. **The worker protocol takes no Idempotency-Key** (it is not part of the §15 user API): retries are safe through the
+   fenced lease (heartbeat, report), the per-attempt budget key (`attempt:<id>`) and the single-use enrollment
+   token. A retried artifact submit after a lost response can store a second, unreferenced output artifact inside
+   the same attempt (only the refs in the report are used).
+10. The acceptance check is still the WP-04 placeholder (verification profiles are WP-08); usage is the fake 200 tokens.
 
 ## Consequences
 

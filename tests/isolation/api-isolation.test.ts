@@ -233,6 +233,16 @@ describe('no memberships / no or invalid authentication', () => {
     ];
     for (const [method, url] of ops) {
       for (const headers of identities) {
+        if (method === 'POST' && url === '/api/v1/worker/enroll') {
+          // WP-05: the only unauthenticated route — the one-time enrollment token in the BODY is the credential
+          // (ADR-0020). Without a valid body it is refused before any lookup; bad tokens are a generic 403
+          // (tests/security/worker-gateway.test.ts › enrollment). It never reveals project data.
+          const r = await api.app.inject({ method: 'POST', url, headers, payload: {} });
+          expect(r.statusCode, `${method} ${url}`).toBe(400);
+          expect(r.json().error.code).toBe('VALIDATION_ERROR');
+          expect(r.body).not.toContain(SEED.projects.acmeApp.name);
+          continue;
+        }
         const r = await api.app.inject({
           method: method as 'GET',
           url,

@@ -6737,11 +6737,14 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a worker from this project (its leases here end immediately). */
+        /** Remove a worker from this project (If-Match: worker version); its leases here end immediately. */
         delete: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    "idempotency-key"?: string;
+                    "if-match": string;
+                };
                 path: {
                     projectId: string;
                     workerId: string;
