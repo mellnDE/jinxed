@@ -148,3 +148,7 @@ These stay open in WP-04 and must be closed before G05 can pass:
   with it, and the dev consumer identity can pull from every consumer (`$JS.API.CONSUMER.MSG.NEXT.>`). WP-05 must
   move the runtime consumers to a restricted identity, limit pull rights to their own durable consumers (per stream),
   limit the control identity to the subjects it publishes, and test all three.
+- **Holder self-requeue past the retry limit (review round 3).** A lease holder with direct DB access can still go
+  ASSIGNED→RECOVERING→QUEUED in one transaction, bypassing failure classification; `lease_acquire` does not check
+  `attempt_count` against `max_retries`, so the task can be re-queued past its retry limit (burns only its own budget,
+  does not block other tasks). WP-05 must check the attempt limit in `lease_acquire` or remove the holder edge, with a test.

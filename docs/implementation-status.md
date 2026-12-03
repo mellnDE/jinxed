@@ -10,7 +10,7 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                   |
 | WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                   |
 | WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)         |
-| WP-04 | Durable task engine, bus, budget           | REVIEW                       | G04        | round 2 APPROVE; round-2 fixes done (0013)             |
+| WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”         |
 | WP-05 | Worker runtime + FakeHarness               | TODO                         | G05        |                                                        |
 | WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials |
 | WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                        |
@@ -167,7 +167,7 @@ Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (fl
      closed at consume, but requires revoke/expiry) → fix in WP-04/WP-13 approval UX.
   3. A/B zone exclusivity per project only and session/zone caller-declared → **WP-05 obligation** (ADR-0018).
 
-## WP-04 evidence (G04) — status REVIEW (not verified; independent review pending)
+## WP-04 evidence (G04) — status VERIFIED (independent review APPROVE, round 3)
 
 - Implementation (separate agent context): commits `3fb793e..cefe09f` on `claude/lucid-mayer-7f91if`; migration 0011
   (0001–0010 unchanged). New packages `@jinxed/task-engine`, `@jinxed/communication` (nats 2.29.3); scheduler app
@@ -232,3 +232,15 @@ Round-2 `pnpm ci:check` **exit 0** at `be3fbed` (clean tree): `docs/evidence/ci-
 `smoke-dist-be3fbed96c5c.json`, `audit-verify-be3fbed96c5c.json` (unit 629, contracts 24, integration 79, isolation 65,
 security 87, adversarial 5, chaos 4; load/e2e/live NOT_RUN). Commits: `6c21df7` (0013 + engine), `8e5be11` (tests),
 `bb4cd0f` (docs), `be3fbed` (format).
+
+### WP-04 review round 3 — APPROVE → VERIFIED
+
+- Independent reviewer (separate context) re-ran the round-2 repros on real Postgres at `def3c82`: MAJOR 1 repro A
+  (RECOVERING→QUEUED jam) and repro B (VERIFYING hog), MINOR 2 (direct cancel → subtree cancelled, budgets closed, epoch
+  bumped, late report quarantined) and MINOR 3 (direct BUSINESS_ERROR retry refused) — all fixed. Regression checks:
+  no unbounded recursion / double settlement effect, no new lock cycle, `tasks_after_state` definer hygiene, engine
+  success/failure/retry/cancel paths intact.
+- `pnpm ci:check` **exit 0** at `def3c82` (reviewer run); implementer run at `be3fbed`:
+  `docs/evidence/ci-check-be3fbed96c5c.json`. All G04 criteria proven on real Postgres/NATS.
+- Accepted follow-ups → **G05 gate obligations** (ADR-0019): worker↔project binding; restricted NATS identities;
+  holder self-requeue past the retry limit (check attempt limit in `lease_acquire` or remove the holder edge).
