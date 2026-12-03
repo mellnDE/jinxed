@@ -229,7 +229,10 @@ review round 2".
 | MINOR provisioning password reachable by runtime services      | `loadEnv` drops `JINXED_NATS_ADMIN_PASSWORD` from `.env` unless `{ provisioning: true }` (bus:provision, test harness); api and scheduler refuse it in env (`assertRuntimeEnv`)                                                                                  | `packages/config/src/config.test.ts` › "provisioning-only credentials"                                                                                  |
 | Rotation on every poll (found by the round-2 ci:check)         | `rotateIfDue` headroom capped at 2/3 of the session lifetime: at most one rotation per third of the lifetime; the MINOR 6 test raced that and now asserts exactly one rotation                                                                                   | `worker-review-r1.test.ts` › MINOR 6                                                                                                                    |
 
-Round-2 `pnpm ci:check`: evidence line added after the run.
+Round-2 `pnpm ci:check` **exit 0** at `49d75e5` (clean tree): `docs/evidence/ci-check-49d75e5e89ab.json`,
+`smoke-dist-49d75e5e89ab.json`, `audit-verify-49d75e5e89ab.json` (unit 711, contracts 24, integration 91, isolation
+65, security 139, adversarial 13, chaos 6; load/e2e/live NOT_RUN). A first round-2 run at `bbe2fc8` failed
+(`test:security`, the rotation race fixed in `8f335ce`); its report is not used as evidence.
 
 ## WP-04 evidence (G04) — status VERIFIED (independent review APPROVE, round 3)
 
