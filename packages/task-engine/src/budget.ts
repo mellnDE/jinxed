@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { JinxedError } from '@jinxed/contracts';
 import { TASK_DEFAULTS } from '@jinxed/domain';
 import type { Queryable } from '@jinxed/persistence';
-import { audit, emitEvent, type EngineScope } from './events';
+import { audit, type EngineScope } from './events';
 
 /**
  * Budgets (spec §7.2, §14). Accounting is DB-owned (migration 0011): the runtime only inserts reservations and
@@ -285,7 +285,11 @@ export async function reserve(
   return { id, budgetId: r.budgetId, tokens: r.amount.tokens, costMicros: r.amount.costMicros };
 }
 
-/** Records the refusal: audit + `budget.exceeded` event (the transaction itself continues). */
+/**
+ * Records the refusal in the audit chain (the transaction itself continues). The `budget.exceeded` EVENT is written
+ * by the DB (migration 0012) when a budget actually becomes EXHAUSTED through an overrun; a refused reservation
+ * changes no state, so it emits no event (the API additionally records the denial in its own transaction).
+ */
 async function budgetExceeded(
   s: EngineScope,
   budgetId: string,
@@ -297,13 +301,7 @@ async function budgetExceeded(
     resourceId: `budget:${budgetId}`,
     decision: 'DENY',
     reasonCodes: ['BUDGET_EXCEEDED', reason],
-  });
-  await emitEvent(s, {
-    stream: 'budget',
-    type: 'budget.exceeded',
-    aggregateId: budgetId,
-    aggregateVersion: 0,
-    payload: { budgetId, taskId, reason },
+    payload: { taskId },
   });
 }
 
@@ -349,11 +347,8 @@ export async function commitUsage(
     charged = { tokens: reservation.tokens, costMicros: reservation.costMicros };
     const r = await settle(charged);
     if (r.rowCount !== 1) throw new JinxedError('CONFLICT', 'reservation is not open');
-    await s.q.query(
-      `UPDATE jinxed.budgets SET status = 'EXHAUSTED', version = version + 1
-       WHERE organization_id = $1 AND project_id = $2 AND id = $3 AND status = 'OPEN'`,
-      [s.organizationId, s.projectId, reservation.budgetId],
-    );
+    // The overrun usage record below makes the DB mark the budget EXHAUSTED and emit `budget.exceeded`
+    // (definer trigger usage_records_overrun, migration 0012) — the runtime role cannot change a budget's status.
     await budgetExceeded(s, reservation.budgetId, meta.taskId ?? null, 'ACTUAL_USAGE_OVERRUN');
   }
   await s.q.query(
@@ -458,28 +453,14 @@ export async function createChildBudget(
 }
 
 /**
- * Closes a task budget: releases its open USAGE reservations, marks it CLOSED and settles the parent's CHILD_BUDGET
- * reservation with what the child actually consumed (the unused rest returns to the parent).
+ * Whether a budget can still fund work: OPEN, tokens left and — when a positive cost limit is set — cost left.
+ * A cost limit of 0 means "zero-cost calls only" (fake mode); the guarded reservation still refuses any cost.
  */
-export async function closeBudget(s: EngineScope, budgetId: string): Promise<void> {
-  const open = await s.q.query<{ id: string }>(
-    `SELECT id FROM jinxed.budget_reservations
-     WHERE organization_id = $1 AND project_id = $2 AND budget_id = $3 AND status = 'RESERVED' AND kind = 'USAGE'`,
-    [s.organizationId, s.projectId, budgetId],
-  );
-  for (const r of open.rows) await releaseReservation(s, r.id);
-  const b = await loadBudget(s.q, s.organizationId, s.projectId, budgetId);
-  if (!b || b.status === 'CLOSED' || b.parentBudgetId === null) return;
-  await s.q.query(
-    `UPDATE jinxed.budgets SET status = 'CLOSED', version = version + 1
-     WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
-    [s.organizationId, s.projectId, budgetId],
-  );
-  await s.q.query(
-    `UPDATE jinxed.budget_reservations SET status = 'COMMITTED', actual_tokens = $4, actual_cost_micros = $5,
-       usage_known = true, version = version + 1
-     WHERE organization_id = $1 AND project_id = $2 AND child_budget_id = $3 AND status = 'RESERVED'`,
-    [s.organizationId, s.projectId, budgetId, b.consumed.tokens, b.consumed.costMicros],
+export function budgetUsable(v: BudgetView): boolean {
+  return (
+    v.status === 'OPEN' &&
+    v.remaining.tokens > 0 &&
+    (v.limit.costMicros === 0 || v.remaining.costMicros > 0)
   );
 }
 
@@ -507,7 +488,5 @@ export async function budgetState(
       );
   const row = r.rows[0];
   if (!row) return 'unavailable';
-  const v = toBudgetView(row);
-  if (v.status !== 'OPEN') return 'exceeded';
-  return v.remaining.tokens > 0 ? 'within' : 'exceeded';
+  return budgetUsable(toBudgetView(row)) ? 'within' : 'exceeded';
 }

@@ -9,7 +9,8 @@ import type { OutboxRelay } from './relay';
  * `jinxed.scheduler_due_projects()` (SECURITY DEFINER, system principal only, ids only), then works on each project in
  * its OWN RLS scope: reconcile (lease expiry, deadlines, promotion, deterministic acceptance, message TTL) and relay
  * its outbox. Every step is idempotent, so a crash or restart at any point is recovered by the next tick (T-007).
- * One failing project never blocks the others (per-project error isolation, round-robin order by id).
+ * One failing project never blocks the others (per-project error isolation, round-robin order by id); within a
+ * project, one failing item never blocks the tick (savepoints) and a failing tick never blocks the relay.
  */
 export interface SchedulerTickReport {
   projects: number;
@@ -44,11 +45,13 @@ export class SchedulerLoop {
     const totals: TickResult = {
       expiredLeases: 0,
       timedOut: 0,
+      budgetFailed: 0,
       promoted: 0,
       blocked: 0,
       verified: 0,
       completed: 0,
       expiredMessages: 0,
+      skipped: 0,
     };
     const projects = await this.dueProjects();
     let published = 0;
@@ -71,10 +74,19 @@ export class SchedulerLoop {
             }),
         );
         for (const k of Object.keys(totals) as (keyof TickResult)[]) totals[k] += r[k];
-        if (this.relay) published += await this.relay.relayProject(p.organizationId, p.projectId);
       } catch (err) {
         failedProjects++;
         this.opts.logger?.warn('scheduler.project_failed', { projectId: p.projectId, err });
+      }
+      // The relay runs independently of the reconcile result: a project whose tick failed still publishes the
+      // events that were already committed (review round 1, MAJOR 2c).
+      if (this.relay) {
+        try {
+          published += await this.relay.relayProject(p.organizationId, p.projectId);
+        } catch (err) {
+          failedProjects++;
+          this.opts.logger?.warn('scheduler.relay_failed', { projectId: p.projectId, err });
+        }
       }
     }
     return { projects: projects.length, published, failedProjects, totals };

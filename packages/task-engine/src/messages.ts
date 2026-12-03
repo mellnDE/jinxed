@@ -9,7 +9,7 @@ import {
   type Classification,
 } from '@jinxed/contracts';
 import { payloadDigest } from '@jinxed/audit';
-import { emitEvent, type EngineScope } from './events';
+import { bindCorrelation, type EngineScope } from './events';
 import { checkLease, type LeaseRef } from './lease';
 
 /**
@@ -71,6 +71,7 @@ export async function sendMessage(
   rawDraft: unknown,
 ): Promise<{ messageId: string; status: string; replayed: boolean }> {
   const draft = parseContract(AgentMessageDraft, rawDraft);
+  await bindCorrelation(s);
   assertPayloadWithinLimit(draft.payload);
   await requireValidLease(s, lease);
   const m = RECIPIENT_RE.exec(draft.recipientId);
@@ -141,23 +142,8 @@ export async function sendMessage(
       expiresAt,
     ],
   );
-  for (const st of ['PERSISTED', 'QUEUED']) await receipt(s, id, st);
-  await emitEvent(s, {
-    stream: 'message',
-    type: 'message.delivery_changed',
-    aggregateId: id,
-    aggregateVersion: 1,
-    payload: { messageId: id, status: 'QUEUED', recipientTaskId, senderTaskId: lease.taskId },
-  });
+  // Receipts PERSISTED + QUEUED and the `message.delivery_changed` event: DB trigger (migration 0012).
   return { messageId: id, status: 'QUEUED', replayed: false };
-}
-
-async function receipt(s: EngineScope, messageId: string, status: string): Promise<void> {
-  await s.q.query(
-    `INSERT INTO jinxed.message_receipts (organization_id, project_id, message_id, status, actor_id)
-     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (message_id, status) DO NOTHING`,
-    [s.organizationId, s.projectId, messageId, status, s.actorId],
-  );
 }
 
 /** Consumer effect: QUEUED → DELIVERED (idempotent: a second call is a no-op). */
@@ -168,9 +154,7 @@ export async function markDelivered(s: EngineScope, messageId: string): Promise<
      RETURNING version`,
     [s.organizationId, s.projectId, messageId],
   );
-  if (!r.rows[0]) return false;
-  await receipt(s, messageId, 'DELIVERED');
-  return true;
+  return r.rows[0] !== undefined; // receipt DELIVERED: DB trigger
 }
 
 /** Messages DELIVERED to the task the caller holds a valid lease for (never another task's inbox). */
@@ -219,14 +203,7 @@ export async function acknowledgeMessage(
     [s.organizationId, s.projectId, messageId, lease.taskId, lease.attemptId],
   );
   if (r.rowCount !== 1) throw new JinxedError('NOT_FOUND', 'not found');
-  await receipt(s, messageId, 'ACKNOWLEDGED');
-  await emitEvent(s, {
-    stream: 'message',
-    type: 'message.delivery_changed',
-    aggregateId: messageId,
-    aggregateVersion: 3,
-    payload: { messageId, status: 'ACKNOWLEDGED' },
-  });
+  // receipt + `message.delivery_changed` (ACKNOWLEDGED): DB trigger (migration 0012)
 }
 
 export async function getDeliveryStatus(s: EngineScope, messageId: string): Promise<string> {
@@ -248,15 +225,6 @@ export async function expireMessages(s: EngineScope, limit: number): Promise<num
      RETURNING id`,
     [s.organizationId, s.projectId, limit],
   );
-  for (const m of r.rows) {
-    await receipt(s, m.id, 'EXPIRED');
-    await emitEvent(s, {
-      stream: 'message',
-      type: 'message.delivery_changed',
-      aggregateId: m.id,
-      aggregateVersion: 0,
-      payload: { messageId: m.id, status: 'EXPIRED' },
-    });
-  }
+  // receipts + `message.delivery_changed` (EXPIRED): DB trigger (migration 0012)
   return r.rows.length;
 }

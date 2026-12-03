@@ -196,23 +196,24 @@ describe('RLS: the runtime role sees and writes only its scope', () => {
     ).rejects.toThrow(/foreign key/);
   });
 
-  it('an outbox row is pinned to its scope: the subject and envelope must name the row org/project', async () => {
-    const insert = (subject: string, envProject: string) =>
-      inScope(api.db.appPool, ALICE, P, (s) =>
-        s.q.query(
-          `INSERT INTO jinxed.outbox (id, organization_id, project_id, stream, subject, event_type, envelope)
+  it('an outbox row is pinned to its scope (CHECKs), and the runtime role cannot write the outbox at all', async () => {
+    const sql = `INSERT INTO jinxed.outbox (id, organization_id, project_id, stream, subject, event_type, envelope)
            VALUES ($1::uuid, $2::uuid, $3::uuid, 'task', $4, 'task.state_changed',
                    jsonb_build_object('eventId', $1::text, 'organizationId', $2::text, 'projectId', $5::text,
-                                      'type', 'task.state_changed'))`,
-          [crypto.randomUUID(), ACME, P, subject, envProject],
-        ),
-      );
+                                      'type', 'task.state_changed'))`;
+    // 0012: outbox rows come only from the definer triggers — the runtime role has no INSERT privilege.
+    await expect(
+      inScope(api.db.appPool, ALICE, P, (s) =>
+        s.q.query(sql, [crypto.randomUUID(), ACME, P, `jinxed.${ACME}.${P}.task`, P]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    // The scope CHECKs still hold for every writer (checked here with the admin role, which bypasses RLS only).
+    const insert = (subject: string, envProject: string) =>
+      adminQuery(api.db, sql, [crypto.randomUUID(), ACME, P, subject, envProject]);
     // a row of P that would be published on Globex's subject
     await expect(insert(`jinxed.${GLOBEX}.${G}.task`, P)).rejects.toThrow(/check constraint/);
     // a row of P whose envelope claims project Q
     await expect(insert(`jinxed.${ACME}.${P}.task`, Q)).rejects.toThrow(/check constraint/);
-    // control: the well-formed row is accepted (so the refusals above are the scope checks)
-    await expect(insert(`jinxed.${ACME}.${P}.task`, P)).resolves.toBeTruthy();
     const subj = await adminQuery<{ subject: string; organization_id: string; project_id: string }>(
       api.db,
       'SELECT subject, organization_id, project_id FROM jinxed.outbox WHERE project_id = ANY($1::uuid[])',

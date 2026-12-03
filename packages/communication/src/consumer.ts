@@ -11,7 +11,8 @@ import { ensureConsumer, parseCanonical, type Bus } from './bus';
  * Idempotent JetStream consumer (ADR-0004). For every delivered message:
  *  1. the subject must be `<prefix>.<org>.<project>.<stream>`; the envelope must validate against the frozen v1
  *     `EventEnvelope` contract and name the SAME org/project as the subject and eventId = Nats-Msg-Id — otherwise it is
- *     dead-lettered (forged/misrouted scope is never processed);
+ *     dead-lettered (forged/misrouted scope is never processed); the event type must belong to the subject's
+ *     stream (TYPE_STREAM_MISMATCH otherwise);
  *  2. in ONE transaction under that project's RLS scope (system principal): insert (consumer, eventId) into
  *     jinxed.inbox_dedup — if it already exists the message is a duplicate and the effect is skipped — then run the
  *     handler's effect; COMMIT; then ack.
@@ -132,6 +133,10 @@ export class InboxConsumer {
     ) {
       return this.#deadLetter(m, scope, null, 'SCOPE_MISMATCH', digest);
     }
+    // The event type must belong to the stream it arrived on (task.* on .task, message.* on .message, …).
+    if (env.type.split('.')[0] !== scope.stream) {
+      return this.#deadLetter(m, scope, null, 'TYPE_STREAM_MISMATCH', digest);
+    }
     try {
       const fresh = await withScope(
         this.pool,
@@ -143,7 +148,7 @@ export class InboxConsumer {
         async (q) => {
           const ins = await q.query(
             `INSERT INTO jinxed.inbox_dedup (consumer, message_id, organization_id, project_id)
-             VALUES ($1, $2, $3, $4) ON CONFLICT (consumer, message_id) DO NOTHING`,
+             VALUES ($1, $2, $3, $4) ON CONFLICT (consumer, organization_id, project_id, message_id) DO NOTHING`,
             [this.name, env.eventId, scope.organizationId, scope.projectId],
           );
           if (ins.rowCount !== 1) return false;

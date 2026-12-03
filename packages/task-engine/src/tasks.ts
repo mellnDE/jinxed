@@ -3,7 +3,7 @@ import { JinxedError, type TaskState } from '@jinxed/contracts';
 import type { FailureKind } from '@jinxed/domain';
 import { canonicalJson } from '@jinxed/audit';
 import type { Queryable } from '@jinxed/persistence';
-import { audit, emitEvent, type EngineScope } from './events';
+import { audit, bindCorrelation, type EngineScope } from './events';
 
 export interface TaskRow {
   id: string;
@@ -84,12 +84,19 @@ export interface TransitionExtra {
   bumpEpoch?: boolean;
   nextEligibleAt?: Date;
   result?: Record<string, unknown> | null;
+  /** Retry only: the fresh budget that replaces a closed one (DB-guarded, migration 0012). */
+  budgetId?: string;
 }
 
+const SETTLED: readonly TaskState[] = ['COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT'];
+
 /**
- * The ONLY way the engine changes a task's state: compare-and-set on (state, version) — 0 rows → CONFLICT — then the
- * transition history row, the `task.state_changed` event (outbox + SSE feed) and the audit entry, all in the same
- * transaction. The DB trigger re-checks the edge against jinxed.task_state_transitions.
+ * The ONLY way the engine changes a task's state: compare-and-set on (state, version) — 0 rows → CONFLICT. The
+ * reason travels in `transition_reason`; the history row and the `task.state_changed` event (outbox + SSE feed) are
+ * written by the DB trigger from the actual change (migration 0012), the audit entry here — all in the same
+ * transaction. The DB guard re-checks the edge and WHO may make it (engine/system, valid lease holder, task writer).
+ * Entering a settled state settles the subtree (BLOCKER 1): non-terminal descendants are cancelled and fenced, the
+ * budgets close bottom-up and the parent's funding reservation is charged with what was actually consumed.
  */
 export async function transition(
   s: EngineScope,
@@ -98,8 +105,17 @@ export async function transition(
   reason: string,
   extra: TransitionExtra = {},
 ): Promise<TaskRow> {
-  const sets = ['state = $5', 'version = version + 1'];
-  const params: unknown[] = [s.organizationId, s.projectId, task.id, task.version, to, task.state];
+  await bindCorrelation(s);
+  const sets = ['state = $5', 'version = version + 1', 'transition_reason = $7'];
+  const params: unknown[] = [
+    s.organizationId,
+    s.projectId,
+    task.id,
+    task.version,
+    to,
+    task.state,
+    reason,
+  ];
   const add = (sql: string, v: unknown) => {
     params.push(v);
     sets.push(`${sql} = $${params.length}`);
@@ -110,6 +126,7 @@ export async function transition(
   if (extra.nextEligibleAt !== undefined) add('next_eligible_at', extra.nextEligibleAt);
   if (extra.result !== undefined)
     add('result', extra.result === null ? null : JSON.stringify(extra.result));
+  if (extra.budgetId !== undefined) add('budget_id', extra.budgetId);
   if (extra.attemptCountIncrement) sets.push('attempt_count = attempt_count + 1');
   if (extra.bumpEpoch) sets.push('lease_epoch = lease_epoch + 1');
   const r = await s.q.query<TaskRow>(
@@ -124,47 +141,26 @@ export async function transition(
       reason: 'STALE_TASK_VERSION',
     });
   }
-  await recordTransition(s, next, task.state, reason);
+  await auditTransition(s, next, reason);
+  if (SETTLED.includes(to)) await settleTask(s, next.id);
   return next;
 }
 
-export async function recordTransition(
+/** Settles a task in a settled state (idempotent; definer function jinxed.task_settle, migration 0012). */
+export async function settleTask(s: EngineScope, taskId: string): Promise<number> {
+  const r = await s.q.query<{ n: number }>('SELECT jinxed.task_settle($1, $2, $3) AS n', [
+    s.organizationId,
+    s.projectId,
+    taskId,
+  ]);
+  return r.rows[0]?.n ?? 0;
+}
+
+export async function auditTransition(
   s: EngineScope,
   task: TaskRow,
-  from: TaskState | null,
   reason: string,
 ): Promise<void> {
-  await s.q.query(
-    `INSERT INTO jinxed.task_transitions (organization_id, project_id, task_id, from_state, to_state, task_version,
-       reason, actor_id, correlation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [
-      s.organizationId,
-      s.projectId,
-      task.id,
-      from,
-      task.state,
-      task.version,
-      reason,
-      s.actorId,
-      s.correlationId && /^[0-9a-f-]{36}$/i.test(s.correlationId) ? s.correlationId : null,
-    ],
-  );
-  await emitEvent(s, {
-    stream: 'task',
-    type: 'task.state_changed',
-    aggregateId: task.id,
-    aggregateVersion: task.version,
-    payload: {
-      taskId: task.id,
-      parentTaskId: task.parent_task_id,
-      from,
-      to: task.state,
-      reason,
-      failureKind: task.failure_kind,
-      attempt: task.attempt_count,
-    },
-  });
   await audit(s, {
     action: 'task.state_changed',
     resourceId: `task:${task.id}`,

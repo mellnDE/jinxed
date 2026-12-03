@@ -16,14 +16,13 @@ import {
 } from '@jinxed/domain';
 import { payloadDigest } from '@jinxed/audit';
 import {
-  closeBudget,
   createChildBudget,
   loadBudget,
   loadRootBudget,
   type BudgetAmounts,
   type BudgetQuotas,
 } from './budget';
-import { audit, emitEvent, type EngineScope } from './events';
+import { audit, bindCorrelation, type EngineScope } from './events';
 import { checkLease, type Lease, type LeaseRef } from './lease';
 import { expireMessages } from './messages';
 import {
@@ -31,7 +30,7 @@ import {
   loadTask,
   requireTask,
   transition,
-  recordTransition,
+  auditTransition,
   TASK_COLUMNS,
   type TaskRow,
 } from './tasks';
@@ -63,11 +62,15 @@ export type ReportOutcome =
 export interface TickResult {
   expiredLeases: number;
   timedOut: number;
+  /** QUEUED tasks failed because their budget can no longer fund an attempt. */
+  budgetFailed: number;
   promoted: number;
   blocked: number;
   verified: number;
   completed: number;
   expiredMessages: number;
+  /** Items that failed and were rolled back to their savepoint (retried by the next tick). */
+  skipped: number;
 }
 
 const ACTION_NAME_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
@@ -132,6 +135,7 @@ export class TaskEngine {
       throw new JinxedError('VALIDATION_ERROR', 'timeoutSeconds exceeds the project quota');
     }
     const id = randomUUID();
+    await bindCorrelation(s);
     const budgetId = await createChildBudget(s, ctx.fundingBudgetId, input.budget, ctx.quotas, id);
     const taskInput: Record<string, unknown> = { goal: input.input.goal };
     if (input.input.details !== undefined) taskInput.details = input.input.details;
@@ -173,7 +177,8 @@ export class TaskEngine {
       ],
     );
     const task = r.rows[0]!;
-    await recordTransition(s, task, null, 'CREATED');
+    // history row + `task.state_changed` (from null → DRAFT): DB trigger (migration 0012)
+    await auditTransition(s, task, 'CREATED');
     return task;
   }
 
@@ -270,10 +275,11 @@ export class TaskEngine {
         deadlineCap: parent.deadline_at,
       },
     );
-    const d = await s.q.query<{ id: string }>(
+    // `delegation.created` is written by the DB trigger from this row (migration 0012).
+    await s.q.query(
       `INSERT INTO jinxed.delegations (organization_id, project_id, parent_task_id, child_task_id, root_task_id, depth,
          delegated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         s.organizationId,
         s.projectId,
@@ -284,13 +290,6 @@ export class TaskEngine {
         s.actorId,
       ],
     );
-    await emitEvent(s, {
-      stream: 'delegation',
-      type: 'delegation.created',
-      aggregateId: d.rows[0]!.id,
-      aggregateVersion: 1,
-      payload: { parentTaskId: parent.id, childTaskId: child.id, depth: child.depth },
-    });
     for (const dep of input.dependencyIds ?? []) await this.addDependency(s, child.id, dep);
     return transition(s, child, 'READY', 'SUBMITTED');
   }
@@ -313,20 +312,13 @@ export class TaskEngine {
     if (task.state === 'COMPLETED' || task.state === 'CANCELLED') {
       throw new JinxedError('CONFLICT', 'task is already settled', { reason: 'TASK_TERMINAL' });
     }
-    const children = await s.q.query<{ id: string }>(
-      `SELECT id FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND parent_task_id = $3
-         AND state NOT IN ('COMPLETED', 'CANCELLED') ORDER BY created_at`,
-      [s.organizationId, s.projectId, task.id],
-    );
-    for (const c of children.rows) await this.cancel(s, c.id, null, 'PARENT_CANCELLED');
-    const fresh = await requireTask(s, taskId, 'update');
-    const leased = await this.#activeAttempt(s, fresh.id);
-    const next = await transition(s, fresh, 'CANCELLED', reason, {
+    const leased = await this.#activeAttempt(s, task.id);
+    // transition() settles the subtree: descendants are cancelled + fenced, budgets close bottom-up (0012).
+    const next = await transition(s, task, 'CANCELLED', reason, {
       bumpEpoch: true,
       failureKind: null,
     });
     if (leased) await this.#finishAttempt(s, leased.id, 'CANCELLED', null);
-    await closeBudget(s, next.budget_id);
     return next;
   }
 
@@ -352,9 +344,25 @@ export class TaskEngine {
     if (task.deadline_at.getTime() <= Date.now()) {
       throw new JinxedError('CONFLICT', 'task deadline has passed', { reason: 'DEADLINE_PASSED' });
     }
+    // A FAILED/TIMED_OUT task's budget was closed at settlement (its unused rest returned to the parent): a retry is
+    // funded afresh from the same parent with the same limit (BUDGET_EXCEEDED when the parent cannot cover it).
+    const budget = await loadBudget(s.q, s.organizationId, s.projectId, task.budget_id);
+    if (!budget) throw new JinxedError('NOT_FOUND', 'not found');
+    let budgetId: string | undefined;
+    if (budget.status === 'CLOSED') {
+      if (budget.parentBudgetId === null) throw new JinxedError('CONFLICT', 'invalid task budget');
+      budgetId = await createChildBudget(
+        s,
+        budget.parentBudgetId,
+        budget.limit,
+        budget.quotas,
+        task.id,
+      );
+    }
     return transition(s, task, 'READY', 'RETRY_REQUESTED', {
       failureKind: null,
       failureDetail: null,
+      ...(budgetId ? { budgetId } : {}),
     });
   }
 
@@ -363,85 +371,49 @@ export class TaskEngine {
 
   /**
    * Claims the highest-priority eligible QUEUED task of the project (or `taskId`) for the holder `s.actorId`.
-   * Honors the project's max parallelism (backpressure: returns null). The fencing token is the bumped epoch.
+   * The whole claim runs in the database (`jinxed.lease_acquire`, migration 0012): only a worker or the system
+   * principal may claim; the project must be ACTIVE with its kill switch released; max parallelism is a hard
+   * backpressure limit (null); the task's budget must still be usable (tokens AND cost, see budgetUsable); the epoch is
+   * bumped and the attempt row — fencing token generated by the DB — is inserted there. The runtime role has no INSERT
+   * on task_attempts. Tasks whose budget can no longer fund an attempt are failed by the scheduler tick.
    */
   async acquire(
     s: EngineScope,
     opts: { ttlSeconds: number; taskId?: string },
   ): Promise<Lease | null> {
     const ttl = this.#ttl(opts.ttlSeconds);
-    await s.q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-      `leases:${s.projectId}`,
-    ]);
-    const root = await loadRootBudget(s.q, s.organizationId, s.projectId);
-    if (!root) return null;
-    // No new work unless the project is ACTIVE and its kill switch is released (§5.2, §12; fail closed).
-    const gate = await s.q.query<{ lifecycle: string; engaged: boolean | null }>(
-      `SELECT p.lifecycle,
-              (SELECT k.engaged FROM jinxed.project_kill_switch k
-               WHERE k.organization_id = p.organization_id AND k.project_id = p.id
-               ORDER BY k.revision DESC LIMIT 1) AS engaged
-       FROM jinxed.projects p WHERE p.organization_id = $1 AND p.id = $2`,
-      [s.organizationId, s.projectId],
+    await bindCorrelation(s);
+    const r = await s.q.query<{
+      o_task_id: string;
+      o_attempt_id: string;
+      o_attempt_no: number;
+      o_fencing_token: string;
+      o_expires_at: Date;
+      o_granted_actions: string[];
+    }>(
+      `SELECT o_task_id, o_attempt_id, o_attempt_no, o_fencing_token, o_expires_at, o_granted_actions
+       FROM jinxed.lease_acquire($1, $2, $3, $4)`,
+      [s.organizationId, s.projectId, opts.taskId ?? null, ttl],
     );
-    const g = gate.rows[0];
-    if (!g || g.lifecycle !== 'ACTIVE' || g.engaged === true) return null;
-    const active = await s.q.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM jinxed.task_attempts WHERE organization_id = $1 AND project_id = $2
-       AND status = 'ACTIVE'`,
-      [s.organizationId, s.projectId],
-    );
-    if ((active.rows[0]?.n ?? 0) >= root.quotas.maxParallel) return null;
-    const cand = await s.q.query<TaskRow>(
-      `SELECT ${TASK_COLUMNS} FROM jinxed.tasks
-       WHERE organization_id = $1 AND project_id = $2 AND state = 'QUEUED' AND next_eligible_at <= now()
-         AND deadline_at > now() AND ($3::uuid IS NULL OR id = $3)
-       ORDER BY priority DESC, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`,
-      [s.organizationId, s.projectId, opts.taskId ?? null],
-    );
-    const task = cand.rows[0];
-    if (!task) return null;
-    const budget = await loadBudget(s.q, s.organizationId, s.projectId, task.budget_id);
-    if (!budget || budget.status !== 'OPEN' || budget.remaining.tokens <= 0) {
-      await transition(s, task, 'FAILED', 'BUDGET_EXHAUSTED', { failureKind: 'BUDGET_EXCEEDED' });
-      return null;
-    }
-    const next = await transition(s, task, 'ASSIGNED', 'LEASE_ACQUIRED', {
-      bumpEpoch: true,
-      attemptCountIncrement: true,
-    });
-    const a = await s.q.query<{ id: string; lease_expires_at: Date }>(
-      `INSERT INTO jinxed.task_attempts (organization_id, project_id, task_id, attempt_no, holder_id, fencing_token,
-         granted_actions, lease_expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8)) RETURNING id, lease_expires_at`,
-      [
-        s.organizationId,
-        s.projectId,
-        next.id,
-        next.attempt_count,
-        s.actorId,
-        next.lease_epoch,
-        next.requested_capabilities,
-        ttl,
-      ],
-    );
-    const att = a.rows[0]!;
+    const l = r.rows[0];
+    if (!l) return null;
+    const task = await requireTask(s, l.o_task_id);
+    await auditTransition(s, task, 'LEASE_ACQUIRED');
     await audit(s, {
       action: 'task.lease_acquire',
-      resourceId: `task_attempt:${att.id}`,
-      resourceVersion: Number(next.lease_epoch),
+      resourceId: `task_attempt:${l.o_attempt_id}`,
+      resourceVersion: Number(l.o_fencing_token),
       decision: 'SUCCEEDED',
     });
     return {
-      taskId: next.id,
-      attemptId: att.id,
-      attemptNo: next.attempt_count,
-      fencingToken: next.lease_epoch,
-      expiresAt: att.lease_expires_at.toISOString(),
-      grantedActions: [...next.requested_capabilities],
+      taskId: l.o_task_id,
+      attemptId: l.o_attempt_id,
+      attemptNo: l.o_attempt_no,
+      fencingToken: String(l.o_fencing_token),
+      expiresAt: l.o_expires_at.toISOString(),
+      grantedActions: [...l.o_granted_actions],
     };
   }
-
   /** Extends a valid lease (CAS on the fencing token); a stale lease gets CONFLICT LEASE_STALE. */
   async heartbeat(
     s: EngineScope,
@@ -489,15 +461,14 @@ export class TaskEngine {
     const task = await requireTask(s, lease.taskId, 'update');
     if (task.state !== 'RUNNING') throw new JinxedError('CONFLICT', 'task is not running');
     const result = { output: report.output, criteria: report.criteria };
+    // Task first: the DB guard lets only the CURRENT holder (ACTIVE attempt, token = epoch) move the task (0012).
+    const next = await transition(s, task, 'VERIFYING', 'RESULT_REPORTED', { result });
     await s.q.query(
       `UPDATE jinxed.task_attempts SET status = 'SUCCEEDED', finished_at = now(), result = $4, version = version + 1
        WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
       [s.organizationId, s.projectId, lease.attemptId, JSON.stringify(result)],
     );
-    return {
-      status: 'applied',
-      task: await transition(s, task, 'VERIFYING', 'RESULT_REPORTED', { result }),
-    };
+    return { status: 'applied', task: next };
   }
 
   /** Failure report: retried (backoff) only for transient kinds and within the retry limit (§7.1, §7.2). */
@@ -512,8 +483,10 @@ export class TaskEngine {
     });
     if (check.status !== 'valid') return this.#quarantine(s, lease, check, { failure: kind });
     const task = await requireTask(s, lease.taskId, 'update');
+    // Task first (holder still current), then the attempt (see reportSuccess).
+    const next = await this.#afterFailure(s, task, kind, detail);
     await this.#finishAttempt(s, lease.attemptId, 'FAILED', kind);
-    return { status: 'applied', task: await this.#afterFailure(s, task, kind, detail) };
+    return { status: 'applied', task: next };
   }
 
   async #afterFailure(
@@ -631,7 +604,7 @@ export class TaskEngine {
     return transition(s, changes, 'READY', 'REWORK_REQUESTED');
   }
 
-  /** ACCEPTED → COMPLETED once all mandatory children are COMPLETED; closes the task budget. */
+  /** ACCEPTED → COMPLETED once all mandatory children are COMPLETED; settles the subtree and closes the budget. */
   async complete(s: EngineScope, taskId: string): Promise<TaskRow> {
     const task = await requireTask(s, taskId, 'update');
     if (task.state !== 'ACCEPTED' && task.state !== 'APPROVAL_REQUIRED') {
@@ -642,9 +615,9 @@ export class TaskEngine {
         reason: 'CHILDREN_INCOMPLETE',
       });
     }
-    const done = await transition(s, task, 'COMPLETED', 'COMPLETED');
-    await closeBudget(s, done.budget_id);
-    return done;
+    // transition() settles the subtree (BLOCKER 1): OPTIONAL children that are still open are cancelled and fenced,
+    // their reservations released and budgets closed BEFORE this budget closes and charges its parent.
+    return transition(s, task, 'COMPLETED', 'COMPLETED');
   }
 
   async #childrenDone(s: EngineScope, task: TaskRow, ok: TaskState[]): Promise<boolean> {
@@ -663,33 +636,56 @@ export class TaskEngine {
     const out: TickResult = {
       expiredLeases: 0,
       timedOut: 0,
+      budgetFailed: 0,
       promoted: 0,
       blocked: 0,
       verified: 0,
       completed: 0,
       expiredMessages: 0,
+      skipped: 0,
     };
-    // 1. Expired leases → attempt LOST, epoch bumped (old holder fenced), retry with backoff or FAILED.
+    // Every item runs in its own savepoint: one bad task (constraint violation, concurrent change, …) is skipped and
+    // logged in `skipped` — it never blocks the rest of the project tick nor (scheduler) the outbox relay.
+    const item = async (fn: () => Promise<boolean>): Promise<boolean> => {
+      await s.q.query('SAVEPOINT jx_tick_item');
+      try {
+        const done = await fn();
+        await s.q.query('RELEASE SAVEPOINT jx_tick_item');
+        return done;
+      } catch {
+        await s.q.query('ROLLBACK TO SAVEPOINT jx_tick_item');
+        out.skipped++;
+        return false;
+      }
+    };
+    // 1. Expired leases → attempt LOST, epoch bumped (old holder fenced), retry with backoff or FAILED. Attempt AND
+    //    task are claimed together with SKIP LOCKED, so a concurrent tick never waits on (or deadlocks with) us.
     const expired = await s.q.query<{ id: string; task_id: string }>(
-      `SELECT a.id, a.task_id FROM jinxed.task_attempts a
+      `SELECT a.id, a.task_id FROM jinxed.task_attempts a JOIN jinxed.tasks t
+         ON t.organization_id = a.organization_id AND t.project_id = a.project_id AND t.id = a.task_id
        WHERE a.organization_id = $1 AND a.project_id = $2 AND a.status = 'ACTIVE' AND a.lease_expires_at <= now()
-       ORDER BY a.lease_expires_at LIMIT $3 FOR UPDATE SKIP LOCKED`,
+       ORDER BY a.lease_expires_at LIMIT $3 FOR UPDATE OF a, t SKIP LOCKED`,
       [s.organizationId, s.projectId, limit],
     );
     for (const a of expired.rows) {
-      const task = await requireTask(s, a.task_id, 'update');
-      if (task.state !== 'ASSIGNED' && task.state !== 'RUNNING') {
+      const ok = await item(async () => {
+        const task = await requireTask(s, a.task_id);
+        if (task.state !== 'ASSIGNED' && task.state !== 'RUNNING') {
+          await this.#finishAttempt(s, a.id, 'LOST', 'LEASE_LOST');
+          return false;
+        }
+        const fenced = await s.q.query<TaskRow>(
+          `UPDATE jinxed.tasks SET lease_epoch = lease_epoch + 1, version = version + 1
+           WHERE organization_id = $1 AND project_id = $2 AND id = $3 AND version = $4 RETURNING ${TASK_COLUMNS}`,
+          [s.organizationId, s.projectId, task.id, task.version],
+        );
+        const f = fenced.rows[0];
+        if (!f) return false; // changed concurrently: the next tick re-evaluates it
         await this.#finishAttempt(s, a.id, 'LOST', 'LEASE_LOST');
-        continue;
-      }
-      const fenced = await s.q.query<TaskRow>(
-        `UPDATE jinxed.tasks SET lease_epoch = lease_epoch + 1, version = version + 1
-         WHERE organization_id = $1 AND project_id = $2 AND id = $3 AND version = $4 RETURNING ${TASK_COLUMNS}`,
-        [s.organizationId, s.projectId, task.id, task.version],
-      );
-      await this.#finishAttempt(s, a.id, 'LOST', 'LEASE_LOST');
-      await this.#afterFailure(s, fenced.rows[0]!, 'LEASE_LOST', 'lease expired without heartbeat');
-      out.expiredLeases++;
+        await this.#afterFailure(s, f, 'LEASE_LOST', 'lease expired without heartbeat');
+        return true;
+      });
+      if (ok) out.expiredLeases++;
     }
     // 2. Deadlines (include children and recovery, §7.2).
     const late = await s.q.query<TaskRow>(
@@ -699,13 +695,36 @@ export class TaskEngine {
       [s.organizationId, s.projectId, limit],
     );
     for (const t of late.rows) {
-      const leased = await this.#activeAttempt(s, t.id);
-      await transition(s, t, 'TIMED_OUT', 'DEADLINE_EXCEEDED', {
-        bumpEpoch: true,
-        failureKind: 'TIMEOUT',
+      const ok = await item(async () => {
+        const leased = await this.#activeAttempt(s, t.id);
+        await transition(s, t, 'TIMED_OUT', 'DEADLINE_EXCEEDED', {
+          bumpEpoch: true,
+          failureKind: 'TIMEOUT',
+        });
+        if (leased) await this.#finishAttempt(s, leased.id, 'TIMED_OUT', 'TIMEOUT');
+        return true;
       });
-      if (leased) await this.#finishAttempt(s, leased.id, 'TIMED_OUT', 'TIMEOUT');
-      out.timedOut++;
+      if (ok) out.timedOut++;
+    }
+    // 2b. QUEUED tasks whose budget can no longer fund an attempt (status, tokens or cost) fail BUDGET_EXCEEDED.
+    const broke = await s.q.query<TaskRow & { b_status: string }>(
+      `SELECT ${TASK_COLUMNS.split(',')
+        .map((c) => `t.${c.trim()}`)
+        .join(', ')}
+       FROM jinxed.tasks t JOIN jinxed.budgets b
+         ON b.organization_id = t.organization_id AND b.project_id = t.project_id AND b.id = t.budget_id
+       WHERE t.organization_id = $1 AND t.project_id = $2 AND t.state = 'QUEUED'
+         AND (b.status <> 'OPEN' OR b.limit_tokens - b.reserved_tokens - b.consumed_tokens <= 0
+              OR (b.limit_cost_micros > 0 AND b.limit_cost_micros - b.reserved_cost_micros - b.consumed_cost_micros <= 0))
+       ORDER BY t.created_at LIMIT $3 FOR UPDATE OF t SKIP LOCKED`,
+      [s.organizationId, s.projectId, limit],
+    );
+    for (const t of broke.rows) {
+      const ok = await item(async () => {
+        await transition(s, t, 'FAILED', 'BUDGET_EXHAUSTED', { failureKind: 'BUDGET_EXCEEDED' });
+        return true;
+      });
+      if (ok) out.budgetFailed++;
     }
     // 3. READY → QUEUED when all dependencies are COMPLETED; a failed dependency blocks the task.
     const ready = await s.q.query<TaskRow & { deps_open: number; deps_failed: number }>(
@@ -725,42 +744,51 @@ export class TaskEngine {
       [s.organizationId, s.projectId, limit],
     );
     for (const t of ready.rows) {
-      if (t.state === 'RECOVERING') {
-        await transition(s, t, 'QUEUED', 'RECOVERED');
-        out.promoted++;
-      } else if (t.deps_failed > 0) {
-        await transition(s, t, 'BLOCKED', 'DEPENDENCY_FAILED', {
-          failureKind: 'DEPENDENCY_FAILED',
-        });
-        out.blocked++;
-      } else if (t.deps_open === 0) {
-        await transition(s, t, 'QUEUED', 'DEPENDENCIES_SATISFIED');
-        out.promoted++;
-      }
+      await item(async () => {
+        if (t.state === 'RECOVERING') {
+          await transition(s, t, 'QUEUED', 'RECOVERED');
+          out.promoted++;
+        } else if (t.deps_failed > 0) {
+          await transition(s, t, 'BLOCKED', 'DEPENDENCY_FAILED', {
+            failureKind: 'DEPENDENCY_FAILED',
+          });
+          out.blocked++;
+        } else if (t.deps_open === 0) {
+          await transition(s, t, 'QUEUED', 'DEPENDENCIES_SATISFIED');
+          out.promoted++;
+        }
+        return true;
+      });
     }
-    // 4. Deterministic acceptance check and completion (no final external actions exist before WP-10).
+    // 4. Deterministic acceptance check and completion (no final external actions exist before WP-10). Claimed with
+    //    SKIP LOCKED: two concurrent ticks never process the same task.
     const verifying = await s.q.query<{ id: string; state: TaskState }>(
       `SELECT id, state FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2
-         AND state IN ('VERIFYING', 'ACCEPTED') ORDER BY depth DESC, created_at LIMIT $3`,
+         AND state IN ('VERIFYING', 'ACCEPTED') ORDER BY depth DESC, created_at LIMIT $3 FOR UPDATE SKIP LOCKED`,
       [s.organizationId, s.projectId, limit],
     );
     for (const t of verifying.rows) {
-      if (t.state === 'VERIFYING') {
-        const after = await this.verify(s, t.id);
-        if (after.state !== 'VERIFYING') out.verified++;
-        if (after.state !== 'ACCEPTED') continue;
-      }
-      const cur = await requireTask(s, t.id);
-      if (cur.state === 'ACCEPTED' && (await this.#childrenDone(s, cur, ['COMPLETED']))) {
-        await this.complete(s, t.id);
-        out.completed++;
-      }
+      await item(async () => {
+        if (t.state === 'VERIFYING') {
+          const after = await this.verify(s, t.id);
+          if (after.state !== 'VERIFYING') out.verified++;
+          if (after.state !== 'ACCEPTED') return true;
+        }
+        const cur = await requireTask(s, t.id);
+        if (cur.state === 'ACCEPTED' && (await this.#childrenDone(s, cur, ['COMPLETED']))) {
+          await this.complete(s, t.id);
+          out.completed++;
+        }
+        return true;
+      });
     }
     // 5. Message TTL.
-    out.expiredMessages = await expireMessages(s, limit);
+    await item(async () => {
+      out.expiredMessages = await expireMessages(s, limit);
+      return true;
+    });
     return out;
   }
-
   // ------------------------------------------------------------------------------------------------------------
 
   async #activeAttempt(s: EngineScope, taskId: string): Promise<{ id: string } | null> {

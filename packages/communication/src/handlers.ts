@@ -11,6 +11,21 @@ import { markDelivered, type EngineScope } from '@jinxed/task-engine';
 export async function taskProjection(s: EngineScope, e: EventEnvelope): Promise<void> {
   if (e.type !== 'task.state_changed') return;
   const p = e.payload as { from?: unknown; to?: unknown };
+  // Only an event that matches a canonical transition row has an effect (defence in depth: only the DB trigger
+  // writes the outbox, migration 0012; a forged envelope that somehow reached the bus changes nothing).
+  const canonical = await s.q.query(
+    `SELECT 1 FROM jinxed.task_transitions WHERE organization_id = $1 AND project_id = $2 AND task_id::text = $3
+       AND task_version = $4 AND to_state = $5 AND from_state IS NOT DISTINCT FROM $6`,
+    [
+      s.organizationId,
+      s.projectId,
+      e.aggregateId,
+      e.aggregateVersion,
+      typeof p.to === 'string' ? p.to : '',
+      typeof p.from === 'string' ? p.from : null,
+    ],
+  );
+  if (canonical.rowCount !== 1) return;
   const bump = async (state: unknown, delta: number) => {
     if (typeof state !== 'string' || !/^[A-Z_]{3,20}$/.test(state)) return;
     await s.q.query(
