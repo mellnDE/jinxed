@@ -9,7 +9,7 @@ import {
 
 // Provisions the JetStream topology (stream + the runtime durable PULL consumers) with the PROVISIONING identity
 // (review round 1, BLOCKER 1). Runtime services hold no create rights; this runs at deploy / `pnpm infra:up`.
-const env = await loadEnv();
+const env = await loadEnv(process.cwd(), { provisioning: true });
 const cfg = loadConfig(env);
 const user = env.JINXED_NATS_ADMIN_USER ?? 'jinxed_admin';
 const password = env.JINXED_NATS_ADMIN_PASSWORD;

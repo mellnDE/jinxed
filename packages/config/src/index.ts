@@ -27,7 +27,12 @@ export interface JinxedConfig {
     artifactBucket: string;
     auditBucket: string;
   };
-  api: { host: string; port: number };
+  /**
+   * `trustProxy`: Fastify trust-proxy setting for the client IP (`req.ip`) used by per-IP rate limits and the worker
+   * gateway's unauthenticated-failure guard. `false` (default) = direct connections; a hop count or a list of proxy
+   * addresses/CIDRs when the API runs behind reverse proxies (JINXED_API_TRUST_PROXY).
+   */
+  api: { host: string; port: number; trustProxy: false | number | string[] };
   logLevel: string;
 }
 
@@ -58,6 +63,25 @@ export function parseProfile(raw: string | undefined): Profile {
 
 /** Dev-only placeholder marker used in .env.example and compose; refused in production. */
 export const DEV_PLACEHOLDER_MARKER = 'dev-only';
+
+/** '' | 'false' → false; '1'..'10' → hop count; else comma-separated IPv4/IPv6 addresses or CIDRs. */
+export function parseTrustProxy(raw: string): false | number | string[] {
+  if (raw === '' || raw === 'false') return false;
+  if (/^\d+$/.test(raw)) {
+    const n = Number(raw);
+    if (n < 1 || n > 10) throw new ConfigError('invalid JINXED_API_TRUST_PROXY hop count (1..10)');
+    return n;
+  }
+  const list = raw.split(',').map((x) => x.trim());
+  for (const x of list) {
+    if (!/^[0-9a-fA-F:.]+(\/\d{1,3})?$/.test(x) || !/[.:]/.test(x)) {
+      throw new ConfigError(
+        'invalid JINXED_API_TRUST_PROXY (hop count or comma-separated proxy IPs/CIDRs)',
+      );
+    }
+  }
+  return list;
+}
 
 export function loadConfig(env: Env = process.env): JinxedConfig {
   const profile = parseProfile(env.JINXED_PROFILE);
@@ -96,6 +120,7 @@ export function loadConfig(env: Env = process.env): JinxedConfig {
     api: {
       host: opt(env, 'JINXED_API_HOST', '127.0.0.1'),
       port: Number.parseInt(opt(env, 'JINXED_API_PORT', '4000'), 10),
+      trustProxy: parseTrustProxy(opt(env, 'JINXED_API_TRUST_PROXY', '')),
     },
     logLevel: opt(env, 'JINXED_LOG_LEVEL', 'info'),
   };
@@ -145,15 +170,38 @@ export async function readDotEnv(path: string): Promise<Env> {
 }
 
 /**
+ * Credentials only the provisioning tooling (`pnpm bus:provision`, test harness) may hold (WP-05 review round 2,
+ * MINOR 5): the unrestricted NATS provisioning identity. Runtime services (api, scheduler) never load them from `.env`
+ * and refuse to start when they are present in their environment (`assertRuntimeEnv`).
+ */
+export const PROVISIONING_ONLY_ENV: readonly string[] = ['JINXED_NATS_ADMIN_PASSWORD'];
+
+/** Throws when a runtime service (api, scheduler) sees provisioning-only credentials in its environment. */
+export function assertRuntimeEnv(env: Env): void {
+  const leaked = PROVISIONING_ONLY_ENV.filter((k) => env[k] !== undefined && env[k] !== '');
+  if (leaked.length > 0) {
+    throw new ConfigError(
+      `runtime service refuses to start: provisioning-only credentials in env (${leaked.join(', ')})`,
+    );
+  }
+}
+
+/**
  * process.env wins over .env, which wins over .env.example. The profile itself is NEVER taken from
  * .env.example, and example values are only used when the explicit profile is development or test.
+ * Provisioning-only credentials are taken from `.env` only with `{ provisioning: true }`.
  */
-export async function loadEnv(cwd = process.cwd()): Promise<Env> {
+export async function loadEnv(
+  cwd = process.cwd(),
+  opts: { provisioning?: boolean } = {},
+): Promise<Env> {
   const { join } = await import('node:path');
   const local = await readDotEnv(join(cwd, '.env'));
+  if (!opts.provisioning) for (const k of PROVISIONING_ONLY_ENV) delete local[k];
   const explicit = { ...local, ...process.env };
   const profile = parseProfile(explicit.JINXED_PROFILE);
   const example = profile === 'production' ? {} : await readDotEnv(join(cwd, '.env.example'));
   delete example.JINXED_PROFILE;
+  if (!opts.provisioning) for (const k of PROVISIONING_ONLY_ENV) delete example[k];
   return { ...example, ...explicit };
 }

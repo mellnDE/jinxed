@@ -205,15 +205,24 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
 
     app.addHook('onRequest', async (req) => {
       req.workerDenials = [];
-      // An IP that exhausted its unauthenticated-failure budget is refused before any database work (counted only).
-      if (guard.blocked(req.ip)) {
-        throw new JinxedError('RATE_LIMITED', 'too many unauthenticated requests');
+      // Review round 2 (MAJOR): the per-IP unauthenticated-failure block applies ONLY to requests without a valid
+      // worker session, so an anonymous flooder behind the same NAT/proxy IP can never starve authenticated workers.
+      // Requests without a well-formed session token (and enrollments) are refused before any database work; a
+      // well-formed token costs one indexed hash lookup, and only an INVALID one is then refused/counted.
+      const blocked = () => {
+        if (guard.blocked(req.ip)) {
+          throw new JinxedError('RATE_LIMITED', 'too many unauthenticated requests');
+        }
+      };
+      if (req.url.split('?')[0] === '/api/v1/worker/enroll') {
+        blocked();
+        return;
       }
-      if (req.url.split('?')[0] === '/api/v1/worker/enroll') return;
       const raw = req.headers.authorization;
       const m = typeof raw === 'string' ? /^Bearer (\S+)$/.exec(raw) : null;
       const token = m?.[1];
       if (!token || !SESSION_TOKEN_RE.test(token)) {
+        blocked();
         deny(req, {
           action: 'worker.authenticate',
           reasonCode: 'WORKER_SESSION_MISSING',
@@ -234,6 +243,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       );
       const row = r.rows[0];
       if (!row) {
+        blocked();
         deny(req, {
           action: 'worker.authenticate',
           reasonCode: 'WORKER_SESSION_INVALID',

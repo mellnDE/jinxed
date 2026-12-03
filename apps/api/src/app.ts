@@ -17,6 +17,8 @@ export interface AppDeps {
   checks: Record<DependencyName, DependencyCheck>;
   /** When present, the authenticated REST API /api/v1 is mounted. */
   api?: ApiDeps;
+  /** Fastify trust-proxy (client IP for rate limits / the worker gateway guard); default false. */
+  trustProxy?: false | number | string[];
 }
 
 export const OPENAPI_INFO = {
@@ -32,6 +34,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     bodyLimit: 1_048_576,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
+    trustProxy: deps.trustProxy ?? false,
   });
 
   app.addHook('onRequest', async (req, reply) => {

@@ -8,7 +8,13 @@ import { createHash } from 'node:crypto';
  *  - the first `auditPerWindow` failures are audited individually (as before);
  *  - further failures are only COUNTED and written as ONE aggregated audit event when the window ends;
  *  - after `maxFailuresPerWindow` failures the IP is refused with 429 before any database work.
- * Authenticated traffic is not affected here (the global per-IP API rate limit still applies).
+ * Authenticated traffic is never blocked here: the gateway consults `blocked()` only for requests WITHOUT a valid
+ * worker session (no / malformed / unknown token, enrollment), so anonymous clients sharing a NAT or proxy IP with
+ * workers cannot lock them out (review round 2). The global per-IP API rate limit still applies to everyone.
+ * The IP is Fastify's `req.ip`: behind a reverse proxy set `JINXED_API_TRUST_PROXY` (hop count or proxy CIDRs) so it
+ * is the real client address; otherwise every client behind the proxy shares one budget.
+ * Counters are in memory per API process: lost on restart/crash and NOT shared across replicas (each replica grants
+ * its own budget; N replicas → up to N× the per-IP budget). Accepted gap, ADR-0020.
  */
 export interface UnauthGuardOptions {
   windowMs?: number;

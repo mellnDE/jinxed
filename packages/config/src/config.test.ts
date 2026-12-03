@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig, parseProfile } from './index';
+import {
+  assertRuntimeEnv,
+  ConfigError,
+  loadConfig,
+  loadEnv,
+  parseProfile,
+  parseTrustProxy,
+} from './index';
 
 const base = {
   JINXED_PROFILE: 'development',
@@ -45,5 +52,52 @@ describe('config', () => {
     expect(() => loadConfig({ ...base, JINXED_DB_APP_URL: '' })).toThrow(/JINXED_DB_APP_URL/);
     expect(() => parseProfile('prod')).toThrow(ConfigError);
     expect(() => loadConfig({ ...base, JINXED_API_PORT: '99999' })).toThrow(/PORT/);
+  });
+});
+
+describe('provisioning-only credentials (WP-05 review round 2, MINOR 5)', () => {
+  it('runtime loadEnv never takes the NATS provisioning password from .env; runtime services refuse it in env', async () => {
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'jinxed-cfg-'));
+    try {
+      const pw = ['jinxed', 'dev', 'only', 'x'.repeat(12)].join('-'); // assembled at runtime
+      await writeFile(
+        join(dir, '.env'),
+        `JINXED_PROFILE=development\nJINXED_NATS_ADMIN_PASSWORD=${pw}\nJINXED_NATS_ADMIN_USER=jinxed_admin\n`,
+      );
+      const runtime = await loadEnv(dir);
+      expect(runtime.JINXED_NATS_ADMIN_PASSWORD).toBeUndefined();
+      expect(runtime.JINXED_NATS_ADMIN_USER).toBe('jinxed_admin');
+      expect(() => assertRuntimeEnv(runtime)).not.toThrow();
+      const prov = await loadEnv(dir, { provisioning: true });
+      expect(prov.JINXED_NATS_ADMIN_PASSWORD).toBe(pw);
+      expect(() => assertRuntimeEnv(prov)).toThrow(ConfigError);
+      expect(() => assertRuntimeEnv({ JINXED_NATS_ADMIN_PASSWORD: pw })).toThrow(
+        /provisioning-only/,
+      );
+      let msg = '';
+      try {
+        assertRuntimeEnv({ JINXED_NATS_ADMIN_PASSWORD: pw });
+      } catch (e) {
+        msg = (e as Error).message;
+      }
+      expect(msg).toMatch(/JINXED_NATS_ADMIN_PASSWORD/);
+      expect(msg).not.toContain(pw); // names only, never the value
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('JINXED_API_TRUST_PROXY (review round 2)', () => {
+  it('defaults to direct connections; accepts a hop count or proxy IPs/CIDRs; refuses anything else', () => {
+    expect(loadConfig(base).api.trustProxy).toBe(false);
+    expect(parseTrustProxy('')).toBe(false);
+    expect(parseTrustProxy('2')).toBe(2);
+    expect(parseTrustProxy('10.0.0.0/8, ::1')).toEqual(['10.0.0.0/8', '::1']);
+    for (const bad of ['0', '11', 'true', '*', 'proxy.example.test', '10.0.0.1;rm'])
+      expect(() => parseTrustProxy(bad), bad).toThrow(ConfigError);
   });
 });

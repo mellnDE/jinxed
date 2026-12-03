@@ -508,3 +508,55 @@ describe('MINOR 10: unauthenticated failures are rate-limited and their audit is
     expect((await hit()).status).toBe(401);
   }, 30_000);
 });
+
+describe('review round 2 (MAJOR): anonymous failures never lock out authenticated workers on the same IP', () => {
+  let tight: WorkerTestEnv;
+  beforeAll(async () => {
+    // REAL tight limits (not the relaxed test default): 2 audited, blocked after 5 failures per 60 s window.
+    tight = await createWorkerTestEnv({
+      unauthenticated: { windowMs: 60_000, auditPerWindow: 2, maxFailuresPerWindow: 5 },
+    });
+  }, 120_000);
+  afterAll(async () => {
+    await tight?.close();
+  });
+
+  it("a flooder on the worker's IP is blocked (429, missing AND well-formed unknown tokens) while the worker keeps working", async () => {
+    const P = await projectWithBudget(tight, 'WP05 r2 shared ip');
+    // The worker enrolls first (enrollment itself is an unauthenticated request and subject to the block).
+    const w = await startWorker(tight, await issueToken(tight, P), { name: 'r2-shared-ip' });
+    const flood = (authorization?: string) =>
+      fetch(`${tight.baseUrl}/api/v1/worker/heartbeat`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(authorization ? { authorization } : {}),
+        },
+        body: '{}',
+      }).then((r) => r.status);
+    const unknown = `Bearer ${['jxw', 'B'.repeat(43)].join('_')}`;
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push(await flood());
+    for (let i = 0; i < 4; i++) statuses.push(await flood(unknown));
+    expect(statuses).toEqual([401, 401, 401, 401, 401, 429, 429, 429]);
+    expect(await flood('Bearer nope')).toBe(429);
+    // The authenticated worker on the SAME IP (127.0.0.1) is unaffected: heartbeat, lease, full attempt.
+    expect((await w.client.heartbeat()).status).toBe('ACTIVE');
+    const id = await createTask(tight, P, 'fake-scenario:success shared ip');
+    await tick(tight);
+    const acq = (await w.client.acquire(30, P))!;
+    expect(acq.lease.taskId).toBe(id);
+    const interleaved = Promise.all(Array.from({ length: 10 }, () => flood(unknown)));
+    const out = await w.agent.process(acq);
+    expect(await interleaved).toEqual(Array(10).fill(429));
+    expect(out.status).toBe('reported');
+    expect((await taskRow(tight, id)).state).toBe('VERIFYING');
+    // Enrollment from the blocked IP waits for the window (documented); it never affects enrolled workers.
+    const e = await fetch(`${tight.baseUrl}/api/v1/worker/enroll`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'x', name: 'n', capabilities: {} }),
+    });
+    expect(e.status).toBe(429);
+  }, 60_000);
+});

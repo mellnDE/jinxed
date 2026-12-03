@@ -174,17 +174,29 @@ function readPidNs(): string | null {
   }
 }
 
-/** Field 22 (starttime, clock ticks since boot) of /proc/<pid>/stat; null when the process does not exist. */
-export function processStartTime(pid: number): string | null {
+/** Reads /proc/<pid>/stat (injectable for tests). */
+export type ProcStatReader = (pid: number) => string;
+const readProcStat: ProcStatReader = (pid) => readFileSync(`/proc/${pid}/stat`, 'utf8');
+
+/**
+ * Field 22 (starttime, clock ticks since boot) of /proc/<pid>/stat. `'gone'` ONLY when the process does not exist
+ * (ENOENT/ESRCH); any other failure (EACCES under `hidepid`, EPERM, I/O, unparsable content) is `'unknown'`.
+ */
+export function processStartTime(
+  pid: number,
+  read: ProcStatReader = readProcStat,
+): string | 'gone' | 'unknown' {
+  let stat: string;
   try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    // comm (field 2) may contain spaces/parens: split after the LAST ')'.
-    const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    const v = rest[19]; // fields 3.. → index 0 is field 3, so field 22 is index 19
-    return v && /^\d+$/.test(v) ? v : null;
-  } catch {
-    return null;
+    stat = read(pid);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ESRCH' ? 'gone' : 'unknown';
   }
+  // comm (field 2) may contain spaces/parens: split after the LAST ')'.
+  const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  const v = rest[19]; // fields 3.. → index 0 is field 3, so field 22 is index 19
+  return v && /^\d+$/.test(v) ? v : 'unknown';
 }
 
 const OWNER_RE = /^([0-9a-f-]{36})\.(\d+)\.(\d+)\.(\d+)\.([a-z0-9][a-z0-9.-]{0,62})$/;
@@ -195,7 +207,14 @@ export function currentOwner(pid = process.pid): string | null {
   const ns = readPidNs();
   const start = processStartTime(pid);
   const host = hostname().toLowerCase();
-  if (!boot || !ns || !start || !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(host)) return null;
+  if (
+    !boot ||
+    !ns ||
+    start === 'gone' ||
+    start === 'unknown' ||
+    !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(host)
+  )
+    return null;
   return `${boot}.${ns}.${pid}.${start}.${host}`;
 }
 
@@ -203,13 +222,20 @@ export function currentOwner(pid = process.pid): string | null {
  * Liveness of the worker process named by an owner label: 'dead' ONLY when it provably ran on this boot / pid
  * namespace / host and its pid is gone or now belongs to a different process; otherwise 'alive' or 'unknown'.
  */
-export function ownerLiveness(owner: string): 'alive' | 'dead' | 'unknown' {
+export function ownerLiveness(
+  owner: string,
+  read: ProcStatReader = readProcStat,
+): 'alive' | 'dead' | 'unknown' {
   const m = OWNER_RE.exec(owner);
   if (!m) return 'unknown';
   const [, boot, ns, pid, start, host] = m;
   if (boot !== readBootId() || ns !== readPidNs() || host !== hostname().toLowerCase())
     return 'unknown';
-  const now = processStartTime(Number(pid));
+  // Review round 2 (MINOR 3): only "no such process" or a different start time proves death; an unreadable stat
+  // (EACCES with hidepid, EPERM, …) is unknown → never reaped.
+  const now = processStartTime(Number(pid), read);
+  if (now === 'unknown') return 'unknown';
+  if (now === 'gone') return 'dead';
   return now === start ? 'alive' : 'dead';
 }
 

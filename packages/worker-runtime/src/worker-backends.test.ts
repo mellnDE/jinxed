@@ -131,6 +131,23 @@ describe('worker process liveness (orphan reaping only for provably dead owners)
     );
     expect(ownerLiveness([...parts.slice(0, 4), 'other-host'].join('.'))).toBe('unknown');
     expect(ownerLiveness('unknown')).toBe('unknown');
+  });
+  it('an unreadable /proc/<pid>/stat (EACCES / hidepid, EPERM, EIO, garbage) is unknown, never dead (review round 2)', () => {
+    const me = currentOwner()!;
+    const fail = (code: string) => () => {
+      throw Object.assign(new Error(code), { code });
+    };
+    for (const code of ['EACCES', 'EPERM', 'EIO', 'EMFILE']) {
+      expect(ownerLiveness(me, fail(code)), code).toBe('unknown');
+    }
+    expect(ownerLiveness(me, () => 'garbage')).toBe('unknown');
+    expect(ownerLiveness(me, fail('ENOENT'))).toBe('dead');
+    expect(ownerLiveness(me, fail('ESRCH'))).toBe('dead');
+    const parts = me.split('.');
+    const stat = (start: string) => () =>
+      `${parts[2]} (node (x) y) S ${Array.from({ length: 18 }, () => '0').join(' ')} ${start} 0 0`;
+    expect(ownerLiveness(me, stat(parts[3]!))).toBe('alive');
+    expect(ownerLiveness(me, stat('1'))).toBe('dead');
     expect(ownerLiveness('')).toBe('unknown');
   });
 });

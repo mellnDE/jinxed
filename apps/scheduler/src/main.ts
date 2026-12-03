@@ -1,4 +1,4 @@
-import { loadConfig, loadEnv } from '@jinxed/config';
+import { assertRuntimeEnv, loadConfig, loadEnv } from '@jinxed/config';
 import { createLogger } from '@jinxed/observability';
 import { createPool, pingDb } from '@jinxed/persistence';
 import { TaskEngine } from '@jinxed/task-engine';
@@ -15,7 +15,9 @@ import {
 
 // WP-04 scheduler: durable control loop (lease expiry, deadlines, promotion, deterministic acceptance, message TTL),
 // outbox relay to NATS JetStream and the idempotent consumers. It is the system principal (jinxed.system_principal_id).
-const cfg = loadConfig(await loadEnv());
+const runtimeEnv = await loadEnv();
+assertRuntimeEnv(runtimeEnv); // never the provisioning identity (review round 2, MINOR 5)
+const cfg = loadConfig(runtimeEnv);
 const logger = createLogger({
   level: cfg.logLevel,
   base: { service: 'scheduler', profile: cfg.profile },
