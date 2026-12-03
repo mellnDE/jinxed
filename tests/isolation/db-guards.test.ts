@@ -233,6 +233,22 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.caller_is_task_writer(uuid,uuid)',
         'jinxed.lease_acquire(uuid,uuid,uuid,integer)',
         'jinxed.task_settle(uuid,uuid,uuid)',
+        // WP-05 (0014): worker binding helpers used by RLS/lease checks (definer, read-only, caller-scoped) and
+        // the definer worker protocol entry points — each re-checks its caller (gateway principal, enrolled worker
+        // session, human project/org manager or the current lease holder of the attempt)
+        'jinxed.caller_worker_id(uuid,uuid,boolean)',
+        'jinxed.caller_is_registered_worker()',
+        'jinxed.caller_registered_worker_id()',
+        'jinxed.worker_session_binding_ok(uuid,uuid)',
+        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text)',
+        'jinxed.worker_enroll(text,text,jsonb,text,integer)',
+        'jinxed.worker_session_authenticate(text)',
+        'jinxed.worker_session_rotate(text,integer)',
+        'jinxed.worker_heartbeat()',
+        'jinxed.worker_set_status(uuid,uuid,text,integer)',
+        'jinxed.worker_enrollment_revoke(uuid,uuid,uuid)',
+        'jinxed.artifact_register_attempt(uuid,uuid,uuid,text,text,uuid,uuid)',
+        'jinxed.attempt_context_open(uuid,uuid,uuid,uuid,text)',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',

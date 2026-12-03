@@ -32,7 +32,9 @@ export const DEFAULT_BUS: BusConfig = {
   maxAgeMs: 7 * 24 * 3600_000,
 };
 
-const PREFIX_RE = /^[a-z][a-z0-9_]{1,30}$/;
+// One token (`jinxed`) or two dot-separated tokens (`jxt.<run>`, isolated test runs): the NATS permissions of the
+// control identity allow publishing exactly `jinxed.*.*.*` and `jxt.*.*.*.*` (infrastructure/nats, ADR-0020).
+const PREFIX_RE = /^[a-z][a-z0-9_]{1,30}(\.[a-z0-9_]{1,30})?$/;
 const STREAM_RE = /^[A-Z][A-Z0-9_]{1,62}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const BUS_STREAMS = ['task', 'message', 'budget', 'delegation'] as const;
@@ -59,9 +61,10 @@ export interface ParsedSubject {
 
 /** Parses `<prefix>.<orgUuid>.<projectUuid>.<stream>`; anything else (wildcards, extra tokens) → null. */
 export function parseCanonical(subject: string, prefix: string): ParsedSubject | null {
-  const parts = subject.split('.');
-  if (parts.length !== 4 || parts[0] !== prefix) return null;
-  const [, org, project, stream] = parts as [string, string, string, string];
+  if (!subject.startsWith(`${prefix}.`)) return null;
+  const parts = subject.slice(prefix.length + 1).split('.');
+  if (parts.length !== 3) return null;
+  const [org, project, stream] = parts as [string, string, string];
   if (!UUID_RE.test(org) || !UUID_RE.test(project)) return null;
   if (!(BUS_STREAMS as readonly string[]).includes(stream)) return null;
   return { organizationId: org, projectId: project, stream: stream as BusStream };

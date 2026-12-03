@@ -4,14 +4,11 @@ import { createPool, pingDb } from '@jinxed/persistence';
 import { TaskEngine } from '@jinxed/task-engine';
 import {
   connectBus,
+  createRuntimeConsumers,
   DEFAULT_BUS,
   ensureStream,
-  filterSubject,
-  InboxConsumer,
-  messageDelivery,
   OutboxRelay,
   SchedulerLoop,
-  taskProjection,
   type Bus,
 } from '@jinxed/communication';
 
@@ -35,21 +32,19 @@ const bus: Bus = await connectBus(
   DEFAULT_BUS,
 );
 await ensureStream(bus);
-const consumers: InboxConsumer[] = [];
-for (const [name, stream, handler] of [
-  ['task-projection', 'task', taskProjection],
-  ['message-delivery', 'message', messageDelivery],
-] as const) {
-  const c = new InboxConsumer(pool, bus, {
-    name,
-    filter: filterSubject(bus.cfg, stream),
-    handler,
-    logger,
-  });
-  await c.ensure();
-  c.start();
-  consumers.push(c);
-}
+// G05 obligation 2 (ADR-0020): the runtime consumers pull and ack on a SEPARATE connection with the restricted consumer
+// identity (pull rights only on their own durables); the control identity above only administers and publishes.
+const pullBus: Bus = await connectBus(
+  {
+    url: cfg.nats.url,
+    user: cfg.nats.consumer.user,
+    password: cfg.nats.consumer.password,
+    name: 'jinxed-scheduler-consumers',
+  },
+  DEFAULT_BUS,
+);
+const consumers = await createRuntimeConsumers(pool, bus, pullBus, { logger });
+for (const c of consumers) c.start();
 
 const loop = new SchedulerLoop(
   pool,
@@ -65,6 +60,7 @@ loop.start(tickMs);
 const stop = async () => {
   await loop.stop();
   for (const c of consumers) await c.stop();
+  await pullBus.close();
   await bus.close();
   await pool.end();
   process.exit(0);

@@ -28,6 +28,12 @@ export interface ConsumerHooks {
 
 export interface InboxConsumerOptions {
   name: string;
+  /**
+   * WP-05 (G05 obligation 2): the restricted connection used to PULL and ack (runtime consumer identity, pull rights
+   * only on its own durables). The constructor's `bus` (control identity) only creates/updates the durable consumer.
+   * Absent → pulls on `bus` (test harness identities only; the control identity has no pull rights).
+   */
+  pullBus?: Bus;
   filter: string;
   handler: Handler;
   maxDeliver?: number;
@@ -74,7 +80,8 @@ export class InboxConsumer {
 
   /** Pulls and processes up to `max` messages (waits at most `expiresMs`). Returns the outcomes. */
   async runOnce(max = 50, expiresMs = 1000): Promise<ProcessOutcome[]> {
-    const c = await this.bus.js.consumers.get(this.bus.cfg.streamName, this.name);
+    const b = this.opts.pullBus ?? this.bus;
+    const c = await b.js.consumers.get(b.cfg.streamName, this.name);
     // JetStream requires a pull expiry of at least 1s.
     const msgs = await c.fetch({ max_messages: max, expires: Math.max(1000, expiresMs) });
     const out: ProcessOutcome[] = [];

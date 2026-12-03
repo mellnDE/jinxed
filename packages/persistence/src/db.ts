@@ -15,6 +15,11 @@ export interface DbScope {
    * and writable ONLY within exactly this session and zone (RLS, migration 0009); unset = no context access.
    */
   session?: { sessionId: string; zone: SessionZone } | undefined;
+  /**
+   * WP-05 (additive): the AUTHENTICATED worker session of a worker-gateway request (`jinxed.worker_session_id`). Set
+   * only by the worker gateway after it verified the session secret; the database re-checks it (migration 0014).
+   */
+  workerSessionId?: string | undefined;
 }
 
 export const SESSION_ZONES = ['A_EXECUTION', 'B_BLIND', 'C_ADVERSARIAL', 'D_ARBITRATION'] as const;
@@ -47,6 +52,7 @@ export async function withScope<T>(
     if (!(SESSION_ZONES as readonly string[]).includes(scope.session.zone))
       throw new Error('invalid zone');
   }
+  if (scope.workerSessionId) assertUuid(scope.workerSessionId, 'worker session id');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -55,13 +61,15 @@ export async function withScope<T>(
               set_config('jinxed.org_id', $2, true),
               set_config('jinxed.project_ids', $3, true),
               set_config('jinxed.session_id', $4, true),
-              set_config('jinxed.zone', $5, true)`,
+              set_config('jinxed.zone', $5, true),
+              set_config('jinxed.worker_session_id', $6, true)`,
       [
         scope.principalId,
         scope.organizationId ?? '',
         (scope.projectIds ?? []).join(','),
         scope.session?.sessionId ?? '',
         scope.session?.zone ?? '',
+        scope.workerSessionId ?? '',
       ],
     );
     const out = await fn(client);

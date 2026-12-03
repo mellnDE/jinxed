@@ -453,8 +453,9 @@ describe('bus isolation: subjects carry org/project; consumers filter by project
     const pid = await project();
     await inScope(pool, ALICE, pid, (s) => engine.createTask(s, newTask('perm')));
     await new OutboxRelay(pool, bus).relayProject(ACME, pid);
-    const control = projectionConsumer('perm-consumer', pid);
-    await control.ensure(); // durable created by the control identity
+    // WP-05 (ADR-0020): the consumer identity may pull ONLY its own durables (task-projection, message-delivery)
+    const control = projectionConsumer('task-projection', pid);
+    await control.ensure(); // durable created by the harness (control-plane admin) identity
     // the restricted identity (dev config: user jinxed_consumer, same dev placeholder password from the env)
     const cbus = await connectBus(
       {
@@ -467,7 +468,7 @@ describe('bus isolation: subjects carry org/project; consumers filter by project
     );
     try {
       const restricted = new InboxConsumer(pool, cbus, {
-        name: 'perm-consumer',
+        name: 'task-projection',
         filter: filterSubject(bus.cfg, 'task', { organizationId: ACME, projectId: pid }),
         handler: taskProjection,
         ackWaitMs: 1000,

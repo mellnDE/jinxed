@@ -22,6 +22,8 @@ import {
   adminQuery,
   asSystem,
   createAgent,
+  testWorkerOf,
+  TEST_NATS_USER,
   dropBus,
   engine,
   inScope,
@@ -51,7 +53,7 @@ beforeAll(async () => {
     NODE_OPTIONS: '',
     JX_CHAOS_DB_URL: api.db.appUrl,
     JX_CHAOS_NATS_URL: cfg.nats.url,
-    JX_CHAOS_NATS_USER: cfg.nats.user,
+    JX_CHAOS_NATS_USER: TEST_NATS_USER,
     JX_CHAOS_NATS_PASSWORD: cfg.nats.password, // secret-scan:allow passes the runtime test config value via env
   };
 }, 60_000);
@@ -234,11 +236,13 @@ describe('G04 chaos: a lease holder process dies mid-task', () => {
     const t = await inScope(pool, ALICE, pid, (s) => engine.createTask(s, newTask('crashy')));
     await asSystem(pool, pid, (s) => engine.tick(s));
     const dead = await createAgent(api.db, 'dies');
+    await inScope(pool, dead, pid, async () => undefined); // enrolls the test worker for this project (WP-05)
     const child = await runChild({
       mode: 'lease-then-die',
       organizationId: ACME,
       projectId: pid,
       agentId: dead,
+      workerSessionId: testWorkerOf(dead)!.sessionId,
     });
     expect(child.signal, child.err).toBe('SIGKILL');
     const lost = JSON.parse(child.out.trim()) as Lease;

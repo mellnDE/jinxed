@@ -12,6 +12,7 @@ import {
   adminQuery,
   asSystem,
   createAgent,
+  testWorkerOf,
   engine,
   inScope,
   newTask,
@@ -58,17 +59,22 @@ function invoke(
   payload: Record<string, unknown>,
   action = 'fake.model.invoke',
 ): Promise<SubmitOutcome> {
-  return withScope(pool, { principalId: agent, organizationId: ACME, projectIds: [pid] }, (q) =>
-    broker.submit(
-      {
-        q,
-        organizationId: ACME,
-        projectId: pid,
-        principal: { id: agent, kind: 'agent', projectRoles: [] },
-        lease,
-      },
-      { action, resourceId: `task:${taskId}`, payload, idempotencyKey: newKey(), taskId },
-    ),
+  // WP-05: the lease holder acts through its authenticated worker session (the DB refuses lease use without it)
+  const workerSessionId = testWorkerOf(agent)!.sessionId;
+  return withScope(
+    pool,
+    { principalId: agent, organizationId: ACME, projectIds: [pid], workerSessionId },
+    (q) =>
+      broker.submit(
+        {
+          q,
+          organizationId: ACME,
+          projectId: pid,
+          principal: { id: agent, kind: 'agent', projectRoles: [] },
+          lease,
+        },
+        { action, resourceId: `task:${taskId}`, payload, idempotencyKey: newKey(), taskId },
+      ),
   );
 }
 const codes = (o: SubmitOutcome) => o.decision.reasonCodes;

@@ -12,7 +12,13 @@ export interface JinxedConfig {
   profile: Profile;
   devAuth: boolean;
   db: { appUrl: string; adminUrl: string | undefined };
-  nats: { url: string; user: string | undefined; password: string | undefined };
+  nats: {
+    url: string;
+    user: string | undefined;
+    password: string | undefined;
+    /** WP-05: restricted identity of the runtime inbox consumers (pull + ack on their own durables only). */
+    consumer: { user: string; password: string | undefined };
+  };
   s3: {
     endpoint: string;
     region: string;
@@ -74,6 +80,10 @@ export function loadConfig(env: Env = process.env): JinxedConfig {
       url: req(env, 'JINXED_NATS_URL'),
       user: env.JINXED_NATS_USER,
       password: env.JINXED_NATS_PASSWORD,
+      consumer: {
+        user: opt(env, 'JINXED_NATS_CONSUMER_USER', 'jinxed_consumer'),
+        password: env.JINXED_NATS_CONSUMER_PASSWORD,
+      },
     },
     s3: {
       endpoint: req(env, 'JINXED_S3_ENDPOINT'),
@@ -89,11 +99,20 @@ export function loadConfig(env: Env = process.env): JinxedConfig {
     },
     logLevel: opt(env, 'JINXED_LOG_LEVEL', 'info'),
   };
+  if (cfg.nats.user !== undefined && cfg.nats.user === cfg.nats.consumer.user) {
+    // The runtime consumers must never share the control identity (G05 obligation 2).
+    throw new ConfigError('JINXED_NATS_CONSUMER_USER must differ from JINXED_NATS_USER');
+  }
   if (!Number.isInteger(cfg.api.port) || cfg.api.port <= 0 || cfg.api.port > 65535) {
     throw new ConfigError('invalid JINXED_API_PORT');
   }
   if (profile === 'production') {
-    const secrets = [cfg.db.appUrl, cfg.nats.password ?? '', cfg.s3.secretAccessKey];
+    const secrets = [
+      cfg.db.appUrl,
+      cfg.nats.password ?? '',
+      cfg.nats.consumer.password ?? '',
+      cfg.s3.secretAccessKey,
+    ];
     if (secrets.some((s) => s.includes(DEV_PLACEHOLDER_MARKER))) {
       throw new ConfigError('dev placeholder credentials are forbidden in production profile');
     }

@@ -23,6 +23,8 @@ interface Args {
   organizationId: string;
   projectId: string;
   agentId?: string;
+  /** WP-05: the agent's worker session (leases are issued only to enrolled worker sessions). */
+  workerSessionId?: string;
   consumer?: string;
   bus?: { prefix: string; streamName: string };
 }
@@ -96,7 +98,12 @@ async function main() {
       const agent = args.agentId!;
       const lease = await withScope(
         pool,
-        { principalId: agent, organizationId: args.organizationId, projectIds: [args.projectId] },
+        {
+          principalId: agent,
+          organizationId: args.organizationId,
+          projectIds: [args.projectId],
+          workerSessionId: args.workerSessionId,
+        },
         async (q) => {
           const l = await engine.acquire(scope(q, agent), { ttlSeconds: 1 });
           if (l) await engine.start(scope(q, agent), l);

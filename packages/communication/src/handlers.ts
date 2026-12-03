@@ -45,3 +45,9 @@ export async function messageDelivery(s: EngineScope, e: EventEnvelope): Promise
   if (p.status !== 'QUEUED' || typeof p.messageId !== 'string') return;
   await markDelivered(s, p.messageId);
 }
+
+/** The scheduler's runtime consumers: durable name (= NATS pull permission of the consumer identity), stream, effect. */
+export const RUNTIME_CONSUMERS = [
+  { name: 'task-projection', stream: 'task', handler: taskProjection },
+  { name: 'message-delivery', stream: 'message', handler: messageDelivery },
+] as const;
