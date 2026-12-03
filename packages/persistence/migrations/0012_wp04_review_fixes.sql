@@ -752,5 +752,5 @@ GRANT EXECUTE ON FUNCTION jinxed.outbox_emit(uuid, uuid, text, text, uuid, int, 
 GRANT EXECUTE ON FUNCTION jinxed.task_settle(uuid, uuid, uuid), jinxed.lease_acquire(uuid, uuid, uuid, int)
   TO jinxed_app;
 
-GRANT UPDATE (transition_reason) ON jinxed.tasks TO jinxed_app;
--- Attempts: the runtime role's lease writes (heartbeat, start, outcome). The fencing columns stay ungranted.
+-- transition reason (read by the history trigger) and budget replacement on retry (tasks_guard: fresh budget only).
+GRANT UPDATE (transition_reason, budget_id) ON jinxed.tasks TO jinxed_app;
