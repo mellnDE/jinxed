@@ -57,7 +57,8 @@
   non-mandatory).
 - NATS dev config has two identities (control/relay = only publisher; consumer = pull + ack only). The runtime still
   runs its consumers on the control connection; switching them to the consumer identity is a deployment change
-  (config + second connection) planned with WP-05/WP-13 together with TLS/mTLS (ADR-0004).
+  (config + second connection) planned with WP-05/WP-13 together with TLS/mTLS (ADR-0004). Both this and the worker
+  binding above are **G05 gate obligations** (see the end of this ADR).
 
 ## Amendments — review round 1 (migration 0012)
 
@@ -103,3 +104,47 @@
 5. **Cost limit.** "Usable" = OPEN, tokens left, and cost left when the cost limit is positive (a cost limit of 0 means
    zero-cost calls only; the guarded reservation still refuses any cost). Used by acquire and the policy view.
 6. **Inbox dedup** is keyed by (consumer, organization, project, message id).
+
+## Amendments — review round 2 (migration 0013)
+
+1. **An attempt lives only while its task runs (MAJOR 1).** A holder could move its task ASSIGNED → RECOVERING →
+   QUEUED with its attempt still ACTIVE, keep extending it in 59-minute steps, and so make `lease_acquire` pick that
+   task forever (23505 on `task_attempts_one_active` for every other agent); RUNNING → VERIFYING without finishing the
+   attempt left an ACTIVE attempt on a COMPLETED task holding a `max_parallel` slot. Now:
+   - the definer trigger `tasks_after_state` ends the ACTIVE attempt in the same statement whenever a task leaves
+     ASSIGNED/RUNNING: VERIFYING/WAITING → SUCCEEDED (VERIFYING copies the result), CANCELLED → CANCELLED, TIMED_OUT →
+     TIMED_OUT, epoch moved on → LOST, otherwise FAILED with the task's failure kind;
+   - `task_attempts_guard`: outside the engine/system path an attempt cannot be written once its task is no longer
+     ASSIGNED/RUNNING, an unfenced attempt cannot be ended by itself (it ends with its task transition), and the total
+     lease lifetime is capped at attempt start + task `timeout_seconds` and the task deadline (on top of the 1 h
+     per-extension cap);
+   - the holder's RECOVERING → QUEUED edge exists only in the transaction that ended its attempt (the engine's failure
+     report); after that the holder has no lease and no edge;
+   - `lease_acquire` skips tasks that have an ACTIVE attempt and counts `max_parallel` over attempts of ASSIGNED/RUNNING
+     tasks only; the tick ends ACTIVE attempts orphaned on non-running or fenced tasks as LOST (`orphanedAttempts`), and
+     `scheduler_due_projects` reports such projects as due.
+2. **Settlement from the trigger (MINOR 2).** Entering COMPLETED/CANCELLED/FAILED/TIMED_OUT settles the subtree from the
+   same trigger, whoever made the change (a contributor's bare `UPDATE … state = 'CANCELLED'` no longer leaks children
+   or budgets); CANCELLED and TIMED_OUT always bump the fencing epoch. `jinxed.task_settle()` stays as an idempotent
+   engine entry point.
+3. **Retry rules in the database (MINOR 3).** `tasks_guard` refuses FAILED/TIMED_OUT/BLOCKED → READY unless the failure
+   kind is manually retryable (TRANSIENT, TIMEOUT, LEASE_LOST, DEPENDENCY_FAILED, INTERNAL or none), `attempt_count <=
+max_retries`, the deadline has not passed and the failure kind is cleared — for every caller, not only the engine.
+4. **Tick item failures are logged (MINOR 4).** A failed tick item is rolled back to its savepoint, counted in
+   `skipped` and logged through the redacting `@jinxed/observability` logger as `task_engine.tick_item_failed` with the
+   step, task id and error code (SQLSTATE or JinxedError code). Decision: no automatic dead-lettering of a task after N
+   consecutive failures in WP-04. Such a task never blocks the rest of the tick or the relay; the repeated warning with
+   the same task id is what operators alert on (runbook `task-recovery.md` §1). Automatic quarantine of poisoned tasks
+   is part of the WP-12 alerting/DLQ work.
+
+## G05 gate obligations (from review round 2, MINOR 5 and 7)
+
+These stay open in WP-04 and must be closed before G05 can pass:
+
+- **Worker ↔ project binding (MINOR 5).** Any agent/service principal placed in a project scope can claim a lease via
+  `jinxed.lease_acquire`. WP-05 must bind leases to authenticated worker sessions registered for the project, and test
+  that a non-member agent is refused.
+- **NATS identities (MINOR 7).** The control identity has no subject permissions, the runtime consumers still connect
+  with it, and the dev consumer identity can pull from every consumer (`$JS.API.CONSUMER.MSG.NEXT.>`). WP-05 must
+  move the runtime consumers to a restricted identity, limit pull rights to their own durable consumers (per stream),
+  limit the control identity to the subjects it publishes, and test all three.

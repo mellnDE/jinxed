@@ -21,7 +21,12 @@ every `JINXED_SCHEDULER_TICK_MS` (default 1000 ms). Each tick, per due project (
 
 Each tick item runs in its own savepoint: a task whose step keeps failing is counted in `skipped` (scheduler log
 `scheduler.tick`) and left for the next tick; it never blocks the other tasks or the relay. Find it with the query
-in §2 (`skipped` > 0 on every tick for the same project) and inspect that task's latest error in the scheduler log.
+in §2 (`skipped` > 0 on every tick for the same project) and inspect that task's latest error in the scheduler log:
+each failed item is logged as `task_engine.tick_item_failed` with `projectId`, `step`, `taskId` and `code` (redacted
+message). The same `taskId` on every tick means a poisoned task. It is not dead-lettered automatically; fix the cause or
+cancel the task (cancelling settles its subtree).
+
+The tick also ends ACTIVE attempts whose task no longer runs or was fenced (`orphanedAttempts`, attempt LOST).
 
 Nothing else is needed after a crash: rows committed before the crash are relayed by the next tick; messages
 redelivered by JetStream are de-duplicated by `jinxed.inbox_dedup` (proven by `tests/chaos/crash-recovery.test.ts`).

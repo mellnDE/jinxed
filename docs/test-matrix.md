@@ -148,6 +148,20 @@ client. No automated UI test exists yet (WP-09).
 | MINOR 6 NATS identities / inbox dedup scope | `bus.test.ts` › "round 1 (MINOR 6)" (2 tests)                                                                                                           |
 | MINOR 7 narrowed integration allowlist      | `tests/security/no-real-integrations.test.ts` (single reviewed line, counted exactly once)                                                              |
 
+### WP-04 review round 2 (migration 0013)
+
+| Finding                                      | Test file                                                                                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| MAJOR 1 repro A (requeue + extensions)       | `tests/security/lease-starvation.test.ts` › "MAJOR 1 repro A" (4 tests: attempt ends, same-transaction replay, lifetime cap, no self-close) |
+| MAJOR 1 repro B (VERIFYING keeps a slot)     | `lease-starvation.test.ts` › "MAJOR 1 repro B"                                                                                              |
+| MAJOR 1 acquire skips / tick cleans orphans  | `lease-starvation.test.ts` › "legacy orphaned ACTIVE attempts"                                                                              |
+| MINOR 2 direct DB cancel settles             | `lease-starvation.test.ts` › "MINOR 2"                                                                                                      |
+| MINOR 3 retry rules in the DB                | `lease-starvation.test.ts` › "MINOR 3"                                                                                                      |
+| MINOR 4 tick item logging                    | `tests/integration/budget-settlement.test.ts` › "a task whose next transition always fails is skipped" (log line: step, task id, code)      |
+| MINOR 6 property spends really happen        | `budget-settlement.test.ts` › "property" (committed usage > 0 in at least 3 of 4 rounds; end-of-round equality kept)                        |
+| MINOR 5 worker binding — **G05 obligation**  | not testable in WP-04; WP-05 must add a refusal test for a non-member agent (ADR-0019 "G05 gate obligations")                               |
+| MINOR 7 NATS identities — **G05 obligation** | WP-05 must test the runtime consumer identity, per-consumer pull rights and control-identity subject limits (ADR-0019)                      |
+
 ## Suites (`pnpm test:<suite>`)
 
 unit, integration, contracts, isolation (mandatory since WP-02), security, adversarial (mandatory since WP-03), chaos (mandatory since WP-04), load (vitest
