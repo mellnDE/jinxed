@@ -9,8 +9,12 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@jinxed/communication": "workspace:*",
     "@jinxed/config": "workspace:*",
     "@jinxed/observability": "workspace:*",
-    "@jinxed/persistence": "workspace:*"
+    "@jinxed/persistence": "workspace:*",
+    "@jinxed/task-engine": "workspace:*",
+    "nats": "2.29.3",
+    "pg": "8.16.3"
   }
 }

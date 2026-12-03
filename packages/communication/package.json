@@ -1,0 +1,20 @@
+{
+  "name": "@jinxed/communication",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/contracts": "workspace:*",
+    "@jinxed/observability": "workspace:*",
+    "@jinxed/persistence": "workspace:*",
+    "@jinxed/task-engine": "workspace:*",
+    "nats": "2.29.3",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@types/pg": "8.15.6"
+  }
+}
