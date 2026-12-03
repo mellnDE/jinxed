@@ -218,6 +218,11 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         // WP-03 (0007): audit stream head + lock for the hash-chained writer
         'jinxed.audit_stream_head(text)',
         'jinxed.caller_is_human()',
+        // WP-04 (0011): system-principal helpers (constant id + "is the caller the scheduler") and the
+        // system-only due-project discovery (ids only; raises JX403 for any other principal)
+        'jinxed.caller_is_system()',
+        'jinxed.scheduler_due_projects(integer)',
+        'jinxed.system_principal_id()',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',
