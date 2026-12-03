@@ -193,6 +193,19 @@ accounting and reads world-readable host files.
    `.env` only with `{ provisioning: true }` (`pnpm bus:provision`, the test harness), and the api and scheduler refuse
    to start when it is present in their environment (`assertRuntimeEnv`).
 
+## Accepted gaps — review round 3 (APPROVE; MINOR, not G05 blockers)
+
+- `JINXED_API_TRUST_PROXY` accepts `0.0.0.0/0` / `::/0`, which trusts every hop and lets `X-Forwarded-For` evade the
+  per-IP limits. Requires an explicit operator setting; refuse `/0` CIDRs in a later hardening pass (WP-12).
+- If the session TTL is shorter than about 1.5 × `maxRunMs`, a long attempt can outlive its session (401 → attempt
+  abandoned). Defaults (12 h session, 10 min attempt) are safe; add a config check or mid-attempt rotation (WP-12).
+- Under `/proc` mounted with `hidepid=2`/`invisible`, a non-root worker sees ENOENT for other users' processes, which
+  the dead-owner proof reads as dead, so a live instance's containers could be reaped. Operators must run the worker
+  as root or without `hidepid` until the reaper checks the `/proc` mount options (WP-12).
+- A flooder sharing an IP can delay new enrollments from that IP until the window ends (documented behaviour).
+- The well-formed-unknown-token path performs one indexed hash lookup even while the IP is blocked (within the
+  documented per-IP budget).
+
 ## Consequences
 
 Workers never receive DB, broker-admin or storage credentials (`apps/worker` config refuses them; dependency rule).

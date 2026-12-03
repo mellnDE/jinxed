@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-03 (WP-05 review round 2 fixed → REVIEW, awaiting re-review).
+Last updated: 2026-12-03 (WP-05 VERIFIED; WP-06 ∥ WP-07 next).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -23,18 +23,14 @@ Last updated: 2026-12-03 (WP-05 review round 2 fixed → REVIEW, awaiting re-rev
 | WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
 | WP-03 Security foundation    | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
 | WP-04 Task engine/bus/budget | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
-| WP-05 Worker + FakeHarness   | REVIEW                      | migrations 0014–0015, ADR-0020; round 1 CHANGES_REQUIRED fixed, awaiting re-review              |
+| WP-05 Worker + FakeHarness   | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
 | WP-06 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-05 (G05) implemented (packages `@jinxed/worker-runtime`, `@jinxed/harness-adapters`, worker gateway in
-  `apps/api/src/worker/`, `apps/worker`, migration 0014); all four G05 obligations closed with tests (see
-  `docs/test-matrix.md` › "WP-05 (G05) tests"). Status REVIEW.
-- WP-05 review round 1 (1 blocker, 3 major, 8 minor) fixed in `0dc1faa..HEAD`, migration 0015; finding → fix → test in
-  `docs/implementation-status.md` › "WP-05 review round 1 fixes"; ADR-0020 amendments.
-- WP-05 review round 2 (1 MAJOR: unauthenticated block locked out workers on a shared IP; 4 MINOR) fixed without a
-  new migration; see "WP-05 review round 2 fixes". Next: re-review (separate context).
+- WP-05 VERIFIED (review APPROVE, 3 rounds). Accepted MINOR gaps for WP-12 hardening: `/0` trust-proxy CIDRs, short
+  session TTL vs long attempts, `hidepid` in the dead-owner proof (ADR-0020 › accepted gaps round 3).
+- Next: WP-06 (harness adapters) ∥ WP-07 — implementation agents, then independent reviews.
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
@@ -102,4 +98,4 @@ Last updated: 2026-12-03 (WP-05 review round 2 fixed → REVIEW, awaiting re-rev
 
 ## Next steps (in order)
 
-1. Independent G05 re-review of WP-05 (round 1 fixes) → VERIFIED. Then WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
+1. WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
