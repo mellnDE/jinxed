@@ -69,17 +69,44 @@ export type PolicyDocument = Static<typeof PolicyDocument>;
 
 const checker = TypeCompiler.Compile(PolicyDocument);
 
+/** Segment characters of a resource id. `%` (percent-encoding) and `\\` are never allowed. */
+const RESOURCE_SEGMENT = /^[A-Za-z0-9._:@-]+$/;
+
+/**
+ * Canonical resource id (review WP-03 #2): `/`-separated segments, none empty (no `//`, no leading/trailing `/`),
+ * none `.` or `..`, only RESOURCE_SEGMENT characters (so no percent-encoded forms or backslashes), length 1..300.
+ * Prefix matching is only defined on canonical ids; the engine DENIES non-canonical requests (fail closed).
+ */
+export function isCanonicalResourceId(id: unknown): id is string {
+  if (typeof id !== 'string' || id.length < 1 || id.length > 300) return false;
+  return id.split('/').every((seg) => seg !== '.' && seg !== '..' && RESOURCE_SEGMENT.test(seg));
+}
+
+/** Segment-aware containment: `fake:sink` contains `fake:sink` and `fake:sink/x`, never `fake:sinkX`. */
+export function resourceWithin(resourceId: string, prefix: string): boolean {
+  return resourceId === prefix || resourceId.startsWith(`${prefix}/`);
+}
+
+function documentProblem(doc: PolicyDocument): string | null {
+  const ids = doc.rules.map((r) => r.id);
+  if (new Set(ids).size !== ids.length) return 'duplicate rule id';
+  for (const r of doc.rules) {
+    if (r.when?.resourcePrefix !== undefined && !isCanonicalResourceId(r.when.resourcePrefix)) {
+      return `rule ${r.id}: resourcePrefix is not a canonical resource id`;
+    }
+  }
+  return null;
+}
+
 export function parsePolicyDocument(raw: unknown): PolicyDocument | null {
   if (!checker.Check(raw)) return null;
-  const ids = raw.rules.map((r) => r.id);
-  if (new Set(ids).size !== ids.length) return null;
-  return raw;
+  return documentProblem(raw) === null ? raw : null;
 }
 
 export function policyDocumentErrors(raw: unknown): string[] {
   if (checker.Check(raw)) {
-    const ids = raw.rules.map((r) => r.id);
-    return new Set(ids).size === ids.length ? [] : ['duplicate rule id'];
+    const problem = documentProblem(raw);
+    return problem === null ? [] : [problem];
   }
   return [...checker.Errors(raw)].slice(0, 5).map((e) => `${e.path || '/'}: ${e.message}`);
 }
@@ -110,10 +137,7 @@ export function bindingApplies(b: BoundPolicy, req: ActionRequest): boolean {
     case 'project':
       return true;
     case 'repo':
-      return (
-        b.target !== null &&
-        (req.resourceId === b.target || req.resourceId.startsWith(`${b.target}/`))
-      );
+      return b.target !== null && resourceWithin(req.resourceId, b.target);
     case 'task':
       return b.target !== null && req.taskId === b.target;
     case 'action':
@@ -137,6 +161,6 @@ export function ruleMatches(
   }
   if (w.principalKinds && !(w.principalKinds as string[]).includes(facts.principalKind))
     return false;
-  if (w.resourcePrefix && !req.resourceId.startsWith(w.resourcePrefix)) return false;
+  if (w.resourcePrefix && !resourceWithin(req.resourceId, w.resourcePrefix)) return false;
   return true;
 }

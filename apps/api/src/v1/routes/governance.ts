@@ -22,6 +22,7 @@ import {
   ENGINE_VERSION,
   HARD_DENIES,
   evaluate,
+  isCanonicalResourceId,
   policyDocumentErrors,
   policyRevision,
   type ProjectRoleName,
@@ -203,6 +204,15 @@ export function governanceRoutes(app: FastifyInstance, ctx: ApiContext): void {
         throw new JinxedError(
           'VALIDATION_ERROR',
           'target is required for repo/task/action bindings and forbidden for project bindings',
+        );
+      }
+      if (level === 'repo' && !isCanonicalResourceId(target)) {
+        throw new JinxedError(
+          'VALIDATION_ERROR',
+          'repo binding target is not a canonical resource id',
+          {
+            reason: 'RESOURCE_ID_NOT_CANONICAL',
+          },
         );
       }
       if (document !== null) {

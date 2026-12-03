@@ -7,7 +7,12 @@ const ActionName = Type.String({
   pattern: '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$',
   maxLength: 100,
 });
-const ResourceId = Type.String({ pattern: '^[A-Za-z0-9._:/@-]{1,300}$' });
+/**
+ * Canonical resource id (review WP-03 #2): `/`-separated non-empty segments, no `.`/`..` segments, no `%` or `\\`.
+ * The policy engine enforces the same rule (isCanonicalResourceId) and DENIES anything else.
+ */
+const CANONICAL_RESOURCE = '^(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._:@-]+(?:/[A-Za-z0-9._:@-]+)*$';
+const ResourceId = Type.String({ pattern: CANONICAL_RESOURCE, minLength: 1, maxLength: 300 });
 const ReasonCode = Type.String({ pattern: '^[A-Z][A-Z0-9_]*$' });
 export const RiskClassSchema = Type.Unsafe<RiskClass>(
   Type.Union(['low', 'medium', 'high', 'critical'].map((r) => Type.Literal(r))),
@@ -137,7 +142,10 @@ const ExternalScope = Type.Object(
   {
     enabled: Type.Boolean(),
     targets: Type.Array(
-      Type.String({ pattern: '^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9._:/@-]{1,200}$' }),
+      Type.String({
+        pattern: `^(?=[a-z][a-z0-9_-]{0,31}:)${CANONICAL_RESOURCE.slice(1)}`,
+        maxLength: 200,
+      }),
       {
         maxItems: 50,
       },

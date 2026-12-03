@@ -16,7 +16,9 @@ import {
 } from './actions';
 import {
   bindingApplies,
+  isCanonicalResourceId,
   maxRisk,
+  resourceWithin,
   RISK_RANK,
   ruleMatches,
   type BoundPolicy,
@@ -211,7 +213,7 @@ function evaluateRules(
     if (lc !== 'ACTIVE') deny.push('PROJECT_NOT_ACTIVE');
     const ext = autonomy.externalActionScope;
     if (!ext.enabled) deny.push('EXTERNAL_ACTIONS_NOT_ENABLED');
-    else if (!ext.targets.some((t) => req.resourceId === t || req.resourceId.startsWith(`${t}/`))) {
+    else if (!ext.targets.some((t) => resourceWithin(req.resourceId, t))) {
       deny.push('RESOURCE_OUTSIDE_EXTERNAL_SCOPE');
     }
   }
@@ -308,6 +310,9 @@ function evaluateUnsafe(req: ActionRequest, ctx: PolicyContext): Evaluation {
         req.projectId !== ctx.scope.projectId
       ) {
         c.add('SCOPE_MEMBERSHIP', 'DENY', ['SCOPE_MISMATCH']);
+      } else if (!isCanonicalResourceId(req.resourceId)) {
+        // `a/../b`, `a//b`, `%2e`, `\\` … would evade segment-wise DENY bindings → fail closed.
+        c.add('SCOPE_MEMBERSHIP', 'DENY', ['RESOURCE_ID_NOT_CANONICAL']);
       } else if (ctx.principal.kind === 'human' && ctx.principal.projectRoles.length === 0) {
         c.add('SCOPE_MEMBERSHIP', 'DENY', ['NOT_A_MEMBER']);
       } else c.add('SCOPE_MEMBERSHIP', 'PASS', []);
@@ -322,6 +327,13 @@ function evaluateUnsafe(req: ActionRequest, ctx: PolicyContext): Evaluation {
     RULES: () => {
       if (!spec) return c.add('RULES', 'DENY', ['UNKNOWN_ACTION']);
       if (!ctx.autonomy || !ctx.bindings) return c.add('RULES', 'DENY', ['POLICY_UNAVAILABLE']);
+      // A repo binding or an external scope target that is not canonical cannot be matched reliably → fail closed.
+      if (
+        ctx.bindings.some((b) => b.level === 'repo' && !isCanonicalResourceId(b.target)) ||
+        ctx.autonomy.externalActionScope.targets.some((t) => !isCanonicalResourceId(t))
+      ) {
+        return c.add('RULES', 'DENY', ['POLICY_TARGET_NOT_CANONICAL']);
+      }
       const r = evaluateRules(req, ctx, spec, ctx.autonomy, ctx.bindings, risk);
       c.add('RULES', r.outcome, r.reasons, r.obligations);
     },

@@ -569,3 +569,132 @@ describe('property: random rule sets never override a DENY', () => {
     }
   });
 });
+
+describe('canonical resource ids (review WP-03 MAJOR 2)', () => {
+  const denySecret = () =>
+    bind('repo', [{ effect: 'DENY', actions: ['*'], reasonCode: 'NO_SECRET' }], 'repo:demo/secret');
+
+  it.each([
+    'repo:demo/other/../secret',
+    'repo:demo//secret',
+    'repo:demo/./secret',
+    'repo:demo/secret/',
+    '/repo:demo/secret',
+    'repo:demo/%2e%2e/secret',
+    'repo:demo%2fsecret',
+    'repo:demo\\secret',
+    'repo:demo/..',
+    '',
+  ])('a non-canonical id (%j) is DENIED before any rule is consulted', (resourceId) => {
+    const e = evaluate(req({ resourceId }), ctx({ bindings: [denySecret()] }));
+    expect(e.decision.effect).toBe('DENY');
+    expect(e.decision.reasonCodes).toEqual(['RESOURCE_ID_NOT_CANONICAL']);
+  });
+
+  it('binding and rule prefixes are segment-aware', () => {
+    const c = ctx({ bindings: [denySecret()] });
+    expect(evaluate(req({ resourceId: 'repo:demo/secret' }), c).decision.reasonCodes).toContain(
+      'NO_SECRET',
+    );
+    expect(evaluate(req({ resourceId: 'repo:demo/secret/a' }), c).decision.effect).toBe('DENY');
+    expect(
+      evaluate(req({ resourceId: 'repo:demo/secretX' }), c).decision.reasonCodes,
+    ).not.toContain('NO_SECRET');
+    const rule = ctx({
+      bindings: [
+        bind('project', [
+          {
+            effect: 'DENY',
+            actions: ['*'],
+            reasonCode: 'NO_SINK',
+            when: { resourcePrefix: 'repo:demo/sink' },
+          },
+        ]),
+      ],
+    });
+    expect(
+      evaluate(req({ resourceId: 'repo:demo/sinkX' }), rule).decision.reasonCodes,
+    ).not.toContain('NO_SINK');
+    expect(evaluate(req({ resourceId: 'repo:demo/sink/a' }), rule).decision.reasonCodes).toContain(
+      'NO_SINK',
+    );
+    // external scope `fake:sink` does not cover `fake:sinkX`
+    const ext = ctx({
+      autonomy: layer(matrix('allow'), {
+        externalActionScope: { enabled: true, targets: ['fake:sink'] },
+      }),
+    });
+    expect(
+      evaluate(req({ action: 'fake.external_write', resourceId: 'fake:sinkX/a' }), ext).decision
+        .reasonCodes,
+    ).toContain('RESOURCE_OUTSIDE_EXTERNAL_SCOPE');
+  });
+
+  it('non-canonical rule prefixes, repo targets and scope targets fail closed', () => {
+    expect(
+      parsePolicyDocument({
+        schemaVersion: 1,
+        rules: [
+          {
+            id: 'a',
+            effect: 'DENY',
+            actions: ['*'],
+            reasonCode: 'X_X_X',
+            when: { resourcePrefix: 'repo:demo/' },
+          },
+        ],
+      }),
+    ).toBeNull();
+    const badTarget = ctx({ bindings: [{ ...denySecret(), target: 'repo:demo//secret' }] });
+    expect(evaluate(req(), badTarget).decision.reasonCodes).toEqual([
+      'POLICY_TARGET_NOT_CANONICAL',
+    ]);
+    const badScope = ctx({
+      autonomy: layer(matrix('allow'), {
+        externalActionScope: { enabled: true, targets: ['repo:demo/'] },
+      }),
+    });
+    expect(evaluate(req(), badScope).decision.reasonCodes).toEqual(['POLICY_TARGET_NOT_CANONICAL']);
+  });
+
+  const ITER = 3000;
+  it(`property: no spelling of a denied resource evades a segment DENY (${ITER} cases)`, () => {
+    const r = rng(0x5ec);
+    const segs = [
+      'repo:demo',
+      'secret',
+      'other',
+      '.',
+      '..',
+      '',
+      '%2e',
+      '%2F',
+      'a\\b',
+      'secretX',
+      'x',
+    ];
+    const c = ctx({ bindings: [denySecret()] });
+    for (let i = 0; i < ITER; i++) {
+      const len = 1 + Math.floor(r() * 5);
+      const parts = Array.from({ length: len }, () => segs[Math.floor(r() * segs.length)]!);
+      const resourceId = parts.join('/');
+      // the "naive" path normalization an attacker relies on
+      const norm: string[] = [];
+      for (const p of parts) {
+        if (p === '' || p === '.' || p === '%2e') continue;
+        if (p === '..') norm.pop();
+        else norm.push(...p.split(/%2F/i));
+      }
+      const normalized = norm.join('/');
+      const e = evaluate(req({ resourceId }), c).decision;
+      const targetsSecret =
+        normalized === 'repo:demo/secret' || normalized.startsWith('repo:demo/secret/');
+      if (targetsSecret) expect(e.effect, `${resourceId} → ${normalized}`).toBe('DENY');
+      if (e.effect !== 'DENY') {
+        // anything not denied is canonical and really outside the denied subtree
+        expect(resourceId).toBe(normalized);
+        expect(targetsSecret).toBe(false);
+      }
+    }
+  });
+});
