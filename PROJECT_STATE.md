@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-03 (WP-05 review round 1 fixed → REVIEW, awaiting re-review).
+Last updated: 2026-12-03 (WP-05 review round 2 fixed → REVIEW, awaiting re-review).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -32,7 +32,11 @@ Last updated: 2026-12-03 (WP-05 review round 1 fixed → REVIEW, awaiting re-rev
   `apps/api/src/worker/`, `apps/worker`, migration 0014); all four G05 obligations closed with tests (see
   `docs/test-matrix.md` › "WP-05 (G05) tests"). Status REVIEW.
 - WP-05 review round 1 (1 blocker, 3 major, 8 minor) fixed in `0dc1faa..HEAD`, migration 0015; finding → fix → test in
-  `docs/implementation-status.md` › "WP-05 review round 1 fixes"; ADR-0020 amendments. Next: re-review (separate context).
+  `docs/implementation-status.md` › "WP-05 review round 1 fixes"; ADR-0020 amendments.
+- WP-05 review round 2 (1 MAJOR: unauthenticated block locked out workers on a shared IP; 4 MINOR) fixed without a
+  new migration; see "WP-05 review round 2 fixes". Next: re-review (separate context).
+- Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
+  bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
   (provisioning + test harness). Passwords are generated into the gitignored `.env` (`pnpm infra:secrets`, part of
   `pnpm infra:up`); after a fresh checkout run `pnpm infra:up` (also `pnpm bus:provision`) before tests.
@@ -74,6 +78,8 @@ Last updated: 2026-12-03 (WP-05 review round 1 fixed → REVIEW, awaiting re-rev
   403). ArtifactGateway refs are `artifact:<VERSION id>`, not the artifact id. A trigger that must see a row whatever
   the session scope cannot use a `project_in_scope`-filtered policy (it silently reads nothing) → unscoped internal
   function not executable by the app role (0015 `kill_switch_engaged_internal`).
+- Test-support defaults that relax a security control hide regressions of it → every relaxed control needs one test
+  with the real (tight) setting (round 2 MAJOR was only visible with tight limits).
 - Fastify's default Ajv strips unknown properties (removeAdditional) → reject reserved keys explicitly
   (`preValidation`) when silently dropping them would hide a forgery attempt.
 - util-linux `kill -s KILL -- -1` is rejected; use `kill -9 -1`. Zombies of killed sandbox processes stay until reaped

@@ -202,6 +202,15 @@ real external writes; FakeHarness only).
 | MINOR 11 token redaction, http gateway URL                     | `packages/observability/src/redact.test.ts` › "jinxed worker tokens"; `config.test.ts` › gateway URL                                                                                                                                                           |
 | EXECUTE allowlist incl. 0015 functions                         | `tests/isolation/db-guards.test.ts`                                                                                                                                                                                                                            |
 
+### WP-05 review round 2 (finding → regression test)
+
+| Finding                                             | Test                                                                                                |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| MAJOR unauthenticated block starves workers (429)   | `tests/security/worker-review-r1.test.ts` › "review round 2 (MAJOR)" (real tight limits, shared IP) |
+| MINOR unreadable `/proc/<pid>/stat` counted as dead | `packages/worker-runtime/src/worker-backends.test.ts` › "unreadable /proc/<pid>/stat"               |
+| MINOR provisioning password in runtime env          | `packages/config/src/config.test.ts` › "provisioning-only credentials"                              |
+| trust-proxy configuration                           | `packages/config/src/config.test.ts` › "JINXED_API_TRUST_PROXY"                                     |
+
 ## Suites (`pnpm test:<suite>`)
 
 unit, integration, contracts, isolation (mandatory since WP-02), security, adversarial (mandatory since WP-03), chaos (mandatory since WP-04), load (vitest

@@ -162,11 +162,36 @@ The independent review (CHANGES_REQUIRED) found 1 blocker, 3 major and 8 minor i
 10. **Unauthenticated gateway traffic (MINOR 10).** Per source IP and window (default 60 s): the first 5 failures are
     audited individually; further failures are only counted and written as ONE aggregated audit event per IP window
     (`UNAUTHENTICATED_FAILURES_AGGREGATED`, pseudonymous source = truncated SHA-256 of the IP, counts in the payload
-    and log); after 30 failures the IP gets 429 before any database work. Authenticated traffic keeps the global
-    per-IP API limit. Counts are in-memory per API instance (lost on crash; documented).
+    and log); after 30 failures the IP gets 429. Authenticated traffic keeps the global per-IP API limit. (Refined in
+    round 2: the block never applies to valid worker sessions; counter scope is an accepted gap.)
 
-Remaining gaps from the list above are unchanged; additionally: the aggregate counter is per API process (not shared
-across replicas); the process tier still has no cgroup memory accounting and reads world-readable host files.
+Remaining gaps from the list above are unchanged; additionally: the process tier still has no cgroup memory
+accounting and reads world-readable host files.
+
+## Amendments — review round 2 (no new migration)
+
+1. **The unauthenticated-failure block never applies to authenticated workers (MAJOR).** Supersedes the "429 before
+   any database work" part of round-1 §10: the gateway consults the per-IP block ONLY for requests without a valid
+   worker session — no or malformed token and enrollment requests are refused before any database work; a
+   well-formed `jxw_` token is looked up first (one indexed SHA-256 lookup, no audit write) and, if it is unknown or
+   invalid, refused (429) and counted. A valid session is always served, so anonymous clients behind the same NAT or
+   proxy IP cannot starve workers (leases keep renewing). Amplification stays bounded: blocked requests write no
+   audit rows (only the per-window aggregate) and the global per-IP API rate limit still caps the lookups.
+   Enrollment from a blocked IP waits for the window (enrolled workers are unaffected).
+2. **Client IP.** The guard (and the global rate limit) key on Fastify's `req.ip`. Behind reverse proxies set
+   `JINXED_API_TRUST_PROXY` to the hop count or the proxies' addresses/CIDRs (validated; default `false` = direct
+   connections); otherwise every client behind the proxy shares one budget.
+3. **Accepted gap — counter scope.** The unauthenticated-failure counters and the pending aggregates live **in
+   memory per API process**: they are lost on restart or crash (suppressed failures of an unflushed window are then
+   never audited, only the individually audited first N remain) and are **not shared across replicas** (each replica
+   grants its own budget: N replicas → up to N× the per-IP budget and N aggregates per window). A shared store
+   (e.g. Postgres/NATS KV) is deferred to WP-12 operations hardening.
+4. **Dead-owner proof (MINOR 3).** Only "no such process" (ENOENT/ESRCH on `/proc/<pid>/stat`) or a different start
+   time proves the owner dead; any other read failure (EACCES under `hidepid`, EPERM, I/O, unparsable content) is
+   `unknown` and the container is never reaped.
+5. **Provisioning credential (MINOR 5).** `JINXED_NATS_ADMIN_PASSWORD` is provisioning-only: `loadEnv` takes it from
+   `.env` only with `{ provisioning: true }` (`pnpm bus:provision`, the test harness), and the api and scheduler refuse
+   to start when it is present in their environment (`assertRuntimeEnv`).
 
 ## Consequences
 

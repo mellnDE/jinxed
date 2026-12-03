@@ -4,23 +4,23 @@ This file reports verified state only. It is not a second specification. Evidenc
 commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE`, plus
 `BLOCKED`, `FAILED`, `CANCELLED`.
 
-| WP    | Title                                      | Status                       | Gate       | Evidence / notes                                        |
-| ----- | ------------------------------------------ | ---------------------------- | ---------- | ------------------------------------------------------- |
-| WP-00 | Bootstrap                                  | VERIFIED                     | G00 ✔      | see “WP-00 evidence”                                    |
-| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                    |
-| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                    |
-| WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)          |
-| WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”          |
-| WP-05 | Worker runtime + FakeHarness               | REVIEW                       | G05        | round 1 fixed; see “WP-05 evidence”; awaiting re-review |
-| WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials  |
-| WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                         |
-| WP-08 | Verification, evidence, arbitration        | TODO                         | G08        |                                                         |
-| WP-09 | Command centers + deep inspection          | TODO                         | G09        |                                                         |
-| WP-10 | Git provider / issues / PRs                | TODO                         | G10a/G10b  | G10b needs authorized sandbox repo                      |
-| WP-11 | Security operations + maintenance          | TODO                         | G11        |                                                         |
-| WP-12 | Hybrid execution, hardening, core release  | TODO                         | G12        | requires G06/G10b (live)                                |
-| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                         | G13        |                                                         |
-| WP-14 | Interop, adapters, scaling                 | TODO                         | G14        |                                                         |
+| WP    | Title                                      | Status                       | Gate       | Evidence / notes                                           |
+| ----- | ------------------------------------------ | ---------------------------- | ---------- | ---------------------------------------------------------- |
+| WP-00 | Bootstrap                                  | VERIFIED                     | G00 ✔      | see “WP-00 evidence”                                       |
+| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                       |
+| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                       |
+| WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)             |
+| WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”             |
+| WP-05 | Worker runtime + FakeHarness               | REVIEW                       | G05        | rounds 1–2 fixed; see “WP-05 evidence”; awaiting re-review |
+| WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials     |
+| WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                            |
+| WP-08 | Verification, evidence, arbitration        | TODO                         | G08        |                                                            |
+| WP-09 | Command centers + deep inspection          | TODO                         | G09        |                                                            |
+| WP-10 | Git provider / issues / PRs                | TODO                         | G10a/G10b  | G10b needs authorized sandbox repo                         |
+| WP-11 | Security operations + maintenance          | TODO                         | G11        |                                                            |
+| WP-12 | Hybrid execution, hardening, core release  | TODO                         | G12        | requires G06/G10b (live)                                   |
+| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                         | G13        |                                                            |
+| WP-14 | Interop, adapters, scaling                 | TODO                         | G14        |                                                            |
 
 ## Blocked live integrations (no credentials in this environment)
 
@@ -214,6 +214,21 @@ provisioning).
 Round-1 `pnpm ci:check` **exit 0** at `61197f3` (clean tree): `docs/evidence/ci-check-61197f32e726.json`,
 `smoke-dist-61197f32e726.json`, `audit-verify-61197f32e726.json` (unit 708, contracts 24, integration 91, isolation
 65, security 138, adversarial 13, chaos 6; new step `bus:provision`; load/e2e/live NOT_RUN).
+
+### WP-05 review round 2 fixes (CHANGES_REQUIRED, 1 MAJOR → fixed; status stays REVIEW pending re-review)
+
+All round-1 items were confirmed fixed by the reviewer. No new migration (0015 unchanged); ADR-0020 "Amendments —
+review round 2".
+
+| Finding                                                        | Fix                                                                                                                                                                                                                                                              | Regression test                                                                                                                                         |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MAJOR anonymous flooder locks out workers on the same IP (429) | the per-IP block is consulted only for requests WITHOUT a valid session (missing/malformed token and enroll before DB work; a well-formed token is looked up first and only an invalid one is refused/counted); client IP via validated `JINXED_API_TRUST_PROXY` | `tests/security/worker-review-r1.test.ts` › "review round 2 (MAJOR)" (real tight limits, shared IP); `packages/config/src/config.test.ts` › trust proxy |
+| MINOR test default hid the MAJOR                               | dedicated test env with real tight limits (flooder + authenticated worker on 127.0.0.1); the round-1 MINOR 10 test is kept                                                                                                                                       | same                                                                                                                                                    |
+| MINOR unreadable `/proc/<pid>/stat` treated as dead            | only ENOENT/ESRCH or a start-time mismatch prove death; EACCES (hidepid), EPERM, I/O, garbage → unknown → never reaped (injectable reader)                                                                                                                       | `packages/worker-runtime/src/worker-backends.test.ts` › "unreadable /proc/<pid>/stat"                                                                   |
+| MINOR counter scope undocumented                               | ADR-0020 round 2 §3 and threat model: in memory per process, lost on restart/crash, multiplied per replica (accepted gap)                                                                                                                                        | docs                                                                                                                                                    |
+| MINOR provisioning password reachable by runtime services      | `loadEnv` drops `JINXED_NATS_ADMIN_PASSWORD` from `.env` unless `{ provisioning: true }` (bus:provision, test harness); api and scheduler refuse it in env (`assertRuntimeEnv`)                                                                                  | `packages/config/src/config.test.ts` › "provisioning-only credentials"                                                                                  |
+
+Round-2 `pnpm ci:check`: evidence line added after the run.
 
 ## WP-04 evidence (G04) — status VERIFIED (independent review APPROVE, round 3)
 
