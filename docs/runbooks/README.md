@@ -7,7 +7,7 @@
 | [dead-letters.md](dead-letters.md)           | available (WP-04): DLQ triage and requeue                                                   |
 | incident revoke / kill switch                | TODO (WP-13) — must exist before G12; API exists (`POST /projects/{id}/kill-switch`, WP-03) |
 | provider outage                              | TODO (WP-06/WP-12)                                                                          |
-| worker loss                                  | TODO (WP-05/WP-12)                                                                          |
+| [worker-operations.md](worker-operations.md) | available (WP-05): enrollment, drain/revoke, worker loss, orphaned sandboxes                |
 | backup restore + audit verification          | TODO (WP-12); `pnpm audit:checkpoint` / `pnpm audit:verify` exist (WP-03, ADR-0017)         |
 | audit tamper alert (verify exit 1)           | TODO (WP-12)                                                                                |
 | quarantined artifact review / release        | TODO (WP-11); quarantine never served (ADR-0018)                                            |

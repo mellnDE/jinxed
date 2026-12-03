@@ -139,7 +139,10 @@ max_retries`, the deadline has not passed and the failure kind is cleared — fo
 
 ## G05 gate obligations (from review round 2, MINOR 5 and 7)
 
-These stay open in WP-04 and must be closed before G05 can pass:
+These stayed open in WP-04. **WP-05 closes all three (ADR-0020; status REVIEW until the independent G05 review):**
+worker binding → `tests/security/worker-binding-db.test.ts` › "G05 #1" + `tests/security/worker-gateway.test.ts`;
+NATS identities → `tests/security/nats-identities.test.ts` (real NATS, repository config); attempt limit →
+`worker-binding-db.test.ts` › "G05 #3". Original wording:
 
 - **Worker ↔ project binding (MINOR 5).** Any agent/service principal placed in a project scope can claim a lease via
   `jinxed.lease_acquire`. WP-05 must bind leases to authenticated worker sessions registered for the project, and test

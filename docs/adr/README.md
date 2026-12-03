@@ -21,6 +21,7 @@
 | [0017](0017-checkpoint-key-custody.md)             | Audit checkpoint key custody (dev), production KMS/WORM required | Accepted (custody open) | 2026-12-02 |
 | [0018](0018-artifacts-quarantine-context-zones.md) | Content-addressed artifacts + quarantine; context session/zone   | Accepted (scanner open) | 2026-12-02 |
 | [0019](0019-task-engine-bus-budget.md)             | Task engine: DB-guarded states, fenced leases, DB budgets, bus   | Accepted                | 2026-12-03 |
+| [0020](0020-worker-runtime-sandbox.md)             | Worker runtime: enrollment, gateway, sandboxes, runtime zones    | Accepted (WP-05 review) | 2026-12-03 |
 
 Operator decisions (spec §21) are recorded as _open_ until an authorized operator decides; agents never
 record agreement on the operator's behalf.

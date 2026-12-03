@@ -31,11 +31,14 @@
    serialized per project + principal; JX409 → 409). Per-task granularity does not exist yet because contexts carry no
    task subject — **WP-05 obligation:** bind contexts to a task/attempt subject, derive session and zone from the worker
    credential (never from the request) and narrow the exclusivity to the task subject plus its indirect paths (G08).
+   **Closed for workers in WP-05 (ADR-0020 §6, migration 0014):** per-subject exclusivity in `lease_acquire` and the
+   context zone guard; worker session/zone bound to the current attempt by restrictive RLS — tests
+   `tests/security/worker-binding-db.test.ts` › "G05 #4". Indirect paths remain G08.
 6. **Session-bound artifact grants via the API.** Read routes accept `sessionId` + `zone` and run the read in that
    session; the DB grant check compares `jinxed.session_id`. Without the selector a session-bound grant is unusable.
 
 ## Consequences / gaps
 
-- Until WP-05 the session and zone of a human API caller are declared by that caller; worker sessions will be bound by
-  the runtime. An S3 object can be orphaned if the DB transaction fails after upload (content-addressed, unreachable
+- The session and zone of a human API caller are still declared by that caller (exclusivity per project for untasked
+  contexts); worker sessions/zones are bound by the runtime since WP-05 (ADR-0020). An S3 object can be orphaned if the DB transaction fails after upload (content-addressed, unreachable
   without a row; cleanup job is WP-12). No production malware scanner yet (operator decision).

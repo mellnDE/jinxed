@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-03 (WP-04 VERIFIED; WP-05 started).
+Last updated: 2026-12-03 (WP-05 implemented → REVIEW).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -23,17 +23,18 @@ Last updated: 2026-12-03 (WP-04 VERIFIED; WP-05 started).
 | WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
 | WP-03 Security foundation    | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
 | WP-04 Task engine/bus/budget | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
-| WP-05 … WP-14                | TODO                        | strictly after the previous gate                                                                |
+| WP-05 Worker + FakeHarness   | REVIEW                      | migration 0014, ADR-0020; awaiting independent G05 review                                       |
+| WP-06 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-05 (worker runtime + FakeHarness, G05) delegated to an implementation agent; then independent review.
-- **G05 gate obligations** carried from WP-04 (ADR-0019): worker↔project binding + lease issuance over the worker
-  protocol; restricted NATS identities (runtime consumers, per-consumer pull rights, subject-limited control identity);
-  attempt limit in `lease_acquire` (holder self-requeue). From WP-03 (ADR-0018): per-task A/B zone exclusivity and
-  runtime-bound session/zone. WP-08 replaces the self-reported acceptance check.
-- Editing migrations 0011–0013 before review sign-off requires recreating the dev DB (drop/create, `db:migrate`, `db:seed:test`).
-- Open (documented, not blocking G03; WP-05/WP-10 obligations): case-sensitive resource ids (WP-10 canonicalisation); per-task A/B zone exclusivity + runtime-bound session/zone (WP-05, ADR-0018);
+- WP-05 (G05) implemented (packages `@jinxed/worker-runtime`, `@jinxed/harness-adapters`, worker gateway in
+  `apps/api/src/worker/`, `apps/worker`, migration 0014); all four G05 obligations closed with tests (see
+  `docs/test-matrix.md` › "WP-05 (G05) tests"). Status REVIEW — next: independent review in a separate context.
+- WP-05 known gaps (ADR-0020): no VM tier, docker socket on worker hosts, process tier without fs isolation, no
+  in-sandbox egress proxy, report after enrollment revoke refused by the DB (not quarantined), tier not attested.
+- Editing migration 0014 before review sign-off requires recreating the dev DB (drop/create, `db:migrate`, `db:seed:test`).
+- Open (documented, not blocking G03; WP-05/WP-10 obligations): case-sensitive resource ids (WP-10 canonicalisation); human API sessions/zones stay caller-declared (ADR-0018/0020);
   read-only denial audit is not fail-closed (logged); production KMS/WORM/scanner/secret backend (operator).
 - After a container/worker restart: `dockerd &`, then `pnpm infra:up`, `pnpm db:migrate`. SeaweedFS needs
   `-volume.max=40` (compose.yaml) for two buckets.
@@ -59,6 +60,10 @@ Last updated: 2026-12-03 (WP-04 VERIFIED; WP-05 started).
   `secret-scan:allow <reason>` on the same line.
 - Secret scan flags secret REF NAMES in `secretName: '…'` payloads and regex sources → use constants/placeholders
   or a same-line `secret-scan:allow <reason>`; history findings need justified `.secret-scan-history-allow` entries.
+- Never mass-remove docker containers (`docker ps -q | xargs docker rm -f` kills the infra); remove sandbox
+  containers by label (`jinxed.sandbox.host=…`) only.
+- Definer functions using `project_in_scope` return nothing from the admin connection (no GUCs) → test them via the
+  runtime path (e.g. `lease_acquire`), not directly.
 - Postgres ARE regex repetition bound max is 255 (`{1,300}` fails at runtime) → use `length()` checks.
 - Human governance changes through the preset matrix would lock Observe projects forever → governance path is
   separate (four-eyes approval for loosening, direct tightening; ADR-0016).
@@ -77,4 +82,4 @@ Last updated: 2026-12-03 (WP-04 VERIFIED; WP-05 started).
 
 ## Next steps (in order)
 
-1. WP-05 worker + FakeHarness (G05) → WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
+1. Independent G05 review of WP-05 → fixes → VERIFIED. Then WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
