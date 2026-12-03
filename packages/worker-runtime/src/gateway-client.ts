@@ -19,9 +19,16 @@ export class GatewayError extends Error {
   ) {
     super(`worker gateway ${status} ${code}${reason ? ` (${reason})` : ''}`);
   }
-  /** The lease is gone (cancelled, expired, re-assigned, fenced): the worker must stop the attempt immediately. */
+  /**
+   * The lease is gone (cancelled, expired, re-assigned, fenced) or the session that holds it is (401: revoked,
+   * expired, rotated away): the worker must stop the attempt immediately (review round 1, MINOR 6).
+   */
   get leaseLost(): boolean {
-    return this.status === 409 || this.status === 404;
+    return this.status === 409 || this.status === 404 || this.status === 401;
+  }
+  /** The worker session is no longer valid: only a new enrollment helps. */
+  get sessionLost(): boolean {
+    return this.status === 401;
   }
 }
 
@@ -31,6 +38,8 @@ export class GatewayError extends Error {
  */
 export class WorkerGatewayClient {
   #session: string | null = null;
+  #sessionExpiresAt = 0;
+  #sessionLifetimeMs = 0;
   constructor(
     private readonly baseUrl: string,
     private readonly timeoutMs = 10_000,
@@ -89,6 +98,7 @@ export class WorkerGatewayClient {
   ): Promise<EnrollResponse> {
     const r = await this.#call<EnrollResponse>('/enroll', { token, name, capabilities }, false);
     this.setSession(r.body!.session.token);
+    this.#trackExpiry(r.body!.session.expiresAt);
     return r.body!;
   }
 
@@ -98,7 +108,32 @@ export class WorkerGatewayClient {
       {},
     );
     this.setSession(r.body!.session.token);
+    this.#trackExpiry(r.body!.session.expiresAt);
     return { expiresAt: r.body!.session.expiresAt };
+  }
+
+  #trackExpiry(iso: string): void {
+    const at = Date.parse(iso);
+    this.#sessionExpiresAt = at;
+    this.#sessionLifetimeMs = Math.max(0, at - Date.now());
+  }
+
+  /** Milliseconds until the current session expires (0 when unknown or expired). */
+  get sessionRemainingMs(): number {
+    return Math.max(0, this.#sessionExpiresAt - Date.now());
+  }
+
+  /**
+   * Rotates the session before it expires (review round 1, MINOR 6): when less than a third of its lifetime — or
+   * less than `minRemainingMs` (the longest attempt that may start now) — is left. Call between attempts only, so
+   * no in-flight request uses the secret being revoked.
+   */
+  async rotateIfDue(minRemainingMs = 0): Promise<boolean> {
+    if (!this.#session || this.#sessionExpiresAt === 0) return false;
+    const left = this.sessionRemainingMs;
+    if (left > Math.max(this.#sessionLifetimeMs / 3, minRemainingMs)) return false;
+    await this.rotateSession();
+    return true;
   }
 
   async heartbeat(): Promise<HeartbeatResponse> {

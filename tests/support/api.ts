@@ -8,7 +8,7 @@ import { FakeScanner, createS3ObjectStore, type ObjectStore } from '@jinxed/arti
 import { createAuditS3Client } from '@jinxed/audit';
 import { testConfig } from './env';
 import { buildApp } from '../../apps/api/src/app';
-import type { SseOptions } from '../../apps/api/src/v1/context';
+import type { ApiDeps, SseOptions } from '../../apps/api/src/v1/context';
 import { createTestDatabase, type TestDatabase } from './db';
 
 export type SeedUser = keyof typeof SEED.users;
@@ -48,7 +48,7 @@ export async function createTestApi(
     sse?: Partial<SseOptions>;
     rateLimit?: { max: number; timeWindowMs: number };
     /** WP-05 worker gateway options. */
-    worker?: { sessionTtlSeconds?: number; fetchAllowlist?: readonly string[] };
+    worker?: NonNullable<ApiDeps['worker']>;
   } = {},
 ): Promise<TestApi> {
   const db = await createTestDatabase({ seed: true });
@@ -81,7 +81,15 @@ export async function createTestApi(
       rateLimit: opts.rateLimit ?? { max: 100_000, timeWindowMs: 60_000 },
       secrets,
       artifacts: { store: objects.store, scanner: new FakeScanner() },
-      ...(opts.worker ? { worker: opts.worker } : {}),
+      // Tests send many unauthenticated requests from one IP: the per-IP unauthenticated-failure guard is relaxed
+      // unless a test configures it (tests/security/worker-review-r1.test.ts › MINOR 10 exercises the defaults' logic).
+      worker: {
+        ...opts.worker,
+        unauthenticated: opts.worker?.unauthenticated ?? {
+          auditPerWindow: 100_000,
+          maxFailuresPerWindow: 100_000,
+        },
+      },
     },
   });
   await app.ready();

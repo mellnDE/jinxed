@@ -5,6 +5,7 @@ import type { SecretBroker } from '@jinxed/secret-broker';
 import type { Authenticator, PrincipalDirectory } from '@jinxed/identity';
 import type { Logger } from '@jinxed/observability';
 import type pg from 'pg';
+import type { UnauthGuardOptions } from '../worker/unauth-guard';
 
 export interface SseOptions {
   /** How often the stream polls for new events AND re-checks membership. */
@@ -33,7 +34,11 @@ export interface ApiDeps {
   artifacts?: { store: ObjectStore; scanner: Scanner };
   sse?: Partial<SseOptions>;
   /** WP-05 worker gateway options (mounted at /api/v1/worker whenever the API is). */
-  worker?: { sessionTtlSeconds?: number; fetchAllowlist?: readonly string[] };
+  worker?: {
+    sessionTtlSeconds?: number;
+    fetchAllowlist?: readonly string[];
+    unauthenticated?: UnauthGuardOptions;
+  };
   rateLimit?: { max: number; timeWindowMs: number };
 }
 

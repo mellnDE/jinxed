@@ -155,12 +155,37 @@ const UsageAmount = Type.Object(
   { additionalProperties: false },
 );
 
+export const ARTIFACT_REF_RE =
+  /^artifact:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export const ReportOutput = Type.Object(
+  {
+    summary: Type.String({ maxLength: 4000 }),
+    artifacts: Type.Array(Type.String({ pattern: ARTIFACT_REF_RE.source }), { maxItems: 16 }),
+    rejectedOutputs: Type.Array(
+      Type.Object(
+        {
+          name: Type.String({ maxLength: 200 }),
+          reason: Type.String({ pattern: '^[A-Z][A-Z0-9_]{0,63}$' }),
+        },
+        { additionalProperties: false },
+      ),
+      { maxItems: 16 },
+    ),
+  },
+  { additionalProperties: false },
+);
+export type ReportOutput = Static<typeof ReportOutput>;
+
 export const ReportRequest = Type.Object(
   {
     lease: LeaseRefBody,
     outcome: Type.Union([Type.Literal('succeeded'), Type.Literal('failed')]),
-    /** Redacted, bounded output summary — untrusted data, never instructions. */
-    output: Type.Optional(Type.Record(Type.String({ maxLength: 64 }), Type.Unknown())),
+    /**
+     * The worker's claims about its output — untrusted data, never instructions. Strict: reserved keys (`trust`,
+     * `provenance`, …) are rejected; the gateway builds the stored result itself (review round 1, MAJOR 2).
+     */
+    output: Type.Optional(ReportOutput),
     criteria: Type.Optional(Type.Array(Type.Boolean(), { maxItems: 50 })),
     failureKind: Type.Optional(Type.Union(WORKER_FAILURE_KINDS.map((k) => Type.Literal(k)))),
     detail: Type.Optional(Type.String({ maxLength: 500 })),

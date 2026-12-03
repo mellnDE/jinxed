@@ -101,6 +101,9 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       'packages/worker-runtime/src/gateway-client.ts',
       // sandbox backends: spawn of docker / unshare+setpriv+prlimit with argv arrays, shell: false (WP-05, ADR-0020)
       'packages/worker-runtime/src/sandbox-backends.ts',
+      // per-attempt tmpfs workspace: spawnSync of mount/umount with argv arrays and an empty env (review round 1,
+      // MINOR 8; ADR-0020 amendments)
+      'packages/worker-runtime/src/workspace.ts',
     ]);
     // the reviewed line exists exactly once (the allowlist cannot silently cover a moved or duplicated call)
     expect(allowedLines).toEqual({ 'packages/communication/src/consumer.ts': 1 });

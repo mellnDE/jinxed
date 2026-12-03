@@ -28,8 +28,10 @@ export interface WorkerTestEnv {
 
 export const FETCH_ALLOWLIST = ['docs.example.test'];
 
-export async function createWorkerTestEnv(): Promise<WorkerTestEnv> {
-  const api = await createTestApi({ worker: { fetchAllowlist: FETCH_ALLOWLIST } });
+export async function createWorkerTestEnv(
+  worker: Omit<NonNullable<Parameters<typeof createTestApi>[0]>['worker'], 'fetchAllowlist'> = {},
+): Promise<WorkerTestEnv> {
+  const api = await createTestApi({ worker: { ...worker, fetchAllowlist: FETCH_ALLOWLIST } });
   const address = await api.app.listen({ port: 0, host: '127.0.0.1' });
   // Workspaces live below a traversable (0711) directory so the unprivileged sandbox user can reach its own one.
   const root = await mkdtemp(join(tmpdir(), 'jinxed-wp05-'));
@@ -202,8 +204,8 @@ export async function waitFor<T>(
   }
 }
 
-/** Running sandbox containers started by the tests (label filter). */
-export async function runningSandboxes(): Promise<string[]> {
+/** Running sandbox containers started by the tests (label filter); `workerId` narrows to one worker's containers. */
+export async function runningSandboxes(workerId?: string): Promise<string[]> {
   const { spawnSync } = await import('node:child_process');
   const r = spawnSync(
     'docker',
@@ -214,6 +216,7 @@ export async function runningSandboxes(): Promise<string[]> {
       'label=jinxed.sandbox=1',
       '--filter',
       'label=jinxed.sandbox.group=jinxed-tests',
+      ...(workerId ? ['--filter', `label=jinxed.sandbox.worker=${workerId}`] : []),
     ],
     { encoding: 'utf8' },
   );

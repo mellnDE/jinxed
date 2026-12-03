@@ -44,8 +44,63 @@ const TokenView = Type.Object({
   projectIds: Type.Array(Uuid),
   sandboxTier: Type.String(),
   expiresAt: DateTime,
+  /** If-Match version for revocation. */
+  version: Type.Integer(),
   /** Shown ONCE on the first response; an idempotent replay answers null (only the hash is stored). */
   token: Type.Union([Type.String(), Type.Null()]),
+});
+const TokenMeta = Type.Object({
+  id: Uuid,
+  projectIds: Type.Array(Uuid),
+  sandboxTier: Type.String(),
+  harness: Type.String(),
+  status: Type.Union([
+    Type.Literal('ACTIVE'),
+    Type.Literal('USED'),
+    Type.Literal('REVOKED'),
+    Type.Literal('EXPIRED'),
+  ]),
+  createdBy: Uuid,
+  createdAt: DateTime,
+  expiresAt: DateTime,
+  usedAt: Type.Union([DateTime, Type.Null()]),
+  usedByWorker: Type.Union([Uuid, Type.Null()]),
+  revokedAt: Type.Union([DateTime, Type.Null()]),
+  version: Type.Integer(),
+});
+const TokenParams = Type.Object({ projectId: Uuid, tokenId: Uuid });
+interface TokenRow {
+  o_id: string;
+  o_project_ids: string[];
+  o_sandbox_tier: string;
+  o_harness: string;
+  o_created_by: string;
+  o_created_at: Date;
+  o_expires_at: Date;
+  o_used_at: Date | null;
+  o_used_by_worker: string | null;
+  o_revoked_at: Date | null;
+  o_version: number;
+}
+const toTokenMeta = (t: TokenRow) => ({
+  id: t.o_id,
+  projectIds: t.o_project_ids,
+  sandboxTier: t.o_sandbox_tier,
+  harness: t.o_harness,
+  status: t.o_revoked_at
+    ? ('REVOKED' as const)
+    : t.o_used_at
+      ? ('USED' as const)
+      : t.o_expires_at.getTime() <= Date.now()
+        ? ('EXPIRED' as const)
+        : ('ACTIVE' as const),
+  createdBy: t.o_created_by,
+  createdAt: iso(t.o_created_at),
+  expiresAt: iso(t.o_expires_at),
+  usedAt: iso(t.o_used_at),
+  usedByWorker: t.o_used_by_worker,
+  revokedAt: iso(t.o_revoked_at),
+  version: t.o_version,
 });
 const Worker = Type.Object({
   id: Uuid,
@@ -154,6 +209,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 projectIds: [projectId],
                 sandboxTier: req.body.sandboxTier,
                 expiresAt: row.o_expires_at.toISOString(),
+                version: 1,
                 token: null,
               },
             };
@@ -162,6 +218,79 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
       if (res.replayed) reply.header('idempotent-replayed', 'true');
       const body = res.body as Record<string, unknown>;
       return reply.status(res.status).send(res.replayed ? body : { ...body, token });
+    },
+  );
+
+  app.get<{ Params: { projectId: string } }>(
+    '/projects/:projectId/worker-enrollment-tokens',
+    {
+      schema: {
+        tags: ['workers'],
+        summary:
+          'Enrollment tokens covering this project (metadata only; the secret is never stored or shown again).',
+        params: ProjectIdParams,
+        response: withErrors({ 200: pageOfSchema(TokenMeta) }),
+      },
+    },
+    async (req) => {
+      const { projectId } = req.params;
+      const rows = await inProject(
+        ctx,
+        req,
+        projectId,
+        'project.workers.enroll',
+        { lock: false },
+        async ({ q, organizationId }) =>
+          (
+            await q.query<TokenRow>('SELECT * FROM jinxed.worker_enrollment_token_list($1, $2)', [
+              organizationId,
+              projectId,
+            ])
+          ).rows,
+      );
+      return { items: rows.map(toTokenMeta), nextCursor: null };
+    },
+  );
+
+  app.delete<{ Params: { projectId: string; tokenId: string } }>(
+    '/projects/:projectId/worker-enrollment-tokens/:tokenId',
+    {
+      schema: {
+        tags: ['workers'],
+        summary:
+          'Revoke an unused enrollment token (If-Match: token version). A revoked token can never be redeemed.',
+        params: TokenParams,
+        headers: updateHeaders,
+        response: withErrors({ 204: Type.Null() }),
+      },
+    },
+    async (req, reply) => {
+      const { projectId, tokenId } = req.params;
+      const expected = requireIfMatch(req);
+      await inProject(
+        ctx,
+        req,
+        projectId,
+        'project.workers.enroll',
+        { lock: true },
+        async ({ q, organizationId }) => {
+          const v = await q.query<{ v: number }>(
+            'SELECT jinxed.worker_enrollment_token_revoke($1, $2, $3, $4) AS v',
+            [organizationId, projectId, tokenId, expected],
+          );
+          await recordProjectMutation(q, req, {
+            organizationId,
+            projectId,
+            action: 'project.workers.enrollment_token_revoke',
+            resourceType: 'worker_enrollment_token',
+            resourceId: tokenId,
+            resourceVersion: v.rows[0]!.v,
+            eventType: 'project.worker_enrollment_token_revoked',
+            payload: { tokenId },
+          });
+        },
+      );
+      return reply.status(204).send();
     },
   );
 

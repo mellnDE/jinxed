@@ -249,6 +249,13 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.worker_enrollment_revoke(uuid,uuid,uuid)',
         'jinxed.artifact_register_attempt(uuid,uuid,uuid,text,text,uuid,uuid)',
         'jinxed.attempt_context_open(uuid,uuid,uuid,uuid,text)',
+        // WP-05 review round 1 (0015): scoped kill-switch read (NULL outside the project scope → treated as
+        // engaged), enrollment token list/revoke (project owner/admin) and the attempt-output check of a report
+        // (current lease holder only). The unscoped kill_switch_engaged_internal is NOT app-executable.
+        'jinxed.kill_switch_engaged(uuid,uuid)',
+        'jinxed.worker_enrollment_token_list(uuid,uuid)',
+        'jinxed.worker_enrollment_token_revoke(uuid,uuid,uuid,integer)',
+        'jinxed.attempt_output_artifacts(uuid,uuid,uuid,uuid[])',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',

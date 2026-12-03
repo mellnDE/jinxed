@@ -44,11 +44,30 @@ describe('API → scheduler → lease → worker → FakeHarness → verificatio
     const t = await taskRow(env, id);
     expect(t.state).toBe('COMPLETED');
     const result = t.result as {
-      output: { summary: string; artifacts: string[]; trust: string };
+      output: {
+        summary: string;
+        artifacts: string[];
+        trust: string;
+        provenance: Record<string, unknown>;
+        usage: Record<string, unknown>;
+      };
       criteria: boolean[];
     };
     expect(result.criteria).toEqual([true, true]);
     expect(result.output.trust).toBe('untrusted');
+    // provenance is stamped by the gateway from the worker record (review round 1, MAJOR 2)
+    expect(result.output.provenance).toEqual({
+      source: 'worker-gateway',
+      workerId: w.workerId,
+      attemptId: expect.any(String),
+      harness: 'fake',
+      fake: true,
+    });
+    expect(result.output.usage).toEqual({
+      reported: { tokens: 200, costMicros: 0 },
+      charged: 'reservation',
+      rule: 'worker-usage-floor-v1',
+    });
     expect(result.output.artifacts).toHaveLength(2); // report.txt + result.json
     const att = await adminQuery<{
       worker_id: string;
@@ -63,12 +82,17 @@ describe('API → scheduler → lease → worker → FakeHarness → verificatio
     expect(att).toEqual([
       expect.objectContaining({ worker_id: w.workerId, zone: 'A_EXECUTION', status: 'SUCCEEDED' }),
     ]);
-    const usage = await adminQuery<{ charged_tokens: string; source: string }>(
+    // Self-reported usage (fake: 200 tokens) never settles below the attempt reservation (1000; ADR-0020).
+    const usage = await adminQuery<{
+      charged_tokens: string;
+      source: string;
+      usage_known: boolean;
+    }>(
       env.api.db,
-      'SELECT charged_tokens, source FROM jinxed.usage_records WHERE task_id = $1',
+      'SELECT charged_tokens, source, usage_known FROM jinxed.usage_records WHERE task_id = $1',
       [id],
     );
-    expect(usage).toEqual([{ charged_tokens: '200', source: 'worker' }]);
+    expect(usage).toEqual([{ charged_tokens: '1000', source: 'worker', usage_known: false }]);
   }, 60_000);
 });
 

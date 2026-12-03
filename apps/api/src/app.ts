@@ -169,6 +169,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ? { sessionTtlSeconds: api.worker.sessionTtlSeconds }
           : {}),
         ...(api.worker?.fetchAllowlist ? { fetchAllowlist: api.worker.fetchAllowlist } : {}),
+        ...(api.worker?.unauthenticated ? { unauthenticated: api.worker.unauthenticated } : {}),
       }),
       { prefix: '/api/v1/worker' },
     );

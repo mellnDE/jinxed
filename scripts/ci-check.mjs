@@ -19,6 +19,9 @@ const steps = [
   // WP-03: migrations apply to the development database; the audit verifier runs NON-VACUOUSLY against a fresh test
   // database seeded with a real audit flow (>= 3 streams, every stream checkpointed; review WP-03 #4).
   ['db:migrate', ['db:migrate']],
+  // WP-05 review round 1: the NATS stream and pull durables are provisioned by the admin identity (idempotent); the
+  // runtime identities can no longer create them (smoke:dist starts the scheduler against them).
+  ['bus:provision', ['bus:provision']],
   ['audit:verify', ['audit:verify:ci']],
   ['build', ['build']],
   ['smoke:dist', ['smoke:dist']],

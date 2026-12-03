@@ -338,7 +338,7 @@ describe('cancellation propagation and stale fencing', () => {
     expect(acq.lease.taskId).toBe(id);
     const run = w.agent.process(acq);
     await waitFor(async () => (await taskRow(env, id)).state === 'RUNNING');
-    await waitFor(async () => (await runningSandboxes()).length > 0, 15_000);
+    await waitFor(async () => (await runningSandboxes(w.workerId)).length > 0, 15_000);
     const t = await taskRow(env, id);
     const c = await env.api
       .as('alice')
@@ -350,7 +350,7 @@ describe('cancellation propagation and stale fencing', () => {
     const out = await run;
     expect(out.status).toBe('lease_lost');
     expect(Date.now() - t0).toBeLessThan(8_000); // heartbeat every ttl/3 = 2 s
-    expect(await runningSandboxes()).toEqual([]);
+    expect(await runningSandboxes(w.workerId)).toEqual([]);
     const after = await taskRow(env, id);
     expect(after.state).toBe('CANCELLED');
     const att = await adminQuery<{ status: string }>(
@@ -400,7 +400,7 @@ describe('cancellation propagation and stale fencing', () => {
     const late = await a.client.report({
       lease: old.lease,
       outcome: 'succeeded',
-      output: { summary: 'late' },
+      output: { summary: 'late', artifacts: [], rejectedOutputs: [] },
       criteria: [true, true],
       usage: null,
     });

@@ -50,7 +50,13 @@ export interface WorkerAgentOptions {
   /** Hard cap on one attempt's run time (the task's own timeout applies when shorter). */
   maxRunMs: number;
   pollMs?: number;
-  logger?: { info(m: string, f?: object): void; warn(m: string, f?: object): void };
+  logger?: {
+    info(m: string, f?: object): void;
+    warn(m: string, f?: object): void;
+    error(m: string, f?: object): void;
+  };
+  /** Rotate the session when less than this is left (default: maxRunMs + 3 lease TTLs; at least 1/3 lifetime). */
+  sessionRefreshMs?: number;
   /** Output collection limits. */
   maxOutputFiles?: number;
   maxOutputBytes?: number;
@@ -121,6 +127,7 @@ export function parseAgentResult(
 export class WorkerAgent {
   readonly #o: WorkerAgentOptions;
   #stopped = false;
+  #sessionLost = false;
   constructor(opts: WorkerAgentOptions) {
     this.#o = opts;
   }
@@ -129,17 +136,33 @@ export class WorkerAgent {
     this.#stopped = true;
   }
 
-  /** Polls for leases until stop(); returns the number of attempts processed. */
+  /** True after run() ended because the worker session is no longer valid. */
+  get sessionLost(): boolean {
+    return this.#sessionLost;
+  }
+
+  /**
+   * Polls for leases until stop(); returns the number of attempts processed. Between attempts the session is rotated
+   * before it can expire during the next one; a lost session (401) ends the loop (re-enrollment needed).
+   */
   async run(signal?: AbortSignal): Promise<number> {
     let n = 0;
     while (!this.#stopped && !signal?.aborted) {
       let did: AttemptOutcome | null = null;
       try {
+        await this.#o.client.rotateIfDue(
+          this.#o.sessionRefreshMs ?? this.#o.maxRunMs + 3 * this.#o.leaseTtlSeconds * 1000,
+        );
         did = await this.runOnce();
       } catch (err) {
         this.#o.logger?.warn('worker.attempt_error', {
           code: err instanceof GatewayError ? err.code : 'ERROR',
         });
+        if (err instanceof GatewayError && err.sessionLost) {
+          this.#o.logger?.error('worker.session_lost', {});
+          this.#sessionLost = true;
+          break;
+        }
       }
       if (did) n++;
       else await sleep(this.#o.pollMs ?? 1000, signal);
@@ -167,14 +190,24 @@ export class WorkerAgent {
     let leaseLost = false;
     const ws = await workspaces.create(lease.attemptId);
     const ttl = this.#o.leaseTtlSeconds;
+    // Lease heartbeat: a refusal (409/404/401) OR no successful renewal within the lease TTL means the lease is
+    // (or may already be) gone — stop the sandbox at once (review round 1, MINOR 6).
+    let lastRenewed = Date.now();
+    const lose = () => {
+      leaseLost = true;
+      abort.abort('LEASE_LOST');
+    };
     const beat = setInterval(
       () => {
-        client.leaseHeartbeat(lease, ttl).catch((err: unknown) => {
-          if (err instanceof GatewayError && err.leaseLost) {
-            leaseLost = true;
-            abort.abort('LEASE_LOST');
-          }
-        });
+        client
+          .leaseHeartbeat(lease, ttl)
+          .then(() => {
+            lastRenewed = Date.now();
+          })
+          .catch((err: unknown) => {
+            if (err instanceof GatewayError && err.leaseLost) lose();
+            else if (Date.now() - lastRenewed >= ttl * 1000) lose();
+          });
       },
       Math.max(500, Math.floor((ttl * 1000) / 3)),
     );
@@ -318,12 +351,7 @@ export class WorkerAgent {
         ? {
             lease,
             outcome: 'succeeded',
-            output: {
-              summary: parsed.summary,
-              artifacts: refs,
-              rejectedOutputs,
-              trust: 'untrusted',
-            },
+            output: { summary: parsed.summary, artifacts: refs, rejectedOutputs },
             criteria: parsed.criteria,
             usage,
           }

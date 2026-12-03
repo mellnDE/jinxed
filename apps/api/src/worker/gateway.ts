@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from '@sinclair/typebox';
 import { JinxedError, type PolicyDecision } from '@jinxed/contracts';
@@ -28,6 +28,7 @@ import {
   LeaseHeartbeatRequest,
   LeaseOnlyRequest,
   MAX_REPORT_OUTPUT_BYTES,
+  ReportOutput,
   ReportRequest,
   ReportResponse,
   SESSION_TOKEN_RE,
@@ -41,6 +42,7 @@ import {
 } from '@jinxed/worker-runtime';
 import type pg from 'pg';
 import { ErrorBody } from '../v1/schemas';
+import { UnauthGuard, type UnauthGuardOptions } from './unauth-guard';
 
 /**
  * Worker gateway (WP-05, G05, ADR-0020): the ONLY interface of the execution plane. Mounted as a SIBLING of /api/v1
@@ -64,6 +66,8 @@ export interface WorkerGatewayOptions {
   attemptReservation?: BudgetAmounts;
   /** Hosts the mediated `net.fetch` tool may reach (FAKE responses only — no real external request in WP-05). */
   fetchAllowlist?: readonly string[];
+  /** Per-IP limits for unauthenticated failures (sampled audit + aggregated counts + 429), see `UnauthGuard`. */
+  unauthenticated?: UnauthGuardOptions;
 }
 
 interface WorkerIdentity {
@@ -144,16 +148,55 @@ function fakeTools(
   ];
 }
 
+const REPORT_OUTPUT_KEYS = new Set(Object.keys(ReportOutput.properties));
+
 export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
   const engine = new TaskEngine({ logger: opts.logger });
   const sessionTtl = opts.sessionTtlSeconds ?? 12 * 3600;
   const reservation = opts.attemptReservation ?? { tokens: 1000, costMicros: 0 };
   const egress = new EgressPolicy((opts.fetchAllowlist ?? []).map((host) => ({ host })));
 
+  const guard = new UnauthGuard(opts.unauthenticated);
+
+  /** Writes the aggregated counts of suppressed unauthenticated failures (one audit event per IP window). */
+  const flushAggregates = async (force = false) => {
+    const aggs = guard.drain(Date.now(), force);
+    if (aggs.length === 0) return;
+    try {
+      await withScope(opts.pool, { principalId: WORKER_GATEWAY_PRINCIPAL_ID }, async (q) => {
+        for (const a of aggs) {
+          await appendAuditEvent(q, {
+            stream: { kind: 'principal' },
+            actorId: WORKER_GATEWAY_PRINCIPAL_ID,
+            action: 'worker.authenticate',
+            resourceId: `worker:unauthenticated-source:${a.source}`,
+            decision: 'DENY',
+            reasonCodes: ['UNAUTHENTICATED_FAILURES_AGGREGATED'],
+            correlationId: randomUUID(),
+            payload: { ...a },
+          });
+        }
+      });
+      for (const a of aggs)
+        opts.logger.warn('worker.unauthenticated_failures_aggregated', { ...a });
+    } catch (err) {
+      opts.logger.error('audit.worker_denial_aggregate_write_failed', {
+        err,
+        windows: aggs.length,
+      });
+    }
+  };
+
   return async (app: FastifyInstance) => {
     app.addSchema(ErrorBody);
     app.decorateRequest('worker', null);
     app.decorateRequest('workerDenials', null);
+    const flushTimer = setInterval(() => void flushAggregates(), guard.windowMs);
+    flushTimer.unref();
+    app.addHook('onClose', async () => {
+      clearInterval(flushTimer);
+      await flushAggregates(true);
+    });
 
     const deny = (req: FastifyRequest, d: Denial) => {
       if (Array.isArray(req.workerDenials) && req.workerDenials.length < 20)
@@ -162,6 +205,10 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
 
     app.addHook('onRequest', async (req) => {
       req.workerDenials = [];
+      // An IP that exhausted its unauthenticated-failure budget is refused before any database work (counted only).
+      if (guard.blocked(req.ip)) {
+        throw new JinxedError('RATE_LIMITED', 'too many unauthenticated requests');
+      }
       if (req.url.split('?')[0] === '/api/v1/worker/enroll') return;
       const raw = req.headers.authorization;
       const m = typeof raw === 'string' ? /^Bearer (\S+)$/.exec(raw) : null;
@@ -209,10 +256,15 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
     // stream, or the gateway principal's stream for unauthenticated requests. Fail closed: if a denial cannot be
     // audited, the response is 503 (every worker route is state-changing).
     app.addHook('onSend', async (req, reply, payload) => {
-      const denials = req.workerDenials ?? [];
+      let denials = req.workerDenials ?? [];
       req.workerDenials = [];
       if (denials.length === 0) return payload;
       const actor = req.worker?.principalId ?? WORKER_GATEWAY_PRINCIPAL_ID;
+      if (!req.worker) {
+        // Unauthenticated: sampled individual audit, the rest is aggregated per IP window (MINOR 10).
+        denials = denials.filter((d) => guard.record(req.ip, d.reasonCode) === 'audit');
+        if (denials.length === 0) return payload;
+      }
       try {
         await withScope(opts.pool, { principalId: actor }, async (q) => {
           for (const d of denials) {
@@ -316,6 +368,13 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           "SELECT set_config('jinxed.session_id', $1, true), set_config('jinxed.zone', $2, true)",
           [lease.attemptId, zone],
         );
+        // Review round 1 (MAJOR 3): every lease-bound worker call is a write; none is served while the project's
+        // kill switch is engaged (409 → the worker stops its sandbox). The DB refuses extension/output as well.
+        const ks = await s.q.query<{ e: boolean }>(
+          'SELECT jinxed.kill_switch_engaged($1, $2) AS e',
+          [s.organizationId, s.projectId],
+        );
+        if (ks.rows[0]?.e !== false) throw staleLease(req, lease, action, 'KILL_SWITCH_ENGAGED');
         return fn(s, {
           taskId: lease.taskId,
           attemptId: lease.attemptId,
@@ -731,6 +790,31 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           body: ReportRequest,
           response: workerErrors({ 200: ReportResponse }),
         },
+        // Review round 1 (MAJOR 2): reserved / unknown keys in the worker's output claims (`trust`, `provenance`,
+        // `usage`, …) are REJECTED (audited), not silently stripped by schema coercion.
+        preValidation: async (req) => {
+          const body = req.body as {
+            output?: unknown;
+            lease?: { attemptId?: unknown; projectId?: unknown };
+          };
+          const out = body?.output;
+          if (!out || typeof out !== 'object' || Array.isArray(out)) return;
+          const extra = Object.keys(out).filter((k) => !REPORT_OUTPUT_KEYS.has(k));
+          if (extra.length === 0) return;
+          const uuid = (v: unknown) =>
+            typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : undefined;
+          const projectId = uuid(body.lease?.projectId);
+          deny(req, {
+            action: 'task.report',
+            reasonCode: 'REPORT_RESERVED_KEY',
+            ...(projectId ? { projectId } : {}),
+            resourceId: `task_attempt:${uuid(body.lease?.attemptId) ?? 'unknown'}`,
+          });
+          throw new JinxedError(
+            'VALIDATION_ERROR',
+            'output may only contain summary, artifacts and rejectedOutputs',
+          );
+        },
       },
       async (req) => {
         const b = req.body;
@@ -744,9 +828,41 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           throw new JinxedError('VALIDATION_ERROR', 'failureKind is required');
         }
         return inLease(req, b.lease, 'task.report', async (s, ref) => {
+          const w = worker(req);
           const c = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, ref, {
             lock: true,
           });
+          // Review round 1 (MAJOR 2): the stored result is BUILT HERE. The worker's claims are kept as untrusted
+          // data; trust and provenance come from the server-side worker record; artifact refs must be outputs
+          // registered by THIS attempt (write grant bound to the attempt session).
+          const claimed = b.output?.artifacts ?? [];
+          if (claimed.length > 0) {
+            const ids = claimed.map((r) => r.slice('artifact:'.length));
+            const own = await s.q.query<{ ids: string[] }>(
+              'SELECT jinxed.attempt_output_artifacts($1, $2, $3, $4::uuid[])::text[] AS ids',
+              [s.organizationId, s.projectId, ref.attemptId, ids],
+            );
+            const mine = new Set(own.rows[0]?.ids ?? []);
+            if (ids.some((id) => !mine.has(id))) {
+              deny(req, {
+                action: 'task.report',
+                reasonCode: 'ARTIFACT_REF_NOT_OF_ATTEMPT',
+                projectId: b.lease.projectId,
+                resourceId: `task_attempt:${b.lease.attemptId}`,
+              });
+              throw new JinxedError(
+                'VALIDATION_ERROR',
+                'output artifacts must be outputs of this attempt',
+              );
+            }
+          }
+          const rec = await s.q.query<{ harness: string }>(
+            'SELECT harness FROM jinxed.workers WHERE organization_id = $1 AND id = $2',
+            [s.organizationId, w.workerId],
+          );
+          const harness = rec.rows[0]?.harness;
+          if (!harness) throw new JinxedError('FORBIDDEN', 'worker record unavailable');
+          let charged: 'reservation' | 'reported' = 'reservation';
           if (c.status === 'valid') {
             // Settle the attempt's usage BEFORE the task leaves RUNNING (the holder's rights end with it).
             const t = await requireTask(s, ref.taskId);
@@ -757,15 +873,23 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
             );
             const res = open.rows[0];
             if (res) {
+              // Usage floor (ADR-0020 "Worker-reported usage"): self-reported usage is not metered by the platform,
+              // so it never settles BELOW the attempt reservation. Only a report above it is charged as reported
+              // (overrun handling as for any usage); otherwise the reservation is charged in full (usage unknown).
+              const r = { tokens: Number(res.tokens), costMicros: Number(res.cost_micros) };
+              const above =
+                b.usage !== null &&
+                (b.usage.tokens > r.tokens || b.usage.costMicros > r.costMicros);
+              if (above) charged = 'reported';
               await commitUsage(
                 s,
-                {
-                  id: res.id,
-                  budgetId: t.budget_id,
-                  tokens: Number(res.tokens),
-                  costMicros: Number(res.cost_micros),
-                },
-                b.usage,
+                { id: res.id, budgetId: t.budget_id, ...r },
+                above
+                  ? {
+                      tokens: Math.max(b.usage!.tokens, r.tokens),
+                      costMicros: Math.max(b.usage!.costMicros, r.costMicros),
+                    }
+                  : null,
                 { source: 'worker', taskId: t.id, attemptId: ref.attemptId },
               );
             }
@@ -777,9 +901,27 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
               resourceId: `task_attempt:${b.lease.attemptId}`,
             });
           }
+          const output = {
+            summary: b.output?.summary ?? '',
+            artifacts: claimed,
+            rejectedOutputs: b.output?.rejectedOutputs ?? [],
+            trust: 'untrusted',
+            provenance: {
+              source: 'worker-gateway',
+              workerId: w.workerId,
+              attemptId: ref.attemptId,
+              harness,
+              fake: harness === 'fake',
+            },
+            usage: {
+              reported: b.usage,
+              charged,
+              rule: 'worker-usage-floor-v1',
+            },
+          };
           const out =
             b.outcome === 'succeeded'
-              ? await engine.reportSuccess(s, ref, { output: b.output!, criteria: b.criteria! })
+              ? await engine.reportSuccess(s, ref, { output, criteria: b.criteria! })
               : await engine.reportFailure(s, ref, b.failureKind!, b.detail ?? null);
           return out.status === 'applied'
             ? { status: 'applied' as const, taskState: out.task.state, reason: null }
