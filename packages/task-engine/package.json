@@ -1,0 +1,15 @@
+{
+  "name": "@jinxed/task-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/audit": "workspace:*",
+    "@jinxed/contracts": "workspace:*",
+    "@jinxed/domain": "workspace:*",
+    "@jinxed/persistence": "workspace:*"
+  }
+}

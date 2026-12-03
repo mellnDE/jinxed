@@ -114,6 +114,9 @@ importers:
 
   apps/scheduler:
     dependencies:
+      '@jinxed/communication':
+        specifier: workspace:*
+        version: link:../../packages/communication
       '@jinxed/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -123,6 +126,15 @@ importers:
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../../packages/task-engine
+      nats:
+        specifier: 2.29.3
+        version: 2.29.3
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
 
   apps/web:
     dependencies:
@@ -181,6 +193,9 @@ importers:
       '@jinxed/secret-broker':
         specifier: workspace:*
         version: link:../secret-broker
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../task-engine
 
   packages/api-client:
     devDependencies:
@@ -239,6 +254,31 @@ importers:
         specifier: workspace:*
         version: link:../policy-engine
 
+  packages/communication:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../task-engine
+      nats:
+        specifier: 2.29.3
+        version: 2.29.3
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
+    devDependencies:
+      '@types/pg':
+        specifier: 8.15.6
+        version: 8.15.6
+
   packages/config: {}
 
   packages/context-service:
@@ -259,7 +299,11 @@ importers:
         specifier: 0.34.41
         version: 0.34.41
 
-  packages/domain: {}
+  packages/domain:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/identity:
     dependencies:
@@ -307,6 +351,21 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/task-engine:
+    dependencies:
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+
   packages/worker-runtime:
     dependencies:
       '@jinxed/contracts':
@@ -342,6 +401,9 @@ importers:
       '@jinxed/autonomy-manager':
         specifier: workspace:*
         version: link:../packages/autonomy-manager
+      '@jinxed/communication':
+        specifier: workspace:*
+        version: link:../packages/communication
       '@jinxed/config':
         specifier: workspace:*
         version: link:../packages/config
@@ -369,6 +431,9 @@ importers:
       '@jinxed/secret-broker':
         specifier: workspace:*
         version: link:../packages/secret-broker
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../packages/task-engine
       '@jinxed/worker-runtime':
         specifier: workspace:*
         version: link:../packages/worker-runtime
