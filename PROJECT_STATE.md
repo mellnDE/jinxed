@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-02 (WP-03 implementation complete → REVIEW).
+Last updated: 2026-12-03 (WP-03 review round 1 fixed → REVIEW, awaiting re-review).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -26,13 +26,13 @@ Last updated: 2026-12-02 (WP-03 implementation complete → REVIEW).
 
 ## Current work in progress
 
-- WP-03 implementation finished (commits `720e088..569b737` + docs/evidence commit). `pnpm ci:check` exit 0 at `569b737`
-  (`docs/evidence/ci-check-569b7371d7f1.json`), `pnpm audit:verify` exit 0 (dev DB chain empty; tamper detection is
-  proven in `tests/security/audit-tamper.test.ts`). Status REVIEW — needs an independent review agent (requirements
-  first, then diff); fix findings, then VERIFIED.
-- G03 criterion → test mapping: `docs/test-matrix.md`; known gaps: `docs/implementation-status.md` › WP-03 evidence.
-- After a container/worker restart: start `dockerd &`, then `docker compose up -d --wait postgres nats objectstore`,
-  `pnpm db:migrate`. SeaweedFS needs `-volume.max=40` (compose.yaml) for two buckets.
+- WP-03 review round 1 (CHANGES_REQUIRED, 2 major + 7 minor) fixed in `b584e69..9db8265` (migration 0010). `pnpm ci:check`
+  exit 0 at `9db8265` (`docs/evidence/ci-check-9db82654d350.json`); non-vacuous audit verify (3 streams, 3 checkpoints).
+  Status REVIEW — next: independent re-review (round 2). Finding → fix → test: `docs/implementation-status.md`.
+- Open (documented, not blocking G03): per-task A/B zone exclusivity + runtime-bound session/zone (WP-05, ADR-0018);
+  read-only denial audit is not fail-closed (logged); production KMS/WORM/scanner/secret backend (operator).
+- After a container/worker restart: `dockerd &`, then `pnpm infra:up`, `pnpm db:migrate`. SeaweedFS needs
+  `-volume.max=40` (compose.yaml) for two buckets.
 
 ## Key decisions (details in docs/adr)
 
@@ -73,5 +73,5 @@ Last updated: 2026-12-02 (WP-03 implementation complete → REVIEW).
 
 ## Next steps (in order)
 
-1. Independent review of WP-03 (G03); fix findings; record review result and set VERIFIED.
+1. Independent re-review of WP-03 (round 2); record the result; VERIFIED only after APPROVE.
 2. WP-04 task engine/outbox/NATS/budget/leases (G04) → WP-05 worker + FakeHarness (G05) → WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …

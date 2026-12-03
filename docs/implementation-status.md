@@ -117,3 +117,36 @@ None claimed. Live harness (G06), live Git provider (G10b), production identity/
   principal-stream denials carry no organization id; S3 orphans possible when the DB transaction fails after upload; a
   consumed approval is not restored if the broker re-check then denies; no real sandbox backend (interface +
   validation only, WP-05); same-model-family review (ADR-0013).
+
+### WP-03 review round 1 (CHANGES_REQUIRED: 2 major, 7 minor) → fixes — status stays REVIEW
+
+Fix commits `b584e69..9db8265` (migration 0010; 0001–0009 unchanged).
+
+1. MAJOR 1 approval binding: approvals persist classification + derived required approver roles; `approval_consume`
+   (11 args) refuses higher effective risk / classification, obligations outside the approved set, and approvers who no
+   longer hold the required role → `tests/security/action-broker.test.ts` › "review WP-03 MAJOR 1" (reviewer repro,
+   classification variant, obligations, approver demotion).
+2. MAJOR 2 canonical resource ids: engine DENY `RESOURCE_ID_NOT_CANONICAL`, segment-aware binding/prefix/scope matching,
+   non-canonical targets fail closed; API schema pattern → `engine.test.ts` (table + 3000-case property),
+   `action-broker.test.ts` › "MAJOR 2" (simulate + actions).
+3. Cross-project consume test now non-vacuous (Q assist + scope, same principal, `APPROVAL_NOT_FOUND`).
+4. `audit:verify` in ci:check runs `audit:verify:ci` (fresh DB, real flow, 3 checkpointed streams, `--min-streams=3`);
+   recomputed-history test re-derives all hashes → `CHECKPOINT_HEAD_MISMATCH`, forged checkpoint →
+   `CHECKPOINT_SIGNATURE_INVALID` (`audit-tamper.test.ts`).
+5. A_EXECUTION/B_BLIND exclusivity per project + principal in the DB (trigger); per-task granularity is a documented
+   WP-05 obligation (ADR-0018) → `artifact-context-isolation.test.ts` › "review WP-03 #5".
+6. Session-bound artifact grants usable via API `sessionId`+`zone` read selector → isolation test.
+7. Egress: only 2000::/3 public; 2001::/23, 3fff::/20, 5f00::/16, ::ffff:0:0:0/96, NAT64 (incl. embedded private v4),
+   100::/64, 2001:db8::/32, AS112/AMT v4 blocked → `worker-runtime.test.ts`.
+8. Context permission revoke matches the path's contextId → isolation test.
+9. Idempotent replay compares resourceVersion; `secret_refs.purposes` enforced at the port (`resolveRegistered`);
+   denial audit fails closed for mutations (503), read denials documented → `action-broker.test.ts`,
+   `secret-broker.test.ts`, `tests/security/denial-audit-fail-closed.test.ts`.
+
+Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (flaky uncaught error seen once).
+
+- `pnpm ci:check` **exit 0** at `9db8265` (clean tree): `docs/evidence/ci-check-9db82654d350.json`,
+  `docs/evidence/smoke-dist-9db82654d350.json` (unit 589, contracts 24, integration 33, isolation 57, security 57,
+  adversarial 5; chaos/load/e2e/live NOT_RUN).
+- `audit:verify` (ci step, non-vacuous) **exit 0**: 3 streams, 12 events, 3 checkpoints verified —
+  `docs/evidence/audit-verify-9db82654d350.json`.
