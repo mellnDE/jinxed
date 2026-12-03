@@ -27,7 +27,7 @@ export interface LeaseCheck {
   grantedActions: string[];
 }
 
-const TOKEN_RE = /^[1-9][0-9]{0,17}$/;
+const TOKEN_RE = /^[1-9][0-9]{0,17}$/; // secret-scan:allow fencing-token number format regex, not a secret
 
 /**
  * Checks a presented lease against the CURRENT state in the same transaction. With `lock`, the task row is locked

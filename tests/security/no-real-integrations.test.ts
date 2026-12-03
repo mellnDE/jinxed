@@ -34,7 +34,12 @@ const productSources = () =>
 
 describe('no real harness, no real external write (pre-G03 invariants)', () => {
   it('the Action Broker registers only internal and fake executors', () => {
-    expect(Object.keys(EXECUTORS).sort()).toEqual(['fake.external_write', 'internal.noop']);
+    expect(Object.keys(EXECUTORS).sort()).toEqual([
+      'fake.external_write',
+      // WP-04: deterministic FAKE model call (budget reservation/commit only; no network, no provider)
+      'fake.model.invoke',
+      'internal.noop',
+    ]);
     expect(Object.isFrozen(EXECUTORS)).toBe(true);
     for (const a of ['git.push', 'pr.merge', 'deploy.production', 'shell.exec', 'toString']) {
       expect(executorFor(a)).toBeUndefined();
@@ -60,6 +65,8 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       'apps/worker/src/main.ts',
       // `git rev-parse HEAD` via execFileSync argv for the report (no shell)
       'packages/audit/src/cli/verify.ts',
+      // WP-04: `consumer.fetch(...)` is the JetStream pull API on the control-plane NATS connection (no HTTP client)
+      'packages/communication/src/consumer.ts',
       // isIP only (no connection is opened by the egress policy itself)
       'packages/worker-runtime/src/egress.ts',
     ]);

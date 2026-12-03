@@ -52,7 +52,7 @@ beforeAll(async () => {
     JX_CHAOS_DB_URL: api.db.appUrl,
     JX_CHAOS_NATS_URL: cfg.nats.url,
     JX_CHAOS_NATS_USER: cfg.nats.user,
-    JX_CHAOS_NATS_PASSWORD: cfg.nats.password,
+    JX_CHAOS_NATS_PASSWORD: cfg.nats.password, // secret-scan:allow passes the runtime test config value via env
   };
 }, 60_000);
 afterAll(async () => {
