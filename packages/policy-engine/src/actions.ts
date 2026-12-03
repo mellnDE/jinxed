@@ -86,6 +86,8 @@ export const ACTION_REGISTRY: Readonly<Record<string, ActionSpec>> = Object.free
   'artifact.read': spec('read', { roles: ALL_ROLES }),
   'context.read': spec('read', { roles: ALL_ROLES }),
   'internal.noop': spec('internal'),
+  /** FAKE model call (WP-04): task-bound, needs a valid lease and an OPEN task budget with headroom. */
+  'fake.model.invoke': spec('internal', { requiresTask: true, budgeted: true }),
   'report.write': spec('internal'),
   'workspace.patch.write': spec('local_patch'),
   'git.branch.push': spec('external_write', {

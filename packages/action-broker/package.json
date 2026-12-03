@@ -13,6 +13,7 @@
     "@jinxed/observability": "workspace:*",
     "@jinxed/persistence": "workspace:*",
     "@jinxed/policy-engine": "workspace:*",
-    "@jinxed/secret-broker": "workspace:*"
+    "@jinxed/secret-broker": "workspace:*",
+    "@jinxed/task-engine": "workspace:*"
   }
 }

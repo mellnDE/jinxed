@@ -16,6 +16,7 @@ import {
   type ProjectRoleName,
 } from '@jinxed/policy-engine';
 import type { SecretBroker } from '@jinxed/secret-broker';
+import { budgetState, checkLease, type LeaseRef } from '@jinxed/task-engine';
 import { executorFor } from './executors';
 import { loadProjectPolicyState, type ProjectPolicyState } from './policy-context';
 
@@ -100,6 +101,78 @@ export interface BrokerCall {
   projectId: string;
   principal: BrokerPrincipal;
   correlationId?: string | null;
+  /**
+   * WP-04: the lease the caller holds for `taskId` (server-derived from the authenticated worker session, never from a
+   * request body). Task-bound actions need a VALID lease of this principal; agent capabilities come only from it.
+   */
+  lease?: LeaseRef | null;
+}
+
+/** Budget/lease facts for the BUDGET_LEASE stage (ADR-0016), loaded from the task engine; fail closed. */
+export interface RuntimeState {
+  budget: PolicyContext['budget'];
+  lease: PolicyContext['lease'];
+  /** Capabilities granted with a valid lease (agent principals have no others). */
+  capabilities: readonly string[];
+}
+
+export const UNAVAILABLE_RUNTIME: RuntimeState = Object.freeze({
+  budget: 'unavailable',
+  lease: 'unavailable',
+  capabilities: [],
+});
+
+/**
+ * Loads the runtime state for one evaluation inside the caller's transaction. The task row is locked FOR SHARE while
+ * the lease is checked, so a concurrent cancel/expiry (FOR UPDATE + epoch bump) cannot slip between the re-check and
+ * the execution. Any error → `unavailable` (the engine then denies).
+ */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function loadRuntimeState(
+  call: BrokerCall,
+  taskId: string | null,
+): Promise<RuntimeState> {
+  if (taskId !== null && !UUID_RE.test(taskId)) return UNAVAILABLE_RUNTIME;
+  // Savepoint: a failing lookup must not abort the caller's transaction (it only makes the state unavailable).
+  await call.q.query('SAVEPOINT jx_runtime');
+  try {
+    const out = await loadRuntimeStateUnsafe(call, taskId);
+    await call.q.query('RELEASE SAVEPOINT jx_runtime');
+    return out;
+  } catch {
+    await call.q.query('ROLLBACK TO SAVEPOINT jx_runtime');
+    return UNAVAILABLE_RUNTIME;
+  }
+}
+
+async function loadRuntimeStateUnsafe(
+  call: BrokerCall,
+  taskId: string | null,
+): Promise<RuntimeState> {
+  {
+    const budget = await budgetState(call.q, call.organizationId, call.projectId, taskId);
+    if (taskId === null) return { budget, lease: 'missing', capabilities: [] };
+    const lease =
+      call.lease && call.lease.taskId === taskId
+        ? await checkLease(
+            call.q,
+            call.organizationId,
+            call.projectId,
+            call.principal.id,
+            call.lease,
+            {
+              lock: true,
+            },
+          )
+        : null;
+    if (!lease) return { budget, lease: 'missing', capabilities: [] };
+    return {
+      budget,
+      lease: lease.status,
+      capabilities: lease.status === 'valid' ? lease.grantedActions : [],
+    };
+  }
 }
 
 export const DEFAULT_APPROVAL_TTL_SECONDS = 3600;
@@ -185,6 +258,7 @@ export function buildPolicyContext(
   call: Pick<BrokerCall, 'organizationId' | 'projectId' | 'principal'>,
   state: ProjectPolicyState | null,
   now: Date,
+  runtime: RuntimeState = UNAVAILABLE_RUNTIME,
 ): PolicyContext {
   return {
     principal: {
@@ -192,17 +266,17 @@ export function buildPolicyContext(
       kind: call.principal.kind,
       authenticated: true,
       projectRoles: call.principal.projectRoles,
-      capabilities: [],
+      // Agents act only through a valid lease; its grants are their only capabilities (WP-04).
+      capabilities: call.principal.kind === 'human' ? [] : runtime.capabilities,
     },
     scope: { organizationId: call.organizationId, projectId: call.projectId },
     project: { lifecycle: state?.lifecycle ?? 'UNKNOWN' },
     autonomy: state?.autonomy ?? null,
     bindings: state?.bindings ?? null,
     killSwitch: state?.killSwitch ?? null,
-    // Budgets arrive with WP-04; no registered action is budgeted yet, a budgeted one would be denied.
-    budget: 'unavailable',
-    // Leases arrive with WP-05: task-bound actions are denied (LEASE_UNAVAILABLE) until then.
-    lease: 'unavailable',
+    // WP-04: real budget state of the task (or project root) budget and the presented lease (fail closed).
+    budget: runtime.budget,
+    lease: runtime.lease,
     now,
   };
 }
@@ -213,7 +287,10 @@ export function toActionRequest(call: BrokerCall, input: SubmitInput): ActionReq
     organizationId: call.organizationId,
     projectId: call.projectId,
     taskId: input.taskId ?? null,
-    attemptId: null,
+    attemptId:
+      call.lease && input.taskId && call.lease.taskId === input.taskId
+        ? call.lease.attemptId
+        : null,
     action: input.action,
     resourceId: input.resourceId,
     ...(input.resourceVersion !== undefined ? { resourceVersion: input.resourceVersion } : {}),
@@ -236,7 +313,8 @@ export async function evaluateAgainstDb(
   } catch {
     state = null;
   }
-  return { evaluation: evaluate(req, buildPolicyContext(call, state, now)), state };
+  const runtime = await loadRuntimeState(call, req.taskId);
+  return { evaluation: evaluate(req, buildPolicyContext(call, state, now, runtime)), state };
 }
 
 /** Serializes submit/re-check against kill-switch changes of the same project. */
@@ -360,18 +438,35 @@ export class ActionBroker {
       await this.#audit(call, req, 'DENY', decision.reasonCodes, decision.policyRevision);
       return { status: 'denied', decision };
     }
-    const result = await executor.run({
-      q,
-      organizationId,
-      projectId,
-      principalId: principal.id,
-      action: req.action,
-      resourceId: req.resourceId,
-      payload: input.payload,
-      payloadHash: req.payloadHash,
-      idempotencyKey: input.idempotencyKey,
-      secrets: this.deps.secrets,
-    });
+    let result: Record<string, unknown>;
+    await q.query('SAVEPOINT jx_executor');
+    try {
+      result = await executor.run({
+        q,
+        organizationId,
+        projectId,
+        principalId: principal.id,
+        action: req.action,
+        resourceId: req.resourceId,
+        payload: input.payload,
+        payloadHash: req.payloadHash,
+        idempotencyKey: input.idempotencyKey,
+        secrets: this.deps.secrets,
+        taskId: req.taskId,
+        attemptId: call.lease && call.lease.taskId === req.taskId ? call.lease.attemptId : null,
+      });
+      await q.query('RELEASE SAVEPOINT jx_executor');
+    } catch (err) {
+      await q.query('ROLLBACK TO SAVEPOINT jx_executor');
+      // The hard budget limit refused the reservation (e.g. a concurrent invocation took the rest): no side effect,
+      // the denial is recorded like any other policy denial (fail closed, audited).
+      if (err instanceof JinxedError && err.code === 'BUDGET_EXCEEDED') {
+        const decision = deny(second.decision.policyRevision, 'BUDGET_EXCEEDED');
+        await this.#audit(call, req, 'DENY', decision.reasonCodes, decision.policyRevision);
+        return { status: 'denied', decision };
+      }
+      throw err;
+    }
     const execution = await this.#recordExecution(
       call,
       req,
@@ -639,6 +734,9 @@ export class ActionBroker {
        WHERE a.organization_id = $1 AND a.project_id = $2 AND a.requested_by = $3 AND r.idempotency_key = $4
          AND a.payload_hash = $5 AND a.policy_revision = $6 AND a.status IN ('requested', 'approved')
          AND a.expires_at > now()
+         -- WP-03 follow-up 2: only an approval that covers the CURRENT decision is reused (same effective risk and
+         -- classification, approved obligations ⊇ current); a higher-risk re-request gets a fresh approval.
+         AND a.risk_class = $7 AND a.classification = $8 AND a.obligations @> $9::text[]
        ORDER BY a.created_at DESC LIMIT 1`,
       [
         req.organizationId,
@@ -647,6 +745,9 @@ export class ActionBroker {
         req.idempotencyKey,
         req.payloadHash,
         ev.decision.policyRevision,
+        ev.effectiveRisk ?? 'critical',
+        req.classification,
+        [...ev.decision.obligations],
       ],
     );
     if (existing.rows[0]) return toApprovalView(existing.rows[0], now);

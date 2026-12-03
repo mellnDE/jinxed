@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { JinxedError } from '@jinxed/contracts';
 import type { Queryable } from '@jinxed/persistence';
 import { resolveRegistered, type SecretBroker } from '@jinxed/secret-broker';
+import { commitUsage, reserve, type BudgetAmounts } from '@jinxed/task-engine';
 
 /**
  * Executors are the ONLY code that performs a side effect, and only after the broker has re-checked policy, kill
@@ -20,6 +21,9 @@ export interface ExecutorContext {
   payloadHash: string;
   idempotencyKey: string;
   secrets: SecretBroker;
+  /** WP-04: task + attempt of a task-bound action (attempt only with a valid lease of the caller). */
+  taskId?: string | null;
+  attemptId?: string | null;
 }
 
 export interface Executor {
@@ -96,9 +100,77 @@ const fakeExternalWrite: Executor = Object.freeze({
   },
 });
 
+/**
+ * FAKE model invocation (WP-04 fake usage accounting, §7.2). No provider is called. Before the "call" the worst case
+ * (`maxTokens`) is reserved atomically on the TASK budget — the hard limit refuses it under any concurrency
+ * (BUDGET_EXCEEDED, no side effect). Afterwards the deterministic fake usage is committed and the rest released; with
+ * `unknownUsage` nothing is invented: the full reservation is charged (usage_known = false). Fake mode costs 0.
+ */
+const fakeModelInvoke: Executor = Object.freeze({
+  id: 'fake.model.invoke',
+  async run(c: ExecutorContext) {
+    if (!c.taskId || !c.attemptId) {
+      throw new JinxedError('VALIDATION_ERROR', 'fake.model.invoke requires a task lease');
+    }
+    const maxTokens = c.payload['maxTokens'];
+    const prompt = c.payload['prompt'];
+    const unknownUsage = c.payload['unknownUsage'] === true;
+    if (
+      !Number.isInteger(maxTokens) ||
+      (maxTokens as number) < 1 ||
+      (maxTokens as number) > 100_000
+    ) {
+      throw new JinxedError('VALIDATION_ERROR', 'maxTokens must be an integer 1..100000');
+    }
+    if (typeof prompt !== 'string' || prompt.length > 20_000) {
+      throw new JinxedError(
+        'VALIDATION_ERROR',
+        'prompt must be a string of at most 20000 characters',
+      );
+    }
+    const t = await c.q.query<{ budget_id: string }>(
+      'SELECT budget_id FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND id = $3',
+      [c.organizationId, c.projectId, c.taskId],
+    );
+    if (!t.rows[0]) throw new JinxedError('NOT_FOUND', 'not found');
+    const s = {
+      q: c.q,
+      organizationId: c.organizationId,
+      projectId: c.projectId,
+      actorId: c.principalId,
+    };
+    const reservation = await reserve(s, {
+      budgetId: t.rows[0].budget_id,
+      amount: { tokens: maxTokens as number, costMicros: 0 },
+      taskId: c.taskId,
+      attemptId: c.attemptId,
+      idempotencyKey: c.idempotencyKey,
+    });
+    const actual: BudgetAmounts | null = unknownUsage
+      ? null
+      : { tokens: Math.min(maxTokens as number, Math.ceil(prompt.length / 4) + 16), costMicros: 0 };
+    const settled = await commitUsage(s, reservation, actual, {
+      source: 'fake',
+      taskId: c.taskId,
+      attemptId: c.attemptId,
+    });
+    return {
+      fake: true,
+      output: 'FAKE completion (no model was called)',
+      usage: {
+        estimatedTokens: maxTokens,
+        chargedTokens: settled.chargedTokens,
+        chargedCostMicros: settled.chargedCostMicros,
+        usageKnown: settled.usageKnown,
+      },
+    };
+  },
+});
+
 export const EXECUTORS: Readonly<Record<string, Executor>> = Object.freeze({
   'internal.noop': noop,
   'fake.external_write': fakeExternalWrite,
+  'fake.model.invoke': fakeModelInvoke,
 });
 
 export const executorFor = (action: string): Executor | undefined =>
