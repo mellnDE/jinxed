@@ -38,10 +38,13 @@ const V4_BLOCKED: readonly [string, number][] = [
   ['172.16.0.0', 12],
   ['192.0.0.0', 24],
   ['192.0.2.0', 24],
+  ['192.31.196.0', 24], // AS112-v4
+  ['192.52.193.0', 24], // AMT
   ['192.88.99.0', 24],
   ['192.168.0.0', 16],
   ['198.18.0.0', 15],
   ['198.51.100.0', 24],
+  ['192.175.48.0', 24], // AS112 direct delegation
   ['203.0.113.0', 24],
   ['224.0.0.0', 4],
   ['240.0.0.0', 4],
@@ -80,6 +83,13 @@ function v6Groups(ip: string): number[] {
 function v6Blocked(ip: string): boolean {
   const g = v6Groups(ip);
   const allZeroUpTo = (n: number) => g.slice(0, n).every((x) => x === 0);
+  // Only global unicast (2000::/3) can be public at all; everything else (::/8 incl. mapped/translated/compatible,
+  // 64:ff9b::/96 + 64:ff9b:1::/48 NAT64, 100::/64 discard, fc00::/7, fe80::/10, ff00::/8, …) is blocked.
+  if ((g[0]! & 0xe000) !== 0x2000) return true;
+  if (g[0] === 0x2001 && g[1]! < 0x0200) return true; // 2001::/23 IETF protocol assignments (Teredo, ORCHID, …)
+  if ((g[0]! & 0xfff0) === 0x3ff0) return true; // 3fff::/20 documentation (RFC 9637)
+  if (g[0] === 0x5f00) return true; // 5f00::/16 SRv6 SIDs
+  if (allZeroUpTo(4) && g[4] === 0xffff && g[5] === 0) return true; // ::ffff:0:0:0/96 IPv4-translated
   if (g.every((x) => x === 0)) return true; // ::
   if (allZeroUpTo(7) && g[7] === 1) return true; // ::1
   if (allZeroUpTo(5) && g[5] === 0xffff) return true; // ::ffff:0:0/96 IPv4-mapped

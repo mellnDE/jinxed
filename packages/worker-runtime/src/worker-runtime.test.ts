@@ -112,15 +112,43 @@ describe('egress policy', () => {
     '2002:7f00:1::',
     'ff02::1',
     'not-an-ip',
+    // review WP-03 #7: IPv4-translated, NAT64 with embedded private v4, discard, documentation, special-purpose
+    '::ffff:0:a00:1',
+    '::ffff:0:7f00:1',
+    '::ffff:0:0:808:808',
+    '64:ff9b::a00:1',
+    '64:ff9b::7f00:1',
+    '64:ff9b::c0a8:101',
+    '64:ff9b:1::a00:1',
+    '100::',
+    '100::1',
+    '100::ffff:ffff:ffff:ffff',
+    '2001:db8::1',
+    '2001:db8:ffff::1',
+    '2001::1',
+    '2001:10::1',
+    '2001:20::1',
+    '2001:1ff::1',
+    '3fff::1',
+    '5f00::1',
+    '4000::1',
+    'fec0::1',
+    '192.31.196.1',
+    '192.52.193.1',
+    '192.175.48.1',
+    '198.18.0.1',
   ])('blocks %s', (ip) => {
     expect(isBlockedAddress(ip)).toBe(true);
   });
-  it.each(['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '2a00:1450:4001:81c::200e'])(
-    'allows public %s',
-    (ip) => {
-      expect(isBlockedAddress(ip)).toBe(false);
-    },
-  );
+  it.each([
+    '8.8.8.8',
+    '1.1.1.1',
+    '2606:4700:4700::1111',
+    '2a00:1450:4001:81c::200e',
+    '2001:4860:4860::8888',
+  ])('allows public %s', (ip) => {
+    expect(isBlockedAddress(ip)).toBe(false);
+  });
 
   it.each([
     ['https://evil.example.net/x', 'HOST_NOT_ALLOWLISTED'],
