@@ -56,20 +56,36 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
   it('product code has no process spawning or outbound network client except the reviewed call sites', () => {
     const NET =
       /from '(node:)?(child_process|https?|net|tls|dgram)'|from '(undici|axios|got|node-fetch|@octokit\/[^']+|openai|@anthropic-ai\/[^']+)'|\bfetch\(/;
-    const hits = productSources()
-      .filter((f) => NET.test(readFileSync(f, 'utf8')))
-      .map((f) => relative(root, f))
-      .sort();
-    expect(hits).toEqual([
+    // Reviewed single-line call sites (file + exact line pattern), NOT whole files: any other match in the same
+    // file is still reported.
+    const LINE_ALLOW: Record<string, RegExp> = {
+      // WP-04: the JetStream pull API on the control-plane NATS connection (`consumer.fetch`), not an HTTP client
+      'packages/communication/src/consumer.ts':
+        /^\s*const msgs = await c\.fetch\(\{ max_messages: max, expires: Math\.max\(1000, expiresMs\) \}\);$/,
+    };
+    const hits: string[] = [];
+    const allowedLines: Record<string, number> = {};
+    for (const f of productSources()) {
+      const rel = relative(root, f);
+      for (const line of readFileSync(f, 'utf8').split('\n')) {
+        if (!NET.test(line)) continue;
+        if (LINE_ALLOW[rel]?.test(line)) {
+          allowedLines[rel] = (allowedLines[rel] ?? 0) + 1;
+          continue;
+        }
+        if (!hits.includes(rel)) hits.push(rel);
+      }
+    }
+    expect(hits.sort()).toEqual([
       // worker health probe to the configured gateway (WP-00)
       'apps/worker/src/main.ts',
       // `git rev-parse HEAD` via execFileSync argv for the report (no shell)
       'packages/audit/src/cli/verify.ts',
-      // WP-04: `consumer.fetch(...)` is the JetStream pull API on the control-plane NATS connection (no HTTP client)
-      'packages/communication/src/consumer.ts',
       // isIP only (no connection is opened by the egress policy itself)
       'packages/worker-runtime/src/egress.ts',
     ]);
+    // the reviewed line exists exactly once (the allowlist cannot silently cover a moved or duplicated call)
+    expect(allowedLines).toEqual({ 'packages/communication/src/consumer.ts': 1 });
     expect(productSources().length).toBeGreaterThan(50);
   });
 });

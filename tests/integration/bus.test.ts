@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import { connect } from 'nats';
+import { AckPolicy, connect } from 'nats';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  connectBus,
   filterSubject,
   InboxConsumer,
   OutboxRelay,
@@ -316,6 +317,55 @@ describe('poison, forged and misrouted messages are dead-lettered, never process
     ).toHaveLength(0);
   });
 
+  it('round 1 (MAJOR 2e): a type outside the subject stream is dead-lettered; a forged transition has no effect', async () => {
+    const pid = await project();
+    await inScope(pool, ALICE, pid, (s) => engine.createTask(s, newTask('src')));
+    const [ev] = await adminQuery<{ envelope: Record<string, unknown> }>(
+      api.db,
+      'SELECT envelope FROM jinxed.outbox WHERE project_id = $1 ORDER BY created_at LIMIT 1',
+      [pid],
+    );
+    const subj = filterSubject(bus.cfg, 'task', { organizationId: ACME, projectId: pid });
+    const c = projectionConsumer('proj-forged', pid);
+    await c.ensure();
+    // 1. a message.* envelope on the task stream (well-formed, right scope, msg id = event id)
+    const wrongType = { ...ev!.envelope, eventId: randomUUID(), type: 'message.delivery_changed' };
+    await bus.js.publish(subj, JSON.stringify(wrongType), { msgID: wrongType.eventId });
+    // 2. a well-formed task.state_changed that matches NO canonical transition row (e.g. "COMPLETED")
+    const forged = {
+      ...ev!.envelope,
+      eventId: randomUUID(),
+      aggregateVersion: 99,
+      payload: { ...(ev!.envelope.payload as object), from: 'RUNNING', to: 'COMPLETED' },
+    };
+    await bus.js.publish(subj, JSON.stringify(forged), { msgID: forged.eventId });
+    expect(await drain(c)).toEqual(['dead_lettered', 'processed']);
+    const dl = await adminQuery<{ reason: string }>(
+      api.db,
+      "SELECT reason FROM jinxed.dead_letters WHERE project_id = $1 AND source = 'consumer'",
+      [pid],
+    );
+    expect(dl.map((d) => d.reason)).toEqual(['TYPE_STREAM_MISMATCH']);
+    // the forged transition changed nothing in the read model
+    expect(await counts(pid)).toEqual({});
+    // and the runtime role cannot put such an event into the outbox in the first place (definer triggers only)
+    await expect(
+      inScope(pool, ALICE, pid, (s) =>
+        s.q.query(
+          `INSERT INTO jinxed.outbox (id, organization_id, project_id, stream, subject, event_type, envelope)
+           VALUES ($1::uuid, $2, $3, 'task', $4, 'task.state_changed', $5)`,
+          [
+            forged.eventId,
+            ACME,
+            pid,
+            `jinxed.${ACME}.${pid}.task`,
+            JSON.stringify({ ...forged, eventId: forged.eventId }),
+          ],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
   it('a failing handler is retried with backoff and dead-lettered after maxDeliver (no silent drop)', async () => {
     const pid = await project();
     await inScope(pool, ALICE, pid, (s) => engine.createTask(s, newTask('poison')));
@@ -396,5 +446,74 @@ describe('bus isolation: subjects carry org/project; consumers filter by project
         reconnect: false,
       }),
     ).rejects.toThrow(/authorization|auth/i);
+  });
+
+  it('round 1 (MINOR 6): the consumer identity may pull + ack, but never publish events or manage streams', async () => {
+    const { cfg } = await testConfig();
+    const pid = await project();
+    await inScope(pool, ALICE, pid, (s) => engine.createTask(s, newTask('perm')));
+    await new OutboxRelay(pool, bus).relayProject(ACME, pid);
+    const control = projectionConsumer('perm-consumer', pid);
+    await control.ensure(); // durable created by the control identity
+    // the restricted identity (dev config: user jinxed_consumer, same dev placeholder password from the env)
+    const cbus = await connectBus(
+      {
+        url: cfg.nats.url,
+        user: 'jinxed_consumer',
+        password: cfg.nats.password,
+        name: 'jinxed-test-consumer',
+      },
+      bus.cfg,
+    );
+    try {
+      const restricted = new InboxConsumer(pool, cbus, {
+        name: 'perm-consumer',
+        filter: filterSubject(bus.cfg, 'task', { organizationId: ACME, projectId: pid }),
+        handler: taskProjection,
+        ackWaitMs: 1000,
+      });
+      const out = await restricted.runOnce(100, 1000);
+      expect(out.length).toBeGreaterThan(0);
+      expect(out.every((o) => o === 'processed')).toBe(true);
+      // publishing an event (even well-formed) is a permissions violation for this identity
+      const subj = filterSubject(bus.cfg, 'task', { organizationId: ACME, projectId: pid });
+      await expect(
+        cbus.js.publish(subj, JSON.stringify({ forged: true }), {
+          msgID: randomUUID(),
+          timeout: 2000,
+        }),
+      ).rejects.toThrow(/Permissions Violation for Publish/);
+      // and it cannot create or delete streams / consumers
+      await expect(cbus.jsm.streams.delete(bus.cfg.streamName)).rejects.toThrow(
+        /Permissions Violation for Publish/,
+      );
+      await expect(
+        cbus.jsm.consumers.add(bus.cfg.streamName, {
+          durable_name: 'rogue',
+          ack_policy: AckPolicy.Explicit,
+        }),
+      ).rejects.toThrow(/Permissions Violation for Publish/);
+    } finally {
+      await cbus.close();
+    }
+    // the stream is untouched
+    expect((await bus.jsm.streams.info(bus.cfg.streamName)).config.name).toBe(bus.cfg.streamName);
+  });
+
+  it('round 1 (MINOR 6): inbox dedup is scoped by project — a message id never suppresses another project', async () => {
+    const pa = await project();
+    const pb = await project();
+    const id = randomUUID();
+    const ins = (pid: string) =>
+      asSystem(pool, pid, (s) =>
+        s.q.query(
+          `INSERT INTO jinxed.inbox_dedup (consumer, message_id, organization_id, project_id) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (consumer, organization_id, project_id, message_id) DO NOTHING`,
+          ['scoped-dedup', id, ACME, pid],
+        ),
+      );
+    expect((await ins(pa)).rowCount).toBe(1);
+    expect((await ins(pb)).rowCount).toBe(1); // same consumer + id, other project: its own row
+    expect((await ins(pa)).rowCount).toBe(0); // true duplicate within the project
   });
 });
