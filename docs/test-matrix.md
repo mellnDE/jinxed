@@ -127,8 +127,26 @@ client. No automated UI test exists yet (WP-09).
 | Agent messages (send/deliver/ack/TTL/scope)      | `tests/integration/messages.test.ts`                                                                              |
 | Task/budget API (authz, idempotency, If-Match)   | `tests/integration/api-tasks.test.ts`                                                                             |
 | WP-03 follow-up 2 (higher-risk re-request)       | `task-runtime.test.ts` › "WP-03 follow-up 2"                                                                      |
-| EXECUTE allowlist incl. 0011 functions           | `tests/isolation/db-guards.test.ts`                                                                               |
+| EXECUTE allowlist incl. 0011 + 0012 functions    | `tests/isolation/db-guards.test.ts`                                                                               |
 | Authz matrix (tasks/budget actions)              | `packages/authz/src/authz.test.ts`                                                                                |
+
+### WP-04 review round 1 (migration 0012)
+
+| Finding                                     | Test file                                                                                                                                               |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BLOCKER 1 root overspend via optional child | `tests/integration/budget-settlement.test.ts` › "exact repro", "DB invariants hold even on the definer path", "property: … the root never over-commits" |
+| MAJOR 2a budget status                      | `tests/security/task-engine-db-exploits.test.ts` › "a. budget status changes are guarded transitions"                                                   |
+| MAJOR 2b reservations                       | `task-engine-db-exploits.test.ts` › "b. reservations"                                                                                                   |
+| MAJOR 2c transition history / tick jam      | `task-engine-db-exploits.test.ts` › "c."; `budget-settlement.test.ts` › "a task whose next transition always fails is skipped; … the relay continue"    |
+| MAJOR 2d attempts / lease claim             | `task-engine-db-exploits.test.ts` › "d."                                                                                                                |
+| MAJOR 2e outbox / consumer type check       | `task-engine-db-exploits.test.ts` › "e."; `tests/integration/bus.test.ts` › "round 1 (MAJOR 2e)"; `tests/isolation/task-isolation.test.ts` › outbox     |
+| MAJOR 2f task updates                       | `task-engine-db-exploits.test.ts` › "f."; `budget-settlement.test.ts` › retry (budget swap guard)                                                       |
+| MAJOR 2g usage/quarantine/messages/receipts | `task-engine-db-exploits.test.ts` › "g."                                                                                                                |
+| MINOR 3 cost limit                          | `budget-settlement.test.ts` › "MINOR 3"                                                                                                                 |
+| MINOR 4 concurrent ticks / SKIP LOCKED      | `budget-settlement.test.ts` › "two scheduler ticks on the same project at once"                                                                         |
+| MINOR 5 FAILED/TIMED_OUT settle             | `budget-settlement.test.ts` › "MINOR 5" (3 tests incl. retry re-funding)                                                                                |
+| MINOR 6 NATS identities / inbox dedup scope | `bus.test.ts` › "round 1 (MINOR 6)" (2 tests)                                                                                                           |
+| MINOR 7 narrowed integration allowlist      | `tests/security/no-real-integrations.test.ts` (single reviewed line, counted exactly once)                                                              |
 
 ## Suites (`pnpm test:<suite>`)
 

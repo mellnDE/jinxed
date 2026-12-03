@@ -43,14 +43,63 @@
 
 ## Consequences / known gaps
 
-- The DB re-checks task writers as "system, a worker principal (agent/service), or a task-writer role"; the binding of
-  a specific worker to a project/task comes with the WP-05 worker protocol (authenticated worker sessions). Until then
-  leases are acquired in-process only; no API issues leases.
+- The DB re-checks every task-engine write (round 1, below); what remains open is the binding of a specific worker
+  principal to a project: any agent/service principal placed in a project scope may CLAIM a lease through
+  `jinxed.lease_acquire` (WP-05 binds workers via authenticated worker sessions). Once claimed, everything is bound to
+  that lease. Until WP-05 leases are acquired in-process only; no API issues leases.
 - Task-write API routes do not lock the project row (contributors may not `SELECT … FOR UPDATE` it); lifecycle ABAC is
   checked on read, and lease acquisition re-checks ACTIVE + kill switch under its own lock.
-- A `budget.exceeded` outbox event emitted inside a reservation is rolled back when the caller rolls back (the broker's
-  executor savepoint); the refusal is still audited as a denial.
+- A refused reservation changes no state, so it emits no event (only an audited denial); `budget.exceeded` is written
+  by the DB when a budget actually becomes EXHAUSTED through an overrun (round 1).
 - Cost accounting exists but the fake model reports cost 0; real pricing arrives with WP-06.
 - `inbox_dedup`, `dead_letters` and idempotency rows have no retention job yet (ADR-0008).
-- Multiple scheduler instances are designed to be safe (`SKIP LOCKED`, advisory locks, idempotent steps) but only a
-  single instance is tested; no load test exists (`test:load` stays non-mandatory).
+- Two concurrent ticks on one project are tested (round 1); more instances and load are untested (`test:load` stays
+  non-mandatory).
+- NATS dev config has two identities (control/relay = only publisher; consumer = pull + ack only). The runtime still
+  runs its consumers on the control connection; switching them to the consumer identity is a deployment change
+  (config + second connection) planned with WP-05/WP-13 together with TLS/mTLS (ADR-0004).
+
+## Amendments — review round 1 (migration 0012)
+
+1. **Settlement cascade (BLOCKER 1).** Entering COMPLETED, CANCELLED, FAILED or TIMED_OUT calls the definer function
+   `jinxed.task_settle()` (caller: system, task writer, or the task's last lease holder): every non-terminal descendant
+   — optional children included — is cancelled with an epoch bump (fenced) and its ACTIVE attempt cancelled; budgets
+   close bottom-up (USAGE reservations released), and only then is the parent's funding reservation committed with
+   what the child consumed. DB invariants enforced on every path, including the definer: a budget cannot become
+   CLOSED while it has RESERVED reservations, a non-CLOSED child budget, or (task budget) an unsettled task; a
+   `CHILD_BUDGET` reservation cannot be released/committed while its child budget is open.
+2. **Retry after settlement.** FAILED/TIMED_OUT close the budget (unused rest returns to the parent). A manual retry
+   (still only for retryable kinds, within limits and before the deadline) funds a FRESH child budget of the same
+   parent with the same limit (`BUDGET_EXCEEDED` if the parent cannot cover it); `tasks_guard` allows replacing
+   `budget_id` only on FAILED/TIMED_OUT → READY with a closed old and an open new budget of the same parent. BLOCKED
+   keeps its open budget.
+3. **DB role/lease re-check on every task-engine table (ADR-0015).**
+   - budgets: the runtime role updates only the root, as a human owner/admin (limits, CLOSED, EXHAUSTED → OPEN);
+     child status and EXHAUSTED change only on the definer path (`budgets_guard` now SECURITY INVOKER so it can tell
+     the paths apart).
+   - reservations: USAGE only by the system or the CURRENT lease holder of the attempt, on that task's budget;
+     CHILD_BUDGET by the system or a task writer; USAGE settlement by the system or its creator; CHILD_BUDGET
+     settlement definer-only. usage_records: one per COMMITTED reservation of the caller, amounts must match; an
+     overrun record (actual > estimate) makes a definer trigger mark the budget EXHAUSTED.
+   - tasks: `tasks_guard` admits the engine/system path, the current lease holder (ASSIGNED → RUNNING/RECOVERING/FAILED,
+     RUNNING → VERIFYING/WAITING/RECOVERING/BLOCKED/FAILED, RECOVERING → QUEUED; never epoch, attempt count, budget or
+     a result outside VERIFYING) and task writers (submit, cancel, retry only). Everything else: `42501`.
+   - attempts: no runtime-role INSERT; `jinxed.lease_acquire()` (definer, worker/system only) checks ACTIVE + kill
+     switch + `max_parallel` + a usable budget (tokens AND cost) and inserts the attempt with a DB-generated token.
+     Non-holders may only close an attempt whose holder is already fenced; lease extensions are capped at 1 h.
+   - history and events: `task_transitions`, `outbox`, `message_receipts` and the engine's `project_events` are
+     written only by SECURITY DEFINER triggers from the actual row change (`tasks_history`, `delegations_history`,
+     `agent_messages_history`, `budgets_history`); the runtime role has no INSERT on them, so history cannot be
+     pre-inserted (the former 23505 jam) and events cannot be forged. Consumers additionally dead-letter an envelope
+     whose type does not belong to the subject's stream (`TYPE_STREAM_MISMATCH`) and the task projection only applies
+     an event that matches a canonical transition row.
+   - quarantined_results: the caller's own identity and the task's true current token; agent_messages: sender =
+     `principal:<caller>`, sent from the attempt the caller currently holds; updates only by the system or the
+     recipient's lease holder (ACKNOWLEDGED).
+4. **Tick resilience.** Each tick item runs in its own savepoint (`skipped` counter); expired leases are claimed with
+   attempt and task together (`FOR UPDATE OF a, t SKIP LOCKED`), the verify/complete step uses `SKIP LOCKED`, and a
+   concurrently changed task is left to the next tick. The scheduler relays a project's outbox even when its tick
+   failed. QUEUED tasks whose budget can no longer fund an attempt fail `BUDGET_EXCEEDED` in the tick.
+5. **Cost limit.** "Usable" = OPEN, tokens left, and cost left when the cost limit is positive (a cost limit of 0 means
+   zero-cost calls only; the guarded reservation still refuses any cost). Used by acquire and the policy view.
+6. **Inbox dedup** is keyed by (consumer, organization, project, message id).

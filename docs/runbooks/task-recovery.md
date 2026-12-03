@@ -13,10 +13,15 @@ On start it connects to NATS (fails fast without credentials), ensures the strea
 every `JINXED_SCHEDULER_TICK_MS` (default 1000 ms). Each tick, per due project (own RLS scope):
 
 - expires leases past `lease_expires_at` (attempt LOST, epoch bumped, task retried or failed per taxonomy);
-- times out tasks past `deadline_at` (TIMED_OUT, holder fenced);
+- times out tasks past `deadline_at` (TIMED_OUT, holder fenced; the subtree is settled and its budget closed);
+- fails QUEUED tasks whose budget can no longer fund an attempt (`BUDGET_EXCEEDED`);
 - promotes READY → QUEUED when dependencies are complete; blocks dependents of failed tasks;
 - runs the deterministic acceptance check and completion;
-- expires undelivered messages; relays the project's PENDING outbox rows.
+- expires undelivered messages; relays the project's PENDING outbox rows — even when the project's tick failed.
+
+Each tick item runs in its own savepoint: a task whose step keeps failing is counted in `skipped` (scheduler log
+`scheduler.tick`) and left for the next tick; it never blocks the other tasks or the relay. Find it with the query
+in §2 (`skipped` > 0 on every tick for the same project) and inspect that task's latest error in the scheduler log.
 
 Nothing else is needed after a crash: rows committed before the crash are relayed by the next tick; messages
 redelivered by JetStream are de-duplicated by `jinxed.inbox_dedup` (proven by `tests/chaos/crash-recovery.test.ts`).
@@ -40,6 +45,21 @@ No action: the lease expires after its TTL, the next tick marks the attempt LOST
 (LEASE_LOST is auto-retryable within `max_retries`). The old holder's token is stale for every later write; a late
 result is quarantined (`jinxed.quarantined_results`), never applied. To stop a task immediately instead, cancel it
 (`POST /api/v1/projects/{id}/tasks/{taskId}/cancel` with `If-Match`) — the epoch bump fences the holder at once.
+
+## 3b. Budgets after settlement
+
+A settled task (COMPLETED/CANCELLED/FAILED/TIMED_OUT) has its subtree cancelled and its budget CLOSED, and the parent
+was charged exactly what was consumed (ADR-0019 amendments). A manual retry of a FAILED/TIMED_OUT task re-funds a
+fresh budget from the same parent; `402 BUDGET_EXCEEDED` means the parent (project) budget cannot cover it — raise
+the project limit (owner/admin) or create a smaller task.
+
+```sql
+-- must always be empty (DB invariants): open reservations or open child budgets under a closed budget
+SELECT r.id FROM jinxed.budget_reservations r JOIN jinxed.budgets b ON b.id = r.budget_id
+WHERE r.status = 'RESERVED' AND b.status = 'CLOSED';
+SELECT c.id FROM jinxed.budgets c JOIN jinxed.budgets p ON p.id = c.parent_budget_id
+WHERE c.status <> 'CLOSED' AND p.status = 'CLOSED';
+```
 
 ## 4. Stop everything in a project
 
