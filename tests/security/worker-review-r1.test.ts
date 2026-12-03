@@ -403,7 +403,7 @@ describe('MINOR 6: session rotation before expiry; a 401 is a lost lease / lost 
     await short?.close();
   });
 
-  it('run() rotates a session that would expire during the next attempt; the old secret is dead', async () => {
+  it('run() rotates a session that would expire during the next attempt (once); the old secret is dead', async () => {
     const P = await projectWithBudget(short, 'WP05 r1 rotate');
     const w = await startWorker(short, await issueToken(short, P), { name: 'r1-rotate' });
     expect(w.client.sessionRemainingMs).toBeLessThanOrEqual(60_000);
@@ -414,10 +414,15 @@ describe('MINOR 6: session rotation before expiry; a 401 is a lost lease / lost 
         [w.workerId],
       );
     expect(await sessions()).toEqual([{ revoked: false }]);
-    // maxRunMs 60 s + 3 x ttl 30 s > the 60 s session: rotation is due before the first acquire.
+    // maxRunMs 60 s + 3 x ttl 30 s > the 60 s session: the headroom is capped at 2/3 of the lifetime, so run()
+    // rotates once ~20 s after enrollment (not on every poll), well before expiry.
     const ctl = new AbortController();
     const run = w.agent.run(ctl.signal);
-    await waitFor(async () => (await sessions()).length === 2, 10_000);
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(await sessions()).toEqual([{ revoked: false }]); // not rotated on every poll
+    await waitFor(async () => (await sessions()).length === 2, 30_000, 250);
+    await new Promise((r) => setTimeout(r, 1000));
+    expect((await sessions()).length).toBe(2); // exactly one rotation
     ctl.abort();
     w.agent.stop();
     await run;

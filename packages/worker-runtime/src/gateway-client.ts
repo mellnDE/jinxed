@@ -125,13 +125,16 @@ export class WorkerGatewayClient {
 
   /**
    * Rotates the session before it expires (review round 1, MINOR 6): when less than a third of its lifetime — or
-   * less than `minRemainingMs` (the longest attempt that may start now) — is left. Call between attempts only, so
+   * less than `minRemainingMs` (the longest attempt that may start now; capped at 2/3 of the lifetime) — is left. Call between attempts only, so
    * no in-flight request uses the secret being revoked.
    */
   async rotateIfDue(minRemainingMs = 0): Promise<boolean> {
     if (!this.#session || this.#sessionExpiresAt === 0) return false;
     const left = this.sessionRemainingMs;
-    if (left > Math.max(this.#sessionLifetimeMs / 3, minRemainingMs)) return false;
+    // The requested headroom is capped at 2/3 of the lifetime: a session shorter than the longest attempt is still
+    // rotated at most once per third of its lifetime (never on every poll; review round 2).
+    const life = this.#sessionLifetimeMs;
+    if (left > Math.max(life / 3, Math.min(minRemainingMs, (2 * life) / 3))) return false;
     await this.rotateSession();
     return true;
   }
