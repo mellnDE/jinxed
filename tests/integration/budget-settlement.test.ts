@@ -9,9 +9,11 @@ import {
   requireTask,
   reserve,
   setProjectBudget,
+  TaskEngine,
   type Lease,
   type TaskRow,
 } from '@jinxed/task-engine';
+import { createLogger } from '@jinxed/observability';
 import { createTestApi, type TestApi } from '../support/api';
 import { activeProject } from '../support/governance';
 import {
@@ -248,7 +250,10 @@ describe('BLOCKER 1: completing a parent settles its optional children before it
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       return seed % k;
     };
-    for (let round = 0; round < 4; round++) {
+    // Round 2 (MINOR 6): spends must actually happen, otherwise the per-step bound holds by construction.
+    let roundsWithSpend = 0;
+    const ROUNDS = 4;
+    for (let round = 0; round < ROUNDS; round++) {
       const limit = 2000 + rnd(3000);
       const pid = await project(limit, 0, { maxParallel: 8, maxSubtasks: 8 });
       const tasks: TaskRow[] = [];
@@ -287,11 +292,15 @@ describe('BLOCKER 1: completing a parent settles its optional children before it
             await tick(pid);
             const l = await inScope(pool, agent, pid, (s) => engine.acquire(s, { ttlSeconds: 60 }));
             if (l) {
-              await inScope(pool, agent, pid, (s) => engine.start(s, l));
+              const started = await inScope(pool, agent, pid, (s) => engine.start(s, l));
               leases.set(l.taskId, l);
+              await spend(pid, agent, l, started, 1 + rnd(100));
             }
-          } else if (op === 3 && leases.has(pick.id) && pick.state === 'RUNNING') {
-            await spend(pid, agent, leases.get(pick.id)!, pick, 1 + rnd(150));
+          } else if (op === 3) {
+            // spend on a RANDOM RUNNING leased task (not only when the random pick happens to be one)
+            const running = tasks.filter((t) => leases.has(t.id) && t.state === 'RUNNING');
+            const t = running.length ? running[rnd(running.length)]! : null;
+            if (t) await spend(pid, agent, leases.get(t.id)!, t, 1 + rnd(150));
           } else if (op === 4 && leases.has(pick.id) && pick.state === 'RUNNING') {
             await inScope(pool, agent, pid, (s) =>
               engine.reportSuccess(s, leases.get(pick.id)!, { output: {}, criteria: [true, true] }),
@@ -339,7 +348,9 @@ describe('BLOCKER 1: completing a parent settles its optional children before it
       expect(r.reserved).toBe(0);
       expect(r.consumed).toBe(Number(spent!.n));
       expect(r.consumed).toBeLessThanOrEqual(r.limit);
+      if (Number(spent!.n) > 0) roundsWithSpend++;
     }
+    expect(roundsWithSpend).toBeGreaterThanOrEqual(ROUNDS - 1);
   }, 120_000);
 });
 
@@ -523,9 +534,26 @@ describe('MINOR 4 + MAJOR 2c: concurrent ticks and a poisoned task never break t
          reason, actor_id) VALUES ($1, $2, $3, 'READY', 'QUEUED', $4, 'PLANTED', $5)`,
       [ACME, pid, bad.id, bad.version + 1, ALICE],
     );
-    const r = await tick(pid);
+    // MINOR 4 (round 2): the skipped item is logged (redacting logger) with step, task id and error code
+    const lines: string[] = [];
+    const logged = new TaskEngine({
+      retry: { baseDelayMs: 1, maxDelayMs: 5 },
+      logger: createLogger({ level: 'warn', sink: (l) => lines.push(l) }),
+    });
+    const r = await asSystem(pool, pid, (s) => logged.tick(s));
     expect(r.skipped).toBe(1);
     expect(r.promoted).toBe(1);
+    expect(lines.map((l) => JSON.parse(l) as Record<string, unknown>)).toEqual([
+      expect.objectContaining({
+        level: 'warn',
+        msg: 'task_engine.tick_item_failed',
+        projectId: pid,
+        step: 'promote',
+        taskId: bad.id,
+        code: '23505',
+        err: expect.objectContaining({ message: expect.any(String) }),
+      }),
+    ]);
     expect((await task(pid, good.id)).state).toBe('QUEUED');
     expect((await task(pid, bad.id)).state).toBe('READY');
     // the scheduler loop (tick + relay) still publishes the project's committed events
