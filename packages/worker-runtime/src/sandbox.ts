@@ -39,6 +39,8 @@ export interface SandboxRunContext {
 
 export interface Sandbox {
   readonly kind: string;
+  /** Binds the sandbox to the enrolled worker id (backends that label their resources require it before `run`). */
+  bind?(workerId: string): void;
   run(spec: SandboxSpec, ctx?: SandboxRunContext): Promise<SandboxResult>;
 }
 

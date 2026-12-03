@@ -43,6 +43,7 @@ export async function createWorkerTestEnv(): Promise<WorkerTestEnv> {
     toolsDir,
     async close() {
       await api.close();
+      await new WorkspaceManager(root).init(); // unmounts leftover tmpfs workspaces below root
       await rm(root, { recursive: true, force: true });
     },
   };
@@ -155,10 +156,14 @@ export async function startWorker(
   const client = opts.client ?? new WorkerGatewayClient(env.baseUrl);
   const e = await client.enroll(token, opts.name ?? 'test-worker', { harness: 'fake' });
   const handles = new HandleRegistry();
-  const workspaces = new WorkspaceManager(join(env.root, `ws-${e.workerId}`));
+  const workspaces = new WorkspaceManager(join(env.root, `ws-${e.workerId}`), {
+    quotaBytes: 64 * 1024 * 1024,
+  });
   await workspaces.init();
+  const sandbox = opts.sandbox ?? new ContainerSandbox({ group: 'jinxed-tests' });
+  sandbox.bind?.(e.workerId);
   const harness = new FakeHarness({
-    sandbox: opts.sandbox ?? new ContainerSandbox({ hostLabel: 'jinxed-tests' }),
+    sandbox,
     handles,
     toolsDir: env.toolsDir,
     limits: { wallMs: opts.limits?.wallMs ?? 20_000 },
@@ -208,7 +213,7 @@ export async function runningSandboxes(): Promise<string[]> {
       '--filter',
       'label=jinxed.sandbox=1',
       '--filter',
-      'label=jinxed.sandbox.host=jinxed-tests',
+      'label=jinxed.sandbox.group=jinxed-tests',
     ],
     { encoding: 'utf8' },
   );

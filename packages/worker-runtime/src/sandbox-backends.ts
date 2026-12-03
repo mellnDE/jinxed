@@ -1,5 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
+import { promises as fsp, readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { posix } from 'node:path';
 import {
   SandboxSpecError,
@@ -138,11 +140,80 @@ export interface ContainerSandboxOptions {
   docker?: string;
   pidsLimit?: number;
   /**
-   * Stable label of this worker host (e.g. the worker name): containers carry it so that `reapOrphans` can remove
-   * sandboxes left behind by a crashed worker process on restart.
+   * Informational grouping label (e.g. the operator's worker name). It is NOT an identity: reaping never trusts it
+   * alone (see `reapOrphans`). Tests filter their containers by it.
    */
-  hostLabel?: string;
+  group?: string;
+  /** Largest single file a sandboxed process may write (`--ulimit fsize`, bytes). Default 64 MiB. */
+  maxFileBytes?: number;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Process-instance identity (ADR-0020 §orphan reaping, review round 1 MINOR 7). A worker PROCESS is identified by
+// boot id + pid namespace + pid + process start time: pids are reused, start times within one boot are not. Only an
+// instance on the SAME kernel boot, the SAME pid namespace and the SAME host name can be proven dead; anything else
+// is treated as alive (fail closed: never remove containers of an instance we cannot see).
+
+const BOOT_ID_RE = /^[0-9a-f-]{36}$/;
+
+function readBootId(): string | null {
+  try {
+    const b = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    return BOOT_ID_RE.test(b) ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+function readPidNs(): string | null {
+  try {
+    const m = /^pid:\[(\d+)\]$/.exec(readlinkSync('/proc/self/ns/pid'));
+    return m ? m[1]! : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Field 22 (starttime, clock ticks since boot) of /proc/<pid>/stat; null when the process does not exist. */
+export function processStartTime(pid: number): string | null {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // comm (field 2) may contain spaces/parens: split after the LAST ')'.
+    const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const v = rest[19]; // fields 3.. → index 0 is field 3, so field 22 is index 19
+    return v && /^\d+$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+const OWNER_RE = /^([0-9a-f-]{36})\.(\d+)\.(\d+)\.(\d+)\.([a-z0-9][a-z0-9.-]{0,62})$/;
+
+/** Owner label of the current process: `<boot_id>.<pidns>.<pid>.<starttime>.<hostname>`, or null if unprovable. */
+export function currentOwner(pid = process.pid): string | null {
+  const boot = readBootId();
+  const ns = readPidNs();
+  const start = processStartTime(pid);
+  const host = hostname().toLowerCase();
+  if (!boot || !ns || !start || !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(host)) return null;
+  return `${boot}.${ns}.${pid}.${start}.${host}`;
+}
+
+/**
+ * Liveness of the worker process named by an owner label: 'dead' ONLY when it provably ran on this boot / pid
+ * namespace / host and its pid is gone or now belongs to a different process; otherwise 'alive' or 'unknown'.
+ */
+export function ownerLiveness(owner: string): 'alive' | 'dead' | 'unknown' {
+  const m = OWNER_RE.exec(owner);
+  if (!m) return 'unknown';
+  const [, boot, ns, pid, start, host] = m;
+  if (boot !== readBootId() || ns !== readPidNs() || host !== hostname().toLowerCase())
+    return 'unknown';
+  const now = processStartTime(Number(pid));
+  return now === start ? 'alive' : 'dead';
+}
+
+const WORKER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Tier `container` (T2): one throw-away Docker container per run — no network namespace connectivity
@@ -156,14 +227,22 @@ export class ContainerSandbox implements Sandbox {
   readonly #image: string;
   readonly #docker: string;
   readonly #pids: number;
-  readonly #host: string;
+  readonly #group: string;
+  readonly #maxFileBytes: number;
+  /** Unique per sandbox object (one per worker process): 128 random bits. */
+  readonly instanceId = randomBytes(16).toString('hex');
+  #owner: string | null = currentOwner();
+  #workerId: string | null = null;
   constructor(opts: ContainerSandboxOptions = {}) {
     this.#image = opts.image ?? DEFAULT_SANDBOX_IMAGE;
     this.#docker = opts.docker ?? 'docker';
     this.#pids = opts.pidsLimit ?? 64;
-    this.#host = opts.hostLabel ?? 'default';
-    if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(this.#host))
-      throw new SandboxSpecError('HOST_LABEL_INVALID');
+    this.#group = opts.group ?? 'default';
+    this.#maxFileBytes = opts.maxFileBytes ?? 64 * 1024 * 1024;
+    if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(this.#group))
+      throw new SandboxSpecError('GROUP_LABEL_INVALID');
+    if (!Number.isInteger(this.#maxFileBytes) || this.#maxFileBytes < 4096)
+      throw new SandboxSpecError('MAX_FILE_BYTES_INVALID');
     if (!/^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/.test(this.#image)) {
       throw new SandboxSpecError('IMAGE_NOT_PINNED');
     }
@@ -178,7 +257,6 @@ export class ContainerSandbox implements Sandbox {
     return r.status === 0;
   }
 
-  /** Removes containers of THIS worker host left behind by a crashed worker process (call at start-up). */
   async #removeAndWait(name: string): Promise<void> {
     const until = Date.now() + 20_000;
     for (;;) {
@@ -192,24 +270,84 @@ export class ContainerSandbox implements Sandbox {
     }
   }
 
+  /** Binds the sandbox to the enrolled worker id (labels every container; required before `run`). */
+  bind(workerId: string): void {
+    if (!WORKER_ID_RE.test(workerId)) throw new SandboxSpecError('WORKER_ID_INVALID');
+    if (this.#workerId && this.#workerId !== workerId) throw new SandboxSpecError('ALREADY_BOUND');
+    this.#workerId = workerId;
+  }
+
+  /** The labels a container of this instance carries (exported for tests). */
+  labels(): Record<string, string> {
+    return {
+      'jinxed.sandbox': '1',
+      'jinxed.sandbox.worker': this.#workerId ?? 'unbound',
+      'jinxed.sandbox.instance': this.instanceId,
+      'jinxed.sandbox.owner': this.#owner ?? 'unknown',
+      'jinxed.sandbox.group': this.#group,
+    };
+  }
+
+  /**
+   * Removes sandbox containers left behind by a DEAD worker process (call after `bind`, before taking work).
+   * A container is removed only when ALL hold: it is a jinxed sandbox of this group or of this worker id, it is not
+   * this instance's own, and its owner process is provably dead (same boot, pid namespace and host; pid gone or
+   * reused — `ownerLiveness`). Containers of any live or unverifiable instance are never touched. Group scope is
+   * needed because a restarted worker process re-enrolls with a NEW worker id (ADR-0020).
+   */
   reapOrphans(): number {
-    const ls = spawnSync(
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    const filters = [`label=jinxed.sandbox.group=${this.#group}`];
+    if (this.#workerId) filters.push(`label=jinxed.sandbox.worker=${this.#workerId}`);
+    for (const f of filters) {
+      const ls = spawnSync(
+        this.#docker,
+        [
+          'ps',
+          '--all',
+          '--quiet',
+          '--no-trunc',
+          '--filter',
+          'label=jinxed.sandbox=1',
+          '--filter',
+          f,
+        ],
+        { encoding: 'utf8', timeout: 15_000 },
+      );
+      for (const l of (ls.stdout ?? '').split('\n')) {
+        const id = l.trim();
+        if (/^[0-9a-f]{12,64}$/.test(id) && !seen.has(id)) {
+          seen.add(id);
+          ids.push(id);
+        }
+      }
+    }
+    if (ids.length === 0) return 0;
+    const insp = spawnSync(
       this.#docker,
-      [
-        'ps',
-        '--all',
-        '--quiet',
-        '--filter',
-        'label=jinxed.sandbox=1',
-        '--filter',
-        `label=jinxed.sandbox.host=${this.#host}`,
-      ],
+      ['container', 'inspect', '--format', '{{.Id}} {{json .Config.Labels}}', ...ids],
       { encoding: 'utf8', timeout: 15_000 },
     );
-    const ids = (ls.stdout ?? '').split('\n').filter((l) => /^[0-9a-f]{12,64}$/.test(l.trim()));
-    if (ids.length > 0)
-      spawnSync(this.#docker, ['rm', '--force', ...ids], { stdio: 'ignore', timeout: 30_000 });
-    return ids.length;
+    const dead: string[] = [];
+    for (const line of (insp.stdout ?? '').split('\n')) {
+      const sp = line.indexOf(' ');
+      if (sp < 0) continue;
+      const id = line.slice(0, sp);
+      let labels: Record<string, string>;
+      try {
+        labels = JSON.parse(line.slice(sp + 1)) as Record<string, string>;
+      } catch {
+        continue;
+      }
+      if (!labels || labels['jinxed.sandbox'] !== '1') continue;
+      if (labels['jinxed.sandbox.instance'] === this.instanceId) continue;
+      if (ownerLiveness(labels['jinxed.sandbox.owner'] ?? '') !== 'dead') continue;
+      dead.push(id);
+    }
+    if (dead.length > 0)
+      spawnSync(this.#docker, ['rm', '--force', ...dead], { stdio: 'ignore', timeout: 30_000 });
+    return dead.length;
   }
 
   /** The docker argv for a run (exported for tests that assert the hardening flags). */
@@ -227,10 +365,7 @@ export class ContainerSandbox implements Sandbox {
       'never',
       '--name',
       name,
-      '--label',
-      'jinxed.sandbox=1',
-      '--label',
-      `jinxed.sandbox.host=${this.#host}`,
+      ...Object.entries(this.labels()).flatMap(([k, v]) => ['--label', `${k}=${v}`]),
       // tini as PID 1: signals and the in-container `timeout` work, zombies are reaped.
       '--init',
       '--network',
@@ -254,6 +389,10 @@ export class ContainerSandbox implements Sandbox {
       `cpu=${cpuSeconds}:${cpuSeconds}`,
       '--ulimit',
       'core=0:0',
+      // Bounds every single file written (workspace included); the workspace as a whole is a size-limited tmpfs
+      // mounted by the WorkspaceManager (ADR-0020 §workspace limits).
+      '--ulimit',
+      `fsize=${this.#maxFileBytes}:${this.#maxFileBytes}`,
       '--ipc',
       'none',
       '--tmpfs',
@@ -276,6 +415,8 @@ export class ContainerSandbox implements Sandbox {
 
   async run(spec: SandboxSpec, ctx?: SandboxRunContext): Promise<SandboxResult> {
     const c = checkCommon(spec, ctx);
+    // Unbound containers could not be attributed to a worker for reaping: refuse (fail closed).
+    if (!this.#workerId) throw new SandboxSpecError('SANDBOX_NOT_BOUND');
     if (/[,=]/.test(c.workspaceDir) || (c.toolsDir && /[,=]/.test(c.toolsDir))) {
       throw new SandboxSpecError('MOUNT_PATH_INVALID');
     }
@@ -309,29 +450,64 @@ export class ContainerSandbox implements Sandbox {
 export interface ProcessSandboxOptions {
   /** Absolute path of the node binary used for argv[0] === 'node' (default: the worker's own). */
   nodePath?: string;
+  /** Per-run uids are drawn from [uidBase, uidBase + uidCount). Default 600000 / 65536 (no real accounts there). */
+  uidBase?: number;
+  uidCount?: number;
+  /** RLIMIT_NPROC of the run's uid (per uid, so per run). Default 64. */
+  nproc?: number;
 }
 
 /**
  * Tier `process` (T1): a child process in a NEW, empty network namespace (`unshare --net`, loopback only), switched to
- * the unprivileged user with `no_new_privs` and no supplementary groups (`setpriv`), with rlimits (`prlimit`: address
- * space, CPU seconds, file size, core dumps, process count) in its own process group (the whole group is killed).
- * The environment is exactly the spec's allowlist. Requires root on Linux (namespaces + uid switch); otherwise
- * `SandboxUnavailable` (fail closed).
- * Gaps (ADR-0020): NO filesystem isolation beyond Unix permissions — the agent can read world-readable host files. Tasks
- * default to `min_sandbox_tier = container`, so a process-tier worker can lease only tasks explicitly marked `process`.
+ * a FRESH PER-RUN uid (random, from a reserved range) with `no_new_privs` and no supplementary groups (`setpriv`), with
+ * rlimits (`prlimit`: address space, CPU seconds, file size, core dumps, open files, process count) in its own process
+ * group. Termination kills the process group AND every process of the run's uid (`kill -KILL -1` executed as that uid),
+ * so children that escaped the group with `setsid` die too. The environment is exactly the spec's allowlist. Requires
+ * root on Linux (namespaces + uid switch); otherwise `SandboxUnavailable` (fail closed).
+ * Gaps (ADR-0020): NO filesystem isolation beyond Unix permissions — the agent can read world-readable host files; no
+ * cgroup memory accounting (address-space rlimit only). Tasks default to `min_sandbox_tier = container`, so a
+ * process-tier worker can lease only tasks explicitly marked `process`.
  */
 export class ProcessSandbox implements Sandbox {
   readonly kind = 'process';
   readonly #node: string;
-  readonly #bins: { unshare: string; setpriv: string; prlimit: string; timeout: string } | null;
+  readonly #uidBase: number;
+  readonly #uidCount: number;
+  readonly #nproc: number;
+  readonly #bins: {
+    unshare: string;
+    setpriv: string;
+    prlimit: string;
+    timeout: string;
+    kill: string;
+  } | null;
   constructor(opts: ProcessSandboxOptions = {}) {
     this.#node = opts.nodePath ?? process.execPath;
+    this.#uidBase = opts.uidBase ?? 600_000;
+    this.#uidCount = opts.uidCount ?? 65_536;
+    this.#nproc = opts.nproc ?? 64;
+    if (
+      !Number.isInteger(this.#uidBase) ||
+      !Number.isInteger(this.#uidCount) ||
+      this.#uidBase < 100_000 ||
+      this.#uidCount < 1 ||
+      this.#uidBase + this.#uidCount > 2 ** 31 ||
+      !Number.isInteger(this.#nproc) ||
+      this.#nproc < 4
+    ) {
+      throw new SandboxSpecError('PROCESS_TIER_OPTIONS_INVALID');
+    }
     const unshare = which('unshare');
     const setpriv = which('setpriv');
     const prlimit = which('prlimit');
     const timeout = which('timeout');
+    const kill = ['/usr/bin/kill', '/bin/kill'].find(
+      (k) => spawnSync(k, ['-l'], { stdio: 'ignore', timeout: 5000 }).status === 0,
+    );
     this.#bins =
-      unshare && setpriv && prlimit && timeout ? { unshare, setpriv, prlimit, timeout } : null;
+      unshare && setpriv && prlimit && timeout && kill
+        ? { unshare, setpriv, prlimit, timeout, kill }
+        : null;
   }
 
   static available(): boolean {
@@ -351,7 +527,12 @@ export class ProcessSandbox implements Sandbox {
     return arg;
   }
 
-  argv(spec: SandboxSpec, ctx: SandboxRunContext): string[] {
+  /** A fresh uid for one run (random within the reserved range). */
+  pickUid(): number {
+    return this.#uidBase + randomInt(this.#uidCount);
+  }
+
+  argv(spec: SandboxSpec, ctx: SandboxRunContext, uid: number = this.pickUid()): string[] {
     const cmd = spec.argv.map((a, i) => (i === 0 && a === 'node' ? this.#node : this.#map(a, ctx)));
     const cpuSeconds = Math.max(1, Math.ceil(spec.limits.cpuMs / 1000));
     // V8 reserves large virtual ranges: the address-space cap is the memory limit plus a fixed allowance.
@@ -362,8 +543,8 @@ export class ProcessSandbox implements Sandbox {
       '--net',
       '--',
       b.setpriv,
-      `--reuid=${UNPRIVILEGED}`,
-      `--regid=${UNPRIVILEGED}`,
+      `--reuid=${uid}`,
+      `--regid=${uid}`,
       '--clear-groups',
       '--no-new-privs',
       '--',
@@ -373,6 +554,7 @@ export class ProcessSandbox implements Sandbox {
       '--fsize=67108864',
       '--core=0',
       '--nofile=256',
+      `--nproc=${this.#nproc}`,
       '--',
       // Hard wall clock independent of the supervising worker (survives a worker crash).
       b.timeout,
@@ -382,12 +564,28 @@ export class ProcessSandbox implements Sandbox {
     ];
   }
 
+  /** SIGKILLs every process of `uid` (kill(-1) as that uid: atomic w.r.t. fork), twice for good measure. */
+  killUid(uid: number): void {
+    const b = this.#bins;
+    if (!b) return;
+    for (let i = 0; i < 2; i++) {
+      spawnSync(
+        b.setpriv,
+        [`--reuid=${uid}`, `--regid=${uid}`, '--clear-groups', '--', b.kill, '-9', '-1'],
+        { stdio: 'ignore', timeout: 5000, env: {} },
+      );
+    }
+  }
+
   async run(spec: SandboxSpec, ctx?: SandboxRunContext): Promise<SandboxResult> {
     const c = checkCommon(spec, ctx);
     if (process.platform !== 'linux' || process.getuid?.() !== 0) {
       throw new SandboxUnavailable('PROCESS_TIER_REQUIRES_ROOT_ON_LINUX');
     }
-    const argv = this.argv(spec, c);
+    const uid = this.pickUid();
+    // The run's uid owns its workspace (and nothing else on the host).
+    await chownTree(c.workspaceDir, uid);
+    const argv = this.argv(spec, c, uid);
     const child = spawn(this.#bins!.unshare, argv, {
       cwd: posix.join(c.workspaceDir, spec.cwd),
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -401,7 +599,42 @@ export class ProcessSandbox implements Sandbox {
       } catch {
         child.kill('SIGKILL');
       }
+      this.killUid(uid); // setsid escapees
     };
-    return result(await supervise(child, spec, c, kill));
+    const s = await supervise(child, spec, c, kill);
+    // Always: nothing of this run may outlive it (background / setsid children included).
+    this.killUid(uid);
+    return result(s);
   }
+}
+
+/** lchown of a directory tree (never follows symlinks; stays on the tree's device). */
+async function chownTree(dir: string, uid: number): Promise<void> {
+  const root = await fsp.lstat(dir);
+  const walk = async (p: string): Promise<void> => {
+    const st = await fsp.lstat(p);
+    if (st.dev !== root.dev) return;
+    await fsp.lchown(p, uid, uid);
+    if (st.isDirectory()) {
+      for (const n of await fsp.readdir(p)) await walk(posix.join(p, n));
+    }
+  };
+  await walk(dir);
+}
+
+/** Pids of all LIVE processes (zombies excluded: already dead, awaiting reaping) whose real uid is `uid`. */
+export function pidsOfUid(uid: number): number[] {
+  const out: number[] = [];
+  for (const d of readdirSync('/proc')) {
+    if (!/^\d+$/.test(d)) continue;
+    try {
+      const status = readFileSync(`/proc/${d}/status`, 'utf8');
+      const m = /^Uid:\s+(\d+)/m.exec(status);
+      const zombie = /^State:\s+[ZX]/m.test(status);
+      if (m && Number(m[1]) === uid && !zombie) out.push(Number(d));
+    } catch {
+      // gone
+    }
+  }
+  return out;
 }
