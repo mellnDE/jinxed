@@ -10,7 +10,7 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                   |
 | WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                   |
 | WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)         |
-| WP-04 | Durable task engine, bus, budget           | REVIEW                       | G04        | see “WP-04 evidence”; awaiting independent review      |
+| WP-04 | Durable task engine, bus, budget           | REVIEW                       | G04        | round-1 fixes done (see “WP-04 evidence”); re-review   |
 | WP-05 | Worker runtime + FakeHarness               | TODO                         | G05        |                                                        |
 | WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials |
 | WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                        |
@@ -208,4 +208,7 @@ ADR-0019 "Amendments — review round 1".
 | MINOR 6 NATS identities / inbox scope       | dev config: `jinxed_consumer` (pull + ack only) vs control/relay; inbox PK incl. org/project                                                                                                                                                                                                                                          | `bus.test.ts` › round 1 (MINOR 6) ×2                                                                      |
 | MINOR 7 allowlist                           | whole-file entry → the single JetStream fetch line, counted exactly once                                                                                                                                                                                                                                                              | `tests/security/no-real-integrations.test.ts`                                                             |
 
-Round-1 `ci:check`: see evidence line below.
+Round-1 `pnpm ci:check` **exit 0** at `b6d2003` (clean tree): `docs/evidence/ci-check-b6d2003e9637.json`,
+`smoke-dist-b6d2003e9637.json`, `audit-verify-b6d2003e9637.json` (unit 629, contracts 24, integration 79, isolation 65,
+security 79, adversarial 5, chaos 4; load/e2e/live NOT_RUN). Commits: `10010f1` (0012 + engine), `2b1673e` (0012
+grant), `b0c2bd2` (tests + NATS dev identities), `b6d2003` (docs).

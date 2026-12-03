@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-03 (WP-04 implemented → REVIEW; ci:check exit 0 at cefe09f).
+Last updated: 2026-12-03 (WP-04 review round-1 fixes done → REVIEW; ci:check exit 0 at b6d2003).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -22,14 +22,17 @@ Last updated: 2026-12-03 (WP-04 implemented → REVIEW; ci:check exit 0 at cefe0
 | WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
 | WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
 | WP-03 Security foundation    | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
-| WP-04 Task engine/bus/budget | REVIEW                      | migration 0011, ADR-0019; ci:check exit 0 at cefe09f; awaiting independent review               |
+| WP-04 Task engine/bus/budget | REVIEW                      | round-1 fixes (0012) done; ci:check exit 0 at b6d2003; awaiting re-review                       |
 | WP-05 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-04 implemented (commits 3fb793e..cefe09f + status commit); next: independent review of WP-04. Gaps for WP-05:
+- WP-04 review round 1 (CHANGES_REQUIRED) fixed: migration 0012 + engine (10010f1, 2b1673e), tests (b0c2bd2), docs
+  (b6d2003) + evidence commit; finding → fix → test table in docs/implementation-status.md. Next: independent
+  re-review of WP-04. Residual (documented): non-member agent can claim a lease via lease_acquire until WP-05 worker
+  binding; runtime consumers still use the control NATS identity. Gaps for WP-05:
   worker↔project binding + lease issuance over the worker protocol; WP-08 replaces the self-reported acceptance check.
-- Editing migration 0011 before review sign-off requires recreating the dev DB (drop/create, `db:migrate`, `db:seed:test`).
+- Editing migrations 0011/0012 before review sign-off requires recreating the dev DB (drop/create, `db:migrate`, `db:seed:test`).
 - Open (documented, not blocking G03; WP-05/WP-10 obligations): case-sensitive resource ids (WP-10 canonicalisation); per-task A/B zone exclusivity + runtime-bound session/zone (WP-05, ADR-0018);
   read-only denial audit is not fail-closed (logged); production KMS/WORM/scanner/secret backend (operator).
 - After a container/worker restart: `dockerd &`, then `pnpm infra:up`, `pnpm db:migrate`. SeaweedFS needs
