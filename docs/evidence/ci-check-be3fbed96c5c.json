@@ -1,0 +1,145 @@
+{
+  "kind": "ci-check",
+  "commit": "be3fbed96c5c063aa0f2115928b2d314a735388e",
+  "workingTreeDirty": false,
+  "node": "v22.23.5",
+  "finishedAt": "2026-12-03T07:25:00.691Z",
+  "overall": "PASSED",
+  "results": [
+    {
+      "name": "format",
+      "command": "pnpm format:check",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:17.128Z",
+      "durationMs": 3846
+    },
+    {
+      "name": "lint",
+      "command": "pnpm lint",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:20.974Z",
+      "durationMs": 3515
+    },
+    {
+      "name": "typecheck",
+      "command": "pnpm typecheck",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:24.489Z",
+      "durationMs": 5333
+    },
+    {
+      "name": "secrets-scan",
+      "command": "pnpm secrets:scan",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:29.822Z",
+      "durationMs": 589
+    },
+    {
+      "name": "test:unit",
+      "command": "pnpm test:unit",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:30.411Z",
+      "durationMs": 4096
+    },
+    {
+      "name": "test:contracts",
+      "command": "pnpm test:contracts",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:34.507Z",
+      "durationMs": 1795
+    },
+    {
+      "name": "test:integration",
+      "command": "pnpm test:integration",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:36.302Z",
+      "durationMs": 19507
+    },
+    {
+      "name": "test:isolation",
+      "command": "pnpm test:isolation",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:23:55.809Z",
+      "durationMs": 14288
+    },
+    {
+      "name": "test:security",
+      "command": "pnpm test:security",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:24:10.097Z",
+      "durationMs": 12566
+    },
+    {
+      "name": "test:adversarial",
+      "command": "pnpm test:adversarial",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:24:22.663Z",
+      "durationMs": 3600
+    },
+    {
+      "name": "test:chaos",
+      "command": "pnpm test:chaos",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:24:26.263Z",
+      "durationMs": 14044
+    },
+    {
+      "name": "test:load",
+      "status": "NOT_RUN",
+      "reason": "gate not yet implemented; see docs/implementation-status.md"
+    },
+    {
+      "name": "db:migrate",
+      "command": "pnpm db:migrate",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:24:40.307Z",
+      "durationMs": 486
+    },
+    {
+      "name": "audit:verify",
+      "command": "pnpm audit:verify:ci",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:24:40.793Z",
+      "durationMs": 2877
+    },
+    {
+      "name": "build",
+      "command": "pnpm build",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:24:43.670Z",
+      "durationMs": 14138
+    },
+    {
+      "name": "smoke:dist",
+      "command": "pnpm smoke:dist",
+      "exitCode": 0,
+      "status": "PASSED",
+      "startedAt": "2026-12-03T07:24:57.808Z",
+      "durationMs": 2872
+    },
+    {
+      "name": "test:e2e",
+      "status": "NOT_RUN",
+      "reason": "Playwright suite arrives with WP-09"
+    },
+    {
+      "name": "test:live",
+      "status": "NOT_RUN",
+      "reason": "BLOCKED: requires operator-approved live accounts (spec §21)"
+    }
+  ]
+}
