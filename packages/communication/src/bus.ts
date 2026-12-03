@@ -92,8 +92,23 @@ export interface Bus {
   close(): Promise<void>;
 }
 
+/**
+ * Reply-inbox prefixes of the runtime identities (review round 1, BLOCKER 1): each identity may subscribe ONLY below
+ * its own prefix (infrastructure/nats/nats-dev.conf), so no identity can read another one's JetStream API replies or
+ * pulled messages, and nobody subscribes to the shared `_INBOX.>`.
+ */
+export const CONTROL_INBOX_PREFIX = '_INBOX_JXCTL';
+export const CONSUMER_INBOX_PREFIX = '_INBOX_JXCON';
+const INBOX_PREFIX_RE = /^_INBOX_[A-Z0-9]{2,16}$/;
+
 export async function connectBus(
-  opts: { url: string; user?: string | undefined; password?: string | undefined; name?: string },
+  opts: {
+    url: string;
+    user?: string | undefined;
+    password?: string | undefined;
+    name?: string;
+    inboxPrefix?: string;
+  },
   cfg: BusConfig = DEFAULT_BUS,
 ): Promise<Bus> {
   validateBusConfig(cfg);
@@ -105,6 +120,10 @@ export async function connectBus(
   };
   if (opts.user !== undefined) co.user = opts.user;
   if (opts.password !== undefined) co.pass = opts.password;
+  if (opts.inboxPrefix !== undefined) {
+    if (!INBOX_PREFIX_RE.test(opts.inboxPrefix)) throw new Error('invalid inbox prefix');
+    co.inboxPrefix = opts.inboxPrefix;
+  }
   const nc = await connect(co);
   const jsm = await nc.jetstreamManager();
   return {
@@ -146,6 +165,25 @@ export interface ConsumerSpec {
   ackWaitMs: number;
 }
 
+/** The runtime durables (pull consumers) with their provisioned configuration — `pnpm bus:provision` creates them. */
+export function runtimeConsumerSpecs(cfg: BusConfig): ConsumerSpec[] {
+  return [
+    // maxDeliver: one more than the inbox consumer's own dead-letter threshold (5), so the server never drops silently.
+    {
+      durable: 'task-projection',
+      filter: filterSubject(cfg, 'task'),
+      maxDeliver: 6,
+      ackWaitMs: 30_000,
+    },
+    {
+      durable: 'message-delivery',
+      filter: filterSubject(cfg, 'message'),
+      maxDeliver: 6,
+      ackWaitMs: 30_000,
+    },
+  ];
+}
+
 /** Creates the durable pull consumer, or updates it in place when it exists with a different config (redeploy). */
 export async function ensureConsumer(bus: Bus, spec: ConsumerSpec): Promise<void> {
   const cfg = {
@@ -154,6 +192,7 @@ export async function ensureConsumer(bus: Bus, spec: ConsumerSpec): Promise<void
     ack_wait: nanos(spec.ackWaitMs),
   };
   try {
+    // PULL consumer only: never a deliver_subject (push delivery would bypass the per-durable pull permissions).
     await bus.jsm.consumers.add(bus.cfg.streamName, {
       durable_name: spec.durable,
       ack_policy: AckPolicy.Explicit,

@@ -5,31 +5,39 @@ import { InboxConsumer } from './consumer';
 import { RUNTIME_CONSUMERS } from './handlers';
 
 /**
- * Creates (and ensures) the scheduler's runtime consumers (WP-05, G05 obligation 2): the durable consumers are created
- * with the CONTROL connection (`admin`), every pull/ack runs on the restricted CONSUMER connection (`pull`), whose NATS
- * identity may pull only these durables. Both connections must use the same bus topology (prefix + stream).
+ * Creates the scheduler's runtime consumers (WP-05, G05 obligation 2; review round 1 BLOCKER 1). The durables are
+ * PROVISIONED out of band (`pnpm bus:provision`, admin identity); at runtime they are only looked up (INFO) on the
+ * restricted CONSUMER connection, which pulls and acks. The control connection (`control`) only publishes — it has
+ * no create rights. Missing durables fail fast (never created implicitly with broader rights).
  */
 export async function createRuntimeConsumers(
   pool: pg.Pool,
-  admin: Bus,
+  control: Bus,
   pull: Bus,
   opts: { logger?: Logger; ackWaitMs?: number } = {},
 ): Promise<InboxConsumer[]> {
-  if (admin.cfg.prefix !== pull.cfg.prefix || admin.cfg.streamName !== pull.cfg.streamName) {
-    throw new Error('admin and pull connections must share the bus topology');
+  if (control.cfg.prefix !== pull.cfg.prefix || control.cfg.streamName !== pull.cfg.streamName) {
+    throw new Error('control and pull connections must share the bus topology');
   }
   const out: InboxConsumer[] = [];
   for (const c of RUNTIME_CONSUMERS) {
-    const consumer = new InboxConsumer(pool, admin, {
-      name: c.name,
-      filter: filterSubject(admin.cfg, c.stream),
-      handler: c.handler,
-      pullBus: pull,
-      ...(opts.ackWaitMs !== undefined ? { ackWaitMs: opts.ackWaitMs } : {}),
-      ...(opts.logger ? { logger: opts.logger } : {}),
-    });
-    await consumer.ensure();
-    out.push(consumer);
+    try {
+      await pull.jsm.consumers.info(pull.cfg.streamName, c.name);
+    } catch (err) {
+      throw new Error(
+        `bus consumer ${c.name} is not provisioned (run pnpm bus:provision): ${(err as Error).message}`,
+      );
+    }
+    out.push(
+      new InboxConsumer(pool, control, {
+        name: c.name,
+        filter: filterSubject(control.cfg, c.stream),
+        handler: c.handler,
+        pullBus: pull,
+        ...(opts.ackWaitMs !== undefined ? { ackWaitMs: opts.ackWaitMs } : {}),
+        ...(opts.logger ? { logger: opts.logger } : {}),
+      }),
+    );
   }
   return out;
 }

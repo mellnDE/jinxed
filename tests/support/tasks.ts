@@ -179,11 +179,19 @@ export async function adminQuery<T extends pg.QueryResultRow>(
 }
 
 /**
- * NATS identity of the TEST HARNESS (dev config only: creates/deletes per-run streams and arbitrary test durables).
+ * NATS identity of the TEST HARNESS = the provisioning identity `jinxed_admin` (dev config only: creates/deletes per-run
+ * streams and arbitrary test durables; its own generated password from .env, review round 1 BLOCKER 1).
  * The runtime identities (control = admin + publish only, consumer = pull on its own durables only) are exercised
  * in tests/security/nats-identities.test.ts and by the scheduler wiring (createRuntimeConsumers).
  */
-export const TEST_NATS_USER = 'jinxed_test';
+export const TEST_NATS_USER = 'jinxed_admin';
+/** The admin password from the generated dev .env (never a literal). */
+export async function testNatsAdminPassword(): Promise<string> {
+  const { env } = await testConfig();
+  const p = env.JINXED_NATS_ADMIN_PASSWORD;
+  if (!p) throw new Error('JINXED_NATS_ADMIN_PASSWORD missing: run pnpm infra:secrets / infra:up');
+  return p;
+}
 
 /** A JetStream bus with a unique subject prefix + stream per test file (no overlap with other runs). */
 export async function testBus(
@@ -196,7 +204,7 @@ export async function testBus(
     {
       url: cfg.nats.url,
       user: identity.user ?? TEST_NATS_USER,
-      password: identity.password ?? cfg.nats.password,
+      password: identity.password ?? (await testNatsAdminPassword()),
       name: 'jinxed-test',
     },
     {

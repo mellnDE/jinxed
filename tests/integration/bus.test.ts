@@ -4,6 +4,7 @@ import { AckPolicy, connect } from 'nats';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   connectBus,
+  CONSUMER_INBOX_PREFIX,
   filterSubject,
   InboxConsumer,
   OutboxRelay,
@@ -456,13 +457,14 @@ describe('bus isolation: subjects carry org/project; consumers filter by project
     // WP-05 (ADR-0020): the consumer identity may pull ONLY its own durables (task-projection, message-delivery)
     const control = projectionConsumer('task-projection', pid);
     await control.ensure(); // durable created by the harness (control-plane admin) identity
-    // the restricted identity (dev config: user jinxed_consumer, same dev placeholder password from the env)
+    // the restricted identity (dev config: user jinxed_consumer, its own generated password, its own inbox prefix)
     const cbus = await connectBus(
       {
         url: cfg.nats.url,
-        user: 'jinxed_consumer',
-        password: cfg.nats.password,
+        user: cfg.nats.consumer.user,
+        password: cfg.nats.consumer.password,
         name: 'jinxed-test-consumer',
+        inboxPrefix: CONSUMER_INBOX_PREFIX,
       },
       bus.cfg,
     );

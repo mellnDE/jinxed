@@ -8,7 +8,9 @@
     "node": ">=22.12 <23"
   },
   "scripts": {
-    "infra:up": "docker compose up -d --wait postgres nats objectstore && pnpm storage:init",
+    "infra:secrets": "node scripts/dev-secrets.mjs",
+    "infra:up": "node scripts/dev-secrets.mjs && docker compose up -d --wait postgres nats objectstore && pnpm storage:init && pnpm bus:provision",
+    "bus:provision": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/scheduler/src/cli/bus-provision.ts",
     "infra:down": "docker compose down",
     "db:migrate": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/persistence/src/cli/migrate.ts",
     "db:seed:test": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/persistence/src/cli/seed.ts",

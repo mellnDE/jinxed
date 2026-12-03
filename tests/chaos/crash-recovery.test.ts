@@ -24,6 +24,7 @@ import {
   createAgent,
   testWorkerOf,
   TEST_NATS_USER,
+  testNatsAdminPassword,
   dropBus,
   engine,
   inScope,
@@ -54,7 +55,7 @@ beforeAll(async () => {
     JX_CHAOS_DB_URL: api.db.appUrl,
     JX_CHAOS_NATS_URL: cfg.nats.url,
     JX_CHAOS_NATS_USER: TEST_NATS_USER,
-    JX_CHAOS_NATS_PASSWORD: cfg.nats.password, // secret-scan:allow passes the runtime test config value via env
+    JX_CHAOS_NATS_PASSWORD: await testNatsAdminPassword(), // secret-scan:allow passes the generated dev value via env
   };
 }, 60_000);
 afterAll(async () => {

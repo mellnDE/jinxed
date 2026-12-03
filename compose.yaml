@@ -19,6 +19,11 @@ services:
   nats:
     image: nats:2.10.24-alpine@sha256:fd981e2ab99000964bd15286054e61fcc445732fd907db039f260fc0b824b314
     command: ['-c', '/etc/nats/nats.conf']
+    # Per-identity dev passwords from the gitignored .env (scripts/dev-secrets.mjs; `pnpm infra:up` generates them).
+    environment:
+      JINXED_NATS_CONTROL_PASSWORD: ${JINXED_NATS_PASSWORD:?run pnpm infra:up (generates .env)}
+      JINXED_NATS_CONSUMER_PASSWORD: ${JINXED_NATS_CONSUMER_PASSWORD:?run pnpm infra:up (generates .env)}
+      JINXED_NATS_ADMIN_PASSWORD: ${JINXED_NATS_ADMIN_PASSWORD:?run pnpm infra:up (generates .env)}
     ports:
       ['127.0.0.1:${JINXED_NATS_PORT:-54222}:4222', '127.0.0.1:${JINXED_NATS_MON_PORT:-58222}:8222']
     volumes:

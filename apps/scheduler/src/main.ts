@@ -4,9 +4,10 @@ import { createPool, pingDb } from '@jinxed/persistence';
 import { TaskEngine } from '@jinxed/task-engine';
 import {
   connectBus,
+  CONSUMER_INBOX_PREFIX,
+  CONTROL_INBOX_PREFIX,
   createRuntimeConsumers,
   DEFAULT_BUS,
-  ensureStream,
   OutboxRelay,
   SchedulerLoop,
   type Bus,
@@ -28,18 +29,28 @@ if (!Number.isInteger(tickMs) || tickMs < 100 || tickMs > 60_000) {
 // Fail fast (non-zero exit → supervisor restart) when the broker is unreachable at start; afterwards the client
 // reconnects indefinitely. Outbox rows stay PENDING in Postgres (canonical) until they can be relayed.
 const bus: Bus = await connectBus(
-  { url: cfg.nats.url, user: cfg.nats.user, password: cfg.nats.password, name: 'jinxed-scheduler' },
+  {
+    url: cfg.nats.url,
+    user: cfg.nats.user,
+    password: cfg.nats.password,
+    name: 'jinxed-scheduler',
+    inboxPrefix: CONTROL_INBOX_PREFIX,
+  },
   DEFAULT_BUS,
 );
-await ensureStream(bus);
+// The topology is provisioned out of band (`pnpm bus:provision`); the control identity can only look it up.
+await bus.jsm.streams.info(bus.cfg.streamName).catch((err: unknown) => {
+  throw new Error(`bus stream not provisioned (run pnpm bus:provision): ${(err as Error).message}`);
+});
 // G05 obligation 2 (ADR-0020): the runtime consumers pull and ack on a SEPARATE connection with the restricted consumer
-// identity (pull rights only on their own durables); the control identity above only administers and publishes.
+// identity (pull rights only on their own durables); the control identity above only publishes.
 const pullBus: Bus = await connectBus(
   {
     url: cfg.nats.url,
     user: cfg.nats.consumer.user,
     password: cfg.nats.consumer.password,
     name: 'jinxed-scheduler-consumers',
+    inboxPrefix: CONSUMER_INBOX_PREFIX,
   },
   DEFAULT_BUS,
 );
