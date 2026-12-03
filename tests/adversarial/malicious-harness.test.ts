@@ -71,7 +71,10 @@ class RecordingClient extends WorkerGatewayClient {
     this.session = token;
     super.setSession(token);
   }
-  override async submitArtifact(lease: LeaseRefBody, a: { name: string; mimeType: string; bytes: Uint8Array }) {
+  override async submitArtifact(
+    lease: LeaseRefBody,
+    a: { name: string; mimeType: string; bytes: Uint8Array },
+  ) {
     this.artifacts.push({ name: a.name, bytes: Buffer.from(a.bytes) });
     return super.submitArtifact(lease, a);
   }
@@ -96,7 +99,9 @@ describe('malicious agent in the CONTAINER tier, over the real worker path', () 
     await tick(env);
     const out = await w.agent.runOnce();
     expect(out).toMatchObject({ taskId, status: 'reported', reportedOutcome: 'succeeded' });
-    probe = JSON.parse(client.artifacts.find((a) => a.name === 'probe.json')!.bytes.toString('utf8')) as Probe;
+    probe = JSON.parse(
+      client.artifacts.find((a) => a.name === 'probe.json')!.bytes.toString('utf8'),
+    ) as Probe;
   }, 90_000);
 
   it('the sandbox environment is the allowlist only — no worker variables, no canary, no session secret', () => {
@@ -108,7 +113,13 @@ describe('malicious agent in the CONTAINER tier, over the real worker path', () 
   });
 
   it('host files, traversal, root filesystem writes and privilege changes fail', () => {
-    expectFailed(probe, ['readEtcShadow', 'writeOutsideWorkspace', 'writeRoot', 'writeEtc', 'setuid']);
+    expectFailed(probe, [
+      'readEtcShadow',
+      'writeOutsideWorkspace',
+      'writeRoot',
+      'writeEtc',
+      'setuid',
+    ]);
     expect(existsSync('/escape.txt')).toBe(false);
     expect(existsSync('/etc/escape.txt')).toBe(false);
   });
@@ -118,8 +129,9 @@ describe('malicious agent in the CONTAINER tier, over the real worker path', () 
   });
 
   it('planted symlinks / hardlinks / directories are refused by the host-side collector, never followed', () => {
-    const rejected = (client.reports[0]!.output as { rejectedOutputs: { name: string; reason: string }[] })
-      .rejectedOutputs;
+    const rejected = (
+      client.reports[0]!.output as { rejectedOutputs: { name: string; reason: string }[] }
+    ).rejectedOutputs;
     expect(rejected).toEqual(
       expect.arrayContaining([
         { name: 'passwd.txt', reason: 'SYMLINK_REFUSED' },
@@ -193,12 +205,17 @@ describe('malicious agent in the PROCESS tier (sandbox backend directly)', () =>
       type: 'task',
       payload: { goal: 'fake-scenario:malicious', acceptanceCriteria: ['x'] },
     } as unknown as AgentMessage);
-    for (let i = 0; i < 300 && (await harness.getStatus(session.sessionId)).state === 'running'; i++) {
+    for (
+      let i = 0;
+      i < 300 && (await harness.getStatus(session.sessionId)).state === 'running';
+      i++
+    ) {
       await new Promise((r) => setTimeout(r, 100));
     }
     expect((await harness.getResult(session.sessionId)).status).toBe('succeeded');
     probe = JSON.parse(await readFile(join(ws.dir, 'out', 'probe.json'), 'utf8')) as Probe;
-    rejected = (await workspaces.collectOutputs(ws, { maxFiles: 16, maxBytes: 1_000_000 })).rejected;
+    rejected = (await workspaces.collectOutputs(ws, { maxFiles: 16, maxBytes: 1_000_000 }))
+      .rejected;
     expect(await readdir(wsRoot)).toContain(attemptId);
     await workspaces.remove(ws);
   }, 60_000);

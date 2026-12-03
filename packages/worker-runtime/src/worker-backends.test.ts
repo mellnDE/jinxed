@@ -39,16 +39,27 @@ describe('ContainerSandbox argv (hardening flags; argv only, no shell)', () => {
     expect(a).toContain('--init');
     expect(a).toContain(`type=bind,src=/srv/tools,dst=/opt/jinxed,readonly`);
     const img = a.indexOf(DEFAULT_SANDBOX_IMAGE);
-    expect(a.slice(img + 1)).toEqual(['-s', 'KILL', '6', 'node', '/opt/jinxed/x.mjs', 'a b; rm -rf /']);
+    expect(a.slice(img + 1)).toEqual([
+      '-s',
+      'KILL',
+      '6',
+      'node',
+      '/opt/jinxed/x.mjs',
+      'a b; rm -rf /',
+    ]);
     expect(a[img - 1]).toBe('timeout');
   });
   it('refuses unpinned images, egress specs and missing workspaces (fail closed)', async () => {
     expect(() => new ContainerSandbox({ image: 'node:22' })).toThrow(SandboxSpecError);
     await expect(
-      c.run(spec({ network: { mode: 'egress', policy: {} as never } }), { workspaceDir: '/srv/ws/1' }),
+      c.run(spec({ network: { mode: 'egress', policy: {} as never } }), {
+        workspaceDir: '/srv/ws/1',
+      }),
     ).rejects.toMatchObject({ reason: 'SANDBOX_EGRESS_UNSUPPORTED' });
     await expect(c.run(spec())).rejects.toMatchObject({ reason: 'WORKSPACE_REQUIRED' });
-    await expect(c.run(spec({ argv: ['sh', '-c', 'id'] }), { workspaceDir: '/srv/ws' })).rejects.toMatchObject({
+    await expect(
+      c.run(spec({ argv: ['sh', '-c', 'id'] }), { workspaceDir: '/srv/ws' }),
+    ).rejects.toMatchObject({
       reason: 'SHELL_INTERPOLATION',
     });
   });
@@ -56,13 +67,21 @@ describe('ContainerSandbox argv (hardening flags; argv only, no shell)', () => {
 
 describe('ProcessSandbox argv', () => {
   it('new netns → setpriv (uid 65534, no_new_privs) → prlimit → timeout → command (virtual paths mapped)', () => {
-    if (!ProcessSandbox.available()) throw new Error('process tier unavailable in this test environment');
+    if (!ProcessSandbox.available())
+      throw new Error('process tier unavailable in this test environment');
     const a = new ProcessSandbox({ nodePath: '/usr/bin/node' }).argv(spec(), {
       workspaceDir: '/srv/ws/1',
       toolsDir: '/srv/tools',
     });
     expect(a.slice(0, 2)).toEqual(['--net', '--']);
-    expect(a).toEqual(expect.arrayContaining(['--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs']));
+    expect(a).toEqual(
+      expect.arrayContaining([
+        '--reuid=65534',
+        '--regid=65534',
+        '--clear-groups',
+        '--no-new-privs',
+      ]),
+    );
     expect(a).toEqual(expect.arrayContaining(['--cpu=3', '--core=0', '--signal=KILL']));
     expect(a.slice(-3)).toEqual(['/usr/bin/node', '/srv/tools/x.mjs', 'a b; rm -rf /']);
   });
