@@ -6,6 +6,7 @@ import { IndependenceProfile } from './evidence';
 import { AgentResult, HarnessCapabilities, Usage } from './harness';
 import { ActionRequest, PolicyDecision } from './policy';
 import { CreateTaskInput, TaskInputSnapshot } from './task';
+import { CoReviewVerdict, PlanProposal } from './orchestration';
 
 /** All frozen v1 contract schemas, exported to packages/contracts/schemas/v1/*.json. */
 export const CONTRACT_SCHEMAS_V1 = {
@@ -24,4 +25,7 @@ export const CONTRACT_SCHEMAS_V1 = {
   Classification,
   RiskClass,
   VerificationZone,
+  // WP-07 (additive): orchestration output contracts
+  PlanProposal,
+  CoReviewVerdict,
 } as const;

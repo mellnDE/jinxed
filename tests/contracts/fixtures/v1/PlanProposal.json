@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "plan",
+  "summary": "fake plan: research then implement",
+  "steps": [
+    {
+      "key": "research",
+      "role": "researcher",
+      "title": "Collect sources",
+      "kind": "general",
+      "goal": "Collect and summarise the relevant documentation",
+      "acceptanceCriteria": ["summary written"],
+      "requestedCapabilities": ["repo.read"],
+      "toolActions": [{ "action": "repo.read", "resourceId": "repo:demo", "riskClass": "low" }],
+      "budget": { "tokens": 1000, "costMicros": 0 }
+    },
+    {
+      "key": "implement",
+      "role": "executor",
+      "title": "Implement",
+      "kind": "software",
+      "goal": "Implement the change described in the summary",
+      "acceptanceCriteria": ["tests pass"],
+      "dependsOn": ["research"],
+      "budget": { "tokens": 2000, "costMicros": 0 },
+      "required": true
+    }
+  ]
+}

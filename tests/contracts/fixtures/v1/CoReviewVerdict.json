@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "co_review",
+  "planId": "00000000-0000-4000-8000-000000000001",
+  "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "decision": "APPROVE",
+  "reasonCodes": ["PLAN_CONSISTENT"]
+}

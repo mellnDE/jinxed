@@ -1,0 +1,328 @@
+{
+  "$id": "PlanProposal",
+  "anyOf": [
+    {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1,
+          "type": "number"
+        },
+        "kind": {
+          "const": "plan",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "properties": {
+              "key": {
+                "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                "type": "string"
+              },
+              "parent": {
+                "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                "type": "string"
+              },
+              "role": {
+                "anyOf": [
+                  {
+                    "const": "executor",
+                    "type": "string"
+                  },
+                  {
+                    "const": "researcher",
+                    "type": "string"
+                  },
+                  {
+                    "const": "qa",
+                    "type": "string"
+                  },
+                  {
+                    "const": "security_analyst",
+                    "type": "string"
+                  },
+                  {
+                    "const": "blind_reviewer",
+                    "type": "string"
+                  },
+                  {
+                    "const": "adversarial_reviewer",
+                    "type": "string"
+                  },
+                  {
+                    "const": "release_agent",
+                    "type": "string"
+                  }
+                ]
+              },
+              "title": {
+                "minLength": 1,
+                "maxLength": 300,
+                "type": "string"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "const": "general",
+                    "type": "string"
+                  },
+                  {
+                    "const": "software",
+                    "type": "string"
+                  }
+                ]
+              },
+              "goal": {
+                "minLength": 1,
+                "maxLength": 20000,
+                "type": "string"
+              },
+              "details": {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              "acceptanceCriteria": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "minLength": 1,
+                  "maxLength": 2000,
+                  "type": "string"
+                }
+              },
+              "dependsOn": {
+                "maxItems": 20,
+                "uniqueItems": true,
+                "type": "array",
+                "items": {
+                  "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                  "type": "string"
+                }
+              },
+              "requestedCapabilities": {
+                "maxItems": 20,
+                "uniqueItems": true,
+                "type": "array",
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "toolActions": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+                      "maxLength": 100,
+                      "type": "string"
+                    },
+                    "resourceId": {
+                      "minLength": 1,
+                      "maxLength": 300,
+                      "type": "string"
+                    },
+                    "riskClass": {
+                      "$id": "RiskClass",
+                      "anyOf": [
+                        {
+                          "const": "low",
+                          "type": "string"
+                        },
+                        {
+                          "const": "medium",
+                          "type": "string"
+                        },
+                        {
+                          "const": "high",
+                          "type": "string"
+                        },
+                        {
+                          "const": "critical",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "classification": {
+                      "$id": "Classification",
+                      "anyOf": [
+                        {
+                          "const": "public",
+                          "type": "string"
+                        },
+                        {
+                          "const": "internal",
+                          "type": "string"
+                        },
+                        {
+                          "const": "confidential",
+                          "type": "string"
+                        },
+                        {
+                          "const": "restricted",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "resourceId"
+                  ]
+                }
+              },
+              "budget": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "tokens": {
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "type": "integer"
+                  },
+                  "costMicros": {
+                    "minimum": 0,
+                    "maximum": 1000000000000,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "tokens",
+                  "costMicros"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "priority": {
+                "minimum": 0,
+                "maximum": 100,
+                "type": "integer"
+              },
+              "riskClass": {
+                "$id": "RiskClass",
+                "anyOf": [
+                  {
+                    "const": "low",
+                    "type": "string"
+                  },
+                  {
+                    "const": "medium",
+                    "type": "string"
+                  },
+                  {
+                    "const": "high",
+                    "type": "string"
+                  },
+                  {
+                    "const": "critical",
+                    "type": "string"
+                  }
+                ]
+              },
+              "classification": {
+                "$id": "Classification",
+                "anyOf": [
+                  {
+                    "const": "public",
+                    "type": "string"
+                  },
+                  {
+                    "const": "internal",
+                    "type": "string"
+                  },
+                  {
+                    "const": "confidential",
+                    "type": "string"
+                  },
+                  {
+                    "const": "restricted",
+                    "type": "string"
+                  }
+                ]
+              },
+              "timeoutSeconds": {
+                "minimum": 1,
+                "maximum": 86400,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "key",
+              "role",
+              "title",
+              "kind",
+              "goal",
+              "acceptanceCriteria",
+              "budget"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "summary",
+        "steps"
+      ]
+    },
+    {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1,
+          "type": "number"
+        },
+        "kind": {
+          "const": "questions",
+          "type": "string"
+        },
+        "questions": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "properties": {
+              "key": {
+                "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                "type": "string"
+              },
+              "text": {
+                "minLength": 1,
+                "maxLength": 2000,
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "text"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "questions"
+      ]
+    }
+  ]
+}

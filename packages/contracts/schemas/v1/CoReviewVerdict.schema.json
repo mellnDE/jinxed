@@ -1,0 +1,60 @@
+{
+  "$id": "CoReviewVerdict",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "kind": {
+      "const": "co_review",
+      "type": "string"
+    },
+    "planId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "planHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "const": "APPROVE",
+          "type": "string"
+        },
+        {
+          "const": "VETO",
+          "type": "string"
+        },
+        {
+          "const": "ESCALATE",
+          "type": "string"
+        }
+      ]
+    },
+    "reasonCodes": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+        "type": "string"
+      }
+    },
+    "comment": {
+      "maxLength": 2000,
+      "type": "string"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "planId",
+    "planHash",
+    "decision",
+    "reasonCodes"
+  ]
+}

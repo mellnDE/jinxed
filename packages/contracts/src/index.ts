@@ -7,5 +7,6 @@ export * from './task';
 export * from './events';
 export * from './audit';
 export * from './evidence';
+export * from './orchestration';
 export * from './validate';
 export * from './registry';
