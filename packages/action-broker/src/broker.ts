@@ -150,29 +150,23 @@ async function loadRuntimeStateUnsafe(
   call: BrokerCall,
   taskId: string | null,
 ): Promise<RuntimeState> {
-  {
-    const budget = await budgetState(call.q, call.organizationId, call.projectId, taskId);
-    if (taskId === null) return { budget, lease: 'missing', capabilities: [] };
-    const lease =
-      call.lease && call.lease.taskId === taskId
-        ? await checkLease(
-            call.q,
-            call.organizationId,
-            call.projectId,
-            call.principal.id,
-            call.lease,
-            {
-              lock: true,
-            },
-          )
-        : null;
-    if (!lease) return { budget, lease: 'missing', capabilities: [] };
-    return {
-      budget,
-      lease: lease.status,
-      capabilities: lease.status === 'valid' ? lease.grantedActions : [],
-    };
+  const budget = await budgetState(call.q, call.organizationId, call.projectId, taskId);
+  if (taskId === null || !call.lease || call.lease.taskId !== taskId) {
+    return { budget, lease: 'missing', capabilities: [] };
   }
+  const lease = await checkLease(
+    call.q,
+    call.organizationId,
+    call.projectId,
+    call.principal.id,
+    call.lease,
+    { lock: true },
+  );
+  return {
+    budget,
+    lease: lease.status,
+    capabilities: lease.status === 'valid' ? lease.grantedActions : [],
+  };
 }
 
 export const DEFAULT_APPROVAL_TTL_SECONDS = 3600;
