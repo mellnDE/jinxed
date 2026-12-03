@@ -44,7 +44,12 @@ export const newKey = () => `test-key-${process.pid}-${Date.now()}-${++keyCounte
 
 /** Real API (app.inject) over a fresh, migrated and seeded database on the compose Postgres. */
 export async function createTestApi(
-  opts: { sse?: Partial<SseOptions>; rateLimit?: { max: number; timeWindowMs: number } } = {},
+  opts: {
+    sse?: Partial<SseOptions>;
+    rateLimit?: { max: number; timeWindowMs: number };
+    /** WP-05 worker gateway options. */
+    worker?: { sessionTtlSeconds?: number; fetchAllowlist?: readonly string[] };
+  } = {},
 ): Promise<TestApi> {
   const db = await createTestDatabase({ seed: true });
   const logs: Record<string, unknown>[] = [];
@@ -76,6 +81,7 @@ export async function createTestApi(
       rateLimit: opts.rateLimit ?? { max: 100_000, timeWindowMs: 60_000 },
       secrets,
       artifacts: { store: objects.store, scanner: new FakeScanner() },
+      ...(opts.worker ? { worker: opts.worker } : {}),
     },
   });
   await app.ready();

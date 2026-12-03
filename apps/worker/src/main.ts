@@ -1,13 +1,46 @@
+import { join } from 'node:path';
+import { FakeHarness, prepareFakeAgentTools } from '@jinxed/harness-adapters';
 import { createLogger } from '@jinxed/observability';
+import {
+  ContainerSandbox,
+  HandleRegistry,
+  ProcessSandbox,
+  WorkerAgent,
+  WorkerGatewayClient,
+  WorkspaceManager,
+  type Sandbox,
+} from '@jinxed/worker-runtime';
 import { loadWorkerConfig } from './config';
 
-// WP-00 shell: validates its isolation-relevant configuration and probes the control plane.
-// Enrollment, leases and execution are implemented in WP-05 (see docs/implementation-status.md).
+// Execution plane (WP-05, ADR-0020). Holds NO database, broker or storage credentials (startup refuses them): it talks
+// only to the worker gateway over HTTP with its own short-lived session. Without an enrollment token it idles.
 const cfg = loadWorkerConfig(process.env);
+// The token is a one-time secret: drop it from the environment as soon as it is read.
+delete process.env.JINXED_WORKER_ENROLLMENT_TOKEN;
 const logger = createLogger({
   level: cfg.logLevel,
   base: { service: 'worker', worker: cfg.workerName },
 });
+
+const TIER_RANK = { fake: 0, process: 1, container: 2, vm: 3 } as const;
+
+function chooseSandbox(): Sandbox {
+  if (cfg.sandbox === 'process') {
+    if (!ProcessSandbox.available())
+      throw new Error('process sandbox unavailable (needs root on Linux)');
+    return new ProcessSandbox();
+  }
+  if (!ContainerSandbox.available()) {
+    throw new Error(
+      'container sandbox unavailable (docker + pinned image required); refusing to run',
+    );
+  }
+  const c = new ContainerSandbox({ hostLabel: cfg.workerName });
+  const reaped = c.reapOrphans();
+  if (reaped > 0)
+    logger.warn('removed orphaned sandboxes of a previous worker process', { reaped });
+  return c;
+}
 
 async function probe(): Promise<void> {
   try {
@@ -20,12 +53,73 @@ async function probe(): Promise<void> {
   }
 }
 
-await probe();
-const timer = setInterval(probe, cfg.heartbeatMs);
+let stopping = false;
+const timers: NodeJS.Timeout[] = [];
+let agent: WorkerAgent | null = null;
 const stop = () => {
-  clearInterval(timer);
-  logger.info('worker stopped');
-  process.exit(0);
+  if (stopping) process.exit(0);
+  stopping = true;
+  for (const t of timers) clearInterval(t);
+  agent?.stop();
+  logger.info('worker stopping');
+  setTimeout(() => process.exit(0), 15_000).unref();
 };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
+
+if (!cfg.enrollmentToken) {
+  logger.info('no enrollment token: idle (probe only)');
+  await probe();
+  timers.push(setInterval(probe, cfg.heartbeatMs));
+} else {
+  const sandbox = chooseSandbox();
+  const client = new WorkerGatewayClient(cfg.gatewayUrl);
+  const enrolled = await client.enroll(cfg.enrollmentToken, cfg.workerName, {
+    sandbox: sandbox.kind,
+    harness: 'fake',
+  });
+  // Never run tasks with weaker isolation than the tier the platform enrolled us for.
+  if (TIER_RANK[sandbox.kind as 'process' | 'container'] < TIER_RANK[enrolled.sandboxTier]) {
+    logger.error('sandbox weaker than the enrolled tier; refusing to work', {
+      sandbox: sandbox.kind,
+      tier: enrolled.sandboxTier,
+    });
+    process.exit(1);
+  }
+  logger.info('worker enrolled', {
+    workerId: enrolled.workerId,
+    projects: enrolled.projectIds.length,
+    tier: enrolled.sandboxTier,
+    sandbox: sandbox.kind,
+  });
+  const workspaces = new WorkspaceManager(cfg.workspaceRoot);
+  await workspaces.init();
+  const toolsDir = join(cfg.workspaceRoot, '.tools');
+  await prepareFakeAgentTools(toolsDir);
+  const handles = new HandleRegistry();
+  const harness = new FakeHarness({ sandbox, handles, toolsDir });
+  agent = new WorkerAgent({
+    client,
+    organizationId: enrolled.organizationId,
+    harness,
+    handles,
+    workspaces,
+    leaseTtlSeconds: cfg.leaseTtlSeconds,
+    maxRunMs: cfg.maxRunMs,
+    pollMs: cfg.pollMs,
+    logger,
+  });
+  timers.push(
+    setInterval(() => {
+      client
+        .heartbeat()
+        .then((h) => {
+          if (h.status === 'DRAINING') logger.info('worker draining: no new leases');
+        })
+        .catch((err: unknown) => logger.warn('worker heartbeat failed', { err }));
+    }, cfg.heartbeatMs),
+  );
+  const n = await agent.run();
+  logger.info('worker stopped', { attempts: n });
+  process.exit(0);
+}

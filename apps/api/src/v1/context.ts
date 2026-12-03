@@ -32,6 +32,8 @@ export interface ApiDeps {
   /** Artifact storage (content-addressed object store + malware scanner). Absent → artifact routes return 503. */
   artifacts?: { store: ObjectStore; scanner: Scanner };
   sse?: Partial<SseOptions>;
+  /** WP-05 worker gateway options (mounted at /api/v1/worker whenever the API is). */
+  worker?: { sessionTtlSeconds?: number; fetchAllowlist?: readonly string[] };
   rateLimit?: { max: number; timeWindowMs: number };
 }
 

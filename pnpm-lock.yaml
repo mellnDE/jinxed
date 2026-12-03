@@ -98,6 +98,9 @@ importers:
       '@jinxed/task-engine':
         specifier: workspace:*
         version: link:../../packages/task-engine
+      '@jinxed/worker-runtime':
+        specifier: workspace:*
+        version: link:../../packages/worker-runtime
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41
@@ -169,9 +172,18 @@ importers:
 
   apps/worker:
     dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@jinxed/harness-adapters':
+        specifier: workspace:*
+        version: link:../../packages/harness-adapters
       '@jinxed/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@jinxed/worker-runtime':
+        specifier: workspace:*
+        version: link:../../packages/worker-runtime
 
   packages/action-broker:
     dependencies:
@@ -308,6 +320,15 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/harness-adapters:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/worker-runtime':
+        specifier: workspace:*
+        version: link:../worker-runtime
+
   packages/identity:
     dependencies:
       '@jinxed/config':
@@ -422,6 +443,9 @@ importers:
       '@jinxed/domain':
         specifier: workspace:*
         version: link:../packages/domain
+      '@jinxed/harness-adapters':
+        specifier: workspace:*
+        version: link:../packages/harness-adapters
       '@jinxed/identity':
         specifier: workspace:*
         version: link:../packages/identity

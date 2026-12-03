@@ -2,3 +2,8 @@ export * from './path-guard';
 export * from './egress';
 export * from './tool-gateway';
 export * from './sandbox';
+export * from './sandbox-backends';
+export * from './workspace';
+export * from './protocol';
+export * from './gateway-client';
+export * from './agent';

@@ -17,6 +17,7 @@
     "@jinxed/context-service": "workspace:*",
     "@jinxed/contracts": "workspace:*",
     "@jinxed/domain": "workspace:*",
+    "@jinxed/harness-adapters": "workspace:*",
     "@jinxed/identity": "workspace:*",
     "@jinxed/observability": "workspace:*",
     "@jinxed/persistence": "workspace:*",

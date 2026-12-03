@@ -196,6 +196,17 @@ export const ACTION_MATRIX = {
     projectRoles: PROJECT_MANAGERS,
     blockedWhenReadOnly: true,
   },
+  // WP-05: worker enrollment and registry (DB re-checks: worker_enrollment_token_create / worker_enrollment_revoke →
+  // human project_owner/project_admin of every listed project; worker_set_status → human org_owner/org_admin; workers
+  // read policy → org owner/admin or project manager of an enrolled project).
+  'project.workers.enroll': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.workers.manage': { scope: 'project', projectRoles: PROJECT_MANAGERS },
+  'organization.workers.read': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
+  'organization.workers.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
 } as const satisfies Record<string, Rule>;
 
 export type Action = keyof typeof ACTION_MATRIX;

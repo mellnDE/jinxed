@@ -1,0 +1,146 @@
+import {
+  SESSION_TOKEN_RE,
+  type AcquireResponse,
+  type EnrollResponse,
+  type HeartbeatResponse,
+  type LeaseRefBody,
+  type ReportRequest,
+  type ReportResponse,
+} from './protocol';
+import type { ToolResult } from './tool-gateway';
+
+/** Typed failure of a worker-gateway call (HTTP status + API error code + optional reason). */
+export class GatewayError extends Error {
+  override name = 'GatewayError';
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly reason: string | null,
+  ) {
+    super(`worker gateway ${status} ${code}${reason ? ` (${reason})` : ''}`);
+  }
+  /** The lease is gone (cancelled, expired, re-assigned, fenced): the worker must stop the attempt immediately. */
+  get leaseLost(): boolean {
+    return this.status === 409 || this.status === 404;
+  }
+}
+
+/**
+ * HTTP client of the worker protocol (protocol.ts). Holds only the worker's own short-lived session secret, kept in
+ * memory (never logged, never passed into a sandbox).
+ */
+export class WorkerGatewayClient {
+  #session: string | null = null;
+  constructor(
+    private readonly baseUrl: string,
+    private readonly timeoutMs = 10_000,
+  ) {
+    const u = new URL(baseUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('invalid gateway url');
+    if (u.username || u.password) throw new Error('gateway url must not carry credentials');
+  }
+
+  get enrolled(): boolean {
+    return this.#session !== null;
+  }
+
+  setSession(token: string): void {
+    if (!SESSION_TOKEN_RE.test(token)) throw new Error('invalid session token format');
+    this.#session = token;
+  }
+
+  async #call<T>(
+    path: string,
+    body: unknown,
+    auth = true,
+  ): Promise<{ status: number; body: T | null }> {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (auth) {
+      if (!this.#session) throw new GatewayError(401, 'UNAUTHENTICATED', 'NOT_ENROLLED');
+      headers.authorization = `Bearer ${this.#session}`;
+    }
+    const res = await fetch(new URL(`/api/v1/worker${path}`, this.baseUrl), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body ?? {}),
+      signal: AbortSignal.timeout(this.timeoutMs),
+      redirect: 'error',
+    });
+    if (res.status === 204) return { status: 204, body: null };
+    const text = await res.text();
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    if (!res.ok) {
+      const e = (json as { error?: { code?: string; details?: { reason?: string } } } | null)
+        ?.error;
+      throw new GatewayError(res.status, e?.code ?? 'UNKNOWN', e?.details?.reason ?? null);
+    }
+    return { status: res.status, body: json as T };
+  }
+
+  async enroll(
+    token: string,
+    name: string,
+    capabilities: Record<string, unknown>,
+  ): Promise<EnrollResponse> {
+    const r = await this.#call<EnrollResponse>('/enroll', { token, name, capabilities }, false);
+    this.setSession(r.body!.session.token);
+    return r.body!;
+  }
+
+  async rotateSession(): Promise<{ expiresAt: string }> {
+    const r = await this.#call<{ session: { token: string; expiresAt: string } }>(
+      '/session/rotate',
+      {},
+    );
+    this.setSession(r.body!.session.token);
+    return { expiresAt: r.body!.session.expiresAt };
+  }
+
+  async heartbeat(): Promise<HeartbeatResponse> {
+    return (await this.#call<HeartbeatResponse>('/heartbeat', {})).body!;
+  }
+
+  async acquire(ttlSeconds: number, projectId?: string): Promise<AcquireResponse | null> {
+    const r = await this.#call<AcquireResponse>('/leases', {
+      ttlSeconds,
+      ...(projectId ? { projectId } : {}),
+    });
+    return r.status === 204 ? null : r.body;
+  }
+
+  async leaseHeartbeat(lease: LeaseRefBody, ttlSeconds: number): Promise<{ expiresAt: string }> {
+    return (await this.#call<{ expiresAt: string }>('/leases/heartbeat', { lease, ttlSeconds }))
+      .body!;
+  }
+
+  async start(lease: LeaseRefBody): Promise<{ taskState: string }> {
+    return (await this.#call<{ taskState: string }>('/leases/start', { lease })).body!;
+  }
+
+  async submitArtifact(
+    lease: LeaseRefBody,
+    a: { name: string; mimeType: string; bytes: Uint8Array },
+  ): Promise<{ ref: string; state: string; sha256: string }> {
+    return (
+      await this.#call<{ ref: string; state: string; sha256: string }>('/leases/artifacts', {
+        lease,
+        name: a.name,
+        mimeType: a.mimeType,
+        contentBase64: Buffer.from(a.bytes).toString('base64'),
+      })
+    ).body!;
+  }
+
+  async invokeTool(lease: LeaseRefBody, tool: string, input: unknown): Promise<ToolResult> {
+    return (await this.#call<ToolResult>('/leases/tools', { lease, tool, input })).body!;
+  }
+
+  async report(req: ReportRequest): Promise<ReportResponse> {
+    return (await this.#call<ReportResponse>('/leases/report', req)).body!;
+  }
+}

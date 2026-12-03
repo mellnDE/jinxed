@@ -29,6 +29,11 @@ export interface UploadInput {
   mimeType: string;
   classification: 'public' | 'internal' | 'confidential' | 'restricted';
   bytes: Uint8Array;
+  /**
+   * WP-05 (additive): register a NEW artifact as output of the caller's current lease attempt (worker gateway). The
+   * write grant is then bound to the attempt session (`jinxed.artifact_register_attempt`, migration 0014).
+   */
+  attempt?: { taskId: string; attemptId: string } | undefined;
 }
 
 export interface ArtifactVersionView {
@@ -102,13 +107,25 @@ export class ArtifactGateway {
     let artifactId = input.artifactId;
     if (!artifactId) {
       artifactId = randomUUID();
-      await q.query('SELECT jinxed.artifact_register($1, $2, $3, $4, $5)', [
-        org,
-        project,
-        artifactId,
-        input.name,
-        input.classification,
-      ]);
+      if (input.attempt) {
+        await q.query('SELECT jinxed.artifact_register_attempt($1, $2, $3, $4, $5, $6, $7)', [
+          org,
+          project,
+          artifactId,
+          input.name,
+          input.classification,
+          input.attempt.taskId,
+          input.attempt.attemptId,
+        ]);
+      } else {
+        await q.query('SELECT jinxed.artifact_register($1, $2, $3, $4, $5)', [
+          org,
+          project,
+          artifactId,
+          input.name,
+          input.classification,
+        ]);
+      }
     } else {
       // A new version needs a visible artifact (= an active grant); otherwise it does not exist for the caller.
       const a = await q.query<{ name: string }>(

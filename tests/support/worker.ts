@@ -1,0 +1,207 @@
+import { chmod, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect } from 'vitest';
+import { SchedulerLoop } from '@jinxed/communication';
+import { TaskEngine } from '@jinxed/task-engine';
+import { FakeHarness, prepareFakeAgentTools } from '@jinxed/harness-adapters';
+import {
+  ContainerSandbox,
+  HandleRegistry,
+  WorkerAgent,
+  WorkerGatewayClient,
+  WorkspaceManager,
+  type Sandbox,
+} from '@jinxed/worker-runtime';
+import { createTestApi, newKey, type TestApi } from './api';
+import { activeProject } from './governance';
+import { adminQuery } from './tasks';
+
+/** API on a real socket (the worker talks HTTP like in production) + helpers for the WP-05 worker tests. */
+export interface WorkerTestEnv {
+  api: TestApi;
+  baseUrl: string;
+  root: string;
+  toolsDir: string;
+  close(): Promise<void>;
+}
+
+export const FETCH_ALLOWLIST = ['docs.example.test'];
+
+export async function createWorkerTestEnv(): Promise<WorkerTestEnv> {
+  const api = await createTestApi({ worker: { fetchAllowlist: FETCH_ALLOWLIST } });
+  const address = await api.app.listen({ port: 0, host: '127.0.0.1' });
+  // Workspaces live below a traversable (0711) directory so the unprivileged sandbox user can reach its own one.
+  const root = await mkdtemp(join(tmpdir(), 'jinxed-wp05-'));
+  await chmod(root, 0o711);
+  const toolsDir = join(root, 'tools');
+  await prepareFakeAgentTools(toolsDir);
+  return {
+    api,
+    baseUrl: address,
+    root,
+    toolsDir,
+    async close() {
+      await api.close();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+export async function projectWithBudget(
+  env: WorkerTestEnv,
+  name: string,
+  tokens = 1_000_000,
+  quotas: Record<string, number> = {},
+): Promise<string> {
+  const p = await activeProject(env.api, name);
+  const r = await env.api
+    .as('alice')
+    .put(
+      `/api/v1/projects/${p}/budget`,
+      { limit: { tokens, costMicros: 0 }, quotas },
+      { 'if-match': '"0"' },
+    );
+  expect(r.statusCode, r.body).toBe(200);
+  return p;
+}
+
+export async function issueToken(
+  env: WorkerTestEnv,
+  projectId: string,
+  sandboxTier: 'fake' | 'process' | 'container' | 'vm' = 'container',
+  as: 'alice' | 'bob' = 'alice',
+): Promise<string> {
+  const r = await env.api
+    .as(as)
+    .post(`/api/v1/projects/${projectId}/worker-enrollment-tokens`, { sandboxTier });
+  expect(r.statusCode, r.body).toBe(201);
+  return r.json().token as string;
+}
+
+export async function createTask(
+  env: WorkerTestEnv,
+  projectId: string,
+  goal: string,
+  extra: Record<string, unknown> = {},
+): Promise<string> {
+  const r = await env.api.as('alice').post(
+    `/api/v1/projects/${projectId}/tasks`,
+    {
+      title: goal.slice(0, 60),
+      kind: 'general',
+      input: { goal },
+      acceptanceCriteria: ['fake criterion 1', 'fake criterion 2'],
+      budget: { tokens: 10_000, costMicros: 0 },
+      ...extra,
+    },
+    { 'idempotency-key': newKey() },
+  );
+  expect(r.statusCode, r.body).toBe(201);
+  return r.json().id as string;
+}
+
+/** One real scheduler tick (system principal, all due projects) — promotion, verification, expiry, completion. */
+export async function tick(env: WorkerTestEnv) {
+  return new SchedulerLoop(env.api.db.appPool, new TaskEngine(), null).tickOnce();
+}
+
+export async function taskRow(env: WorkerTestEnv, taskId: string) {
+  return (
+    await adminQuery<{
+      state: string;
+      failure_kind: string | null;
+      attempt_count: number;
+      result: Record<string, unknown> | null;
+      lease_epoch: string;
+      version: number;
+    }>(
+      env.api.db,
+      'SELECT state, failure_kind, attempt_count, result, lease_epoch, version FROM jinxed.tasks WHERE id = $1',
+      [taskId],
+    )
+  )[0]!;
+}
+
+export interface TestWorker {
+  client: WorkerGatewayClient;
+  agent: WorkerAgent;
+  harness: FakeHarness;
+  workerId: string;
+  organizationId: string;
+  projectIds: string[];
+}
+
+export async function startWorker(
+  env: WorkerTestEnv,
+  token: string,
+  opts: {
+    name?: string;
+    sandbox?: Sandbox;
+    leaseTtlSeconds?: number;
+    maxRunMs?: number;
+    limits?: { wallMs?: number };
+  } = {},
+): Promise<TestWorker> {
+  const client = new WorkerGatewayClient(env.baseUrl);
+  const e = await client.enroll(token, opts.name ?? 'test-worker', { harness: 'fake' });
+  const handles = new HandleRegistry();
+  const workspaces = new WorkspaceManager(join(env.root, `ws-${e.workerId}`));
+  await workspaces.init();
+  const harness = new FakeHarness({
+    sandbox: opts.sandbox ?? new ContainerSandbox({ hostLabel: 'jinxed-tests' }),
+    handles,
+    toolsDir: env.toolsDir,
+    limits: { wallMs: opts.limits?.wallMs ?? 20_000 },
+  });
+  const agent = new WorkerAgent({
+    client,
+    organizationId: e.organizationId,
+    harness,
+    handles,
+    workspaces,
+    leaseTtlSeconds: opts.leaseTtlSeconds ?? 30,
+    maxRunMs: opts.maxRunMs ?? 60_000,
+    pollMs: 100,
+  });
+  return {
+    client,
+    agent,
+    harness,
+    workerId: e.workerId,
+    organizationId: e.organizationId,
+    projectIds: e.projectIds,
+  };
+}
+
+export async function waitFor<T>(
+  fn: () => Promise<T | null | undefined | false>,
+  timeoutMs = 20_000,
+  stepMs = 100,
+): Promise<T> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > until) throw new Error('waitFor timed out');
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+}
+
+/** Running sandbox containers started by the tests (label filter). */
+export async function runningSandboxes(): Promise<string[]> {
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(
+    'docker',
+    [
+      'ps',
+      '--quiet',
+      '--filter',
+      'label=jinxed.sandbox=1',
+      '--filter',
+      'label=jinxed.sandbox.host=jinxed-tests',
+    ],
+    { encoding: 'utf8' },
+  );
+  return r.stdout.split('\n').filter(Boolean);
+}

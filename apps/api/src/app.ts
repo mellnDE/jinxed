@@ -10,6 +10,7 @@ import { checkReadiness, type DependencyCheck, type DependencyName } from './hea
 import { DEFAULT_SSE, type ApiDeps } from './v1/context';
 import { fromDbError } from './v1/errors';
 import { v1Plugin } from './v1/plugin';
+import { workerGatewayPlugin } from './worker/gateway';
 
 export interface AppDeps {
   logger: Logger;
@@ -125,6 +126,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         info: OPENAPI_INFO,
         components: {
           securitySchemes: {
+            workerSession: {
+              type: 'http',
+              scheme: 'bearer',
+              description:
+                'Worker protocol only (/api/v1/worker/*): short-lived worker session secret from enrollment (ADR-0020).',
+            },
             devUser: {
               type: 'apiKey',
               in: 'header',
@@ -137,6 +144,22 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         security: [{ devUser: [] }, { oidc: [] }],
       },
     });
+    const artifactGateway = api.artifacts
+      ? new ArtifactGateway(api.artifacts.store, api.artifacts.scanner)
+      : null;
+    // Sibling of /api/v1 (own auth; user credentials are not accepted there and worker sessions not on user routes).
+    void app.register(
+      workerGatewayPlugin({
+        pool: api.pool,
+        logger: deps.logger,
+        artifacts: artifactGateway,
+        ...(api.worker?.sessionTtlSeconds
+          ? { sessionTtlSeconds: api.worker.sessionTtlSeconds }
+          : {}),
+        ...(api.worker?.fetchAllowlist ? { fetchAllowlist: api.worker.fetchAllowlist } : {}),
+      }),
+      { prefix: '/api/v1/worker' },
+    );
     void app.register(
       v1Plugin({
         pool: api.pool,
@@ -145,9 +168,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         directory: api.directory,
         sse: { ...DEFAULT_SSE, ...api.sse },
         broker: new ActionBroker({ secrets: api.secrets }),
-        artifacts: api.artifacts
-          ? new ArtifactGateway(api.artifacts.store, api.artifacts.scanner)
-          : null,
+        artifacts: artifactGateway,
       }),
       { prefix: '/api/v1' },
     );

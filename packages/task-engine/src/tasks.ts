@@ -41,13 +41,17 @@ export interface TaskRow {
   created_by: string;
   created_at: Date;
   updated_at: Date;
+  /** WP-05 (0014): verification zone, blind-verification subject and minimum worker sandbox tier (immutable). */
+  zone: 'A_EXECUTION' | 'B_BLIND';
+  verification_subject_id: string | null;
+  min_sandbox_tier: string;
 }
 
 export const TASK_COLUMNS = `id, organization_id, project_id, parent_task_id, root_task_id, depth, origin, title, kind,
   input, input_version, input_hash, acceptance_criteria, requested_capabilities, priority, risk_class, classification,
   verification_profile, budget_id, required, state, failure_kind, failure_detail, attempt_count, max_retries,
   lease_epoch, next_eligible_at, timeout_seconds, deadline_at, result, result_refs, version, created_by, created_at,
-  updated_at`;
+  updated_at, zone, verification_subject_id, min_sandbox_tier`;
 
 export async function loadTask(
   q: Queryable,

@@ -42,6 +42,15 @@ export interface NewTask extends Omit<CreateTaskInput, 'parentTaskId'> {
   origin?: TaskOrigin;
   /** Children only: whether the parent's completion waits for this child (default true). */
   required?: boolean;
+  /**
+   * WP-05 (engine-internal, not on the public API): the verification zone the task's attempts run in. A_EXECUTION
+   * (default) executes; B_BLIND verifies `verificationSubjectId` (a task of the same project). The database refuses to
+   * lease a B_BLIND task to a worker that ran an A_EXECUTION attempt of the same subject and vice versa (0014).
+   */
+  zone?: 'A_EXECUTION' | 'B_BLIND';
+  verificationSubjectId?: string;
+  /** Minimum worker sandbox tier (ADR-0006; default `container`). */
+  minSandboxTier?: 'fake' | 'process' | 'container' | 'vm';
 }
 
 export interface EngineOptions {
@@ -69,6 +78,8 @@ export interface TickResult {
   timedOut: number;
   /** QUEUED tasks failed because their budget can no longer fund an attempt. */
   budgetFailed: number;
+  /** QUEUED tasks failed RETRY_LIMIT_EXCEEDED because every attempt is used up (WP-05 / G05 obligation 3). */
+  retryExhausted: number;
   promoted: number;
   blocked: number;
   verified: number;
@@ -161,8 +172,10 @@ export class TaskEngine {
     const r = await s.q.query<TaskRow>(
       `INSERT INTO jinxed.tasks (id, organization_id, project_id, parent_task_id, root_task_id, depth, origin, title,
          kind, input, input_hash, acceptance_criteria, requested_capabilities, priority, risk_class, classification,
-         verification_profile, budget_id, required, max_retries, timeout_seconds, deadline_at, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+         verification_profile, budget_id, required, max_retries, timeout_seconds, deadline_at, created_by, zone,
+         verification_subject_id, min_sandbox_tier)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+         $24, $25, $26)
        RETURNING ${TASK_COLUMNS}`,
       [
         id,
@@ -188,6 +201,9 @@ export class TaskEngine {
         timeout,
         deadline,
         s.actorId,
+        input.zone ?? 'A_EXECUTION',
+        input.verificationSubjectId ?? null,
+        input.minSandboxTier ?? 'container',
       ],
     );
     const task = r.rows[0]!;
@@ -648,6 +664,7 @@ export class TaskEngine {
       orphanedAttempts: 0,
       timedOut: 0,
       budgetFailed: 0,
+      retryExhausted: 0,
       promoted: 0,
       blocked: 0,
       verified: 0,
@@ -760,6 +777,23 @@ export class TaskEngine {
         return true;
       });
       if (ok) out.budgetFailed++;
+    }
+    // 2c. QUEUED tasks with no attempt left (attempt_count > max_retries) can never be leased again: lease_acquire
+    //     refuses them (migration 0014, G05 obligation 3), so they fail RETRY_LIMIT_EXCEEDED instead of idling.
+    const exhausted = await s.q.query<TaskRow>(
+      `SELECT ${TASK_COLUMNS} FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND state = 'QUEUED'
+         AND attempt_count > max_retries ORDER BY created_at LIMIT $3 FOR UPDATE SKIP LOCKED`,
+      [s.organizationId, s.projectId, limit],
+    );
+    for (const t of exhausted.rows) {
+      at('retry_limit', t.id);
+      const ok = await item(async () => {
+        await transition(s, t, 'FAILED', 'RETRY_LIMIT_EXCEEDED', {
+          failureKind: 'RETRY_LIMIT_EXCEEDED',
+        });
+        return true;
+      });
+      if (ok) out.retryExhausted++;
     }
     // 3. READY → QUEUED when all dependencies are COMPLETED; a failed dependency blocks the task.
     const ready = await s.q.query<TaskRow & { deps_open: number; deps_failed: number }>(

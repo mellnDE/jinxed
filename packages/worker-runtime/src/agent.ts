@@ -1,0 +1,345 @@
+import { randomUUID } from 'node:crypto';
+import type { AgentHarness, AgentMessage, AgentResult, ErrorClass } from '@jinxed/contracts';
+import { GatewayError, type WorkerGatewayClient } from './gateway-client';
+import {
+  MAX_REPORT_OUTPUT_BYTES,
+  type AcquireResponse,
+  type LeaseRefBody,
+  type ReportRequest,
+  type WorkerFailureKind,
+} from './protocol';
+import type { ToolResult } from './tool-gateway';
+import type { Workspace, WorkspaceManager } from './workspace';
+
+/**
+ * Execution handles (WP-05): the opaque `AgentConfig.sandboxHandle` a harness receives resolves — inside the worker
+ * process only — to the attempt's workspace, its cancellation signal and the mediated tool channel. A harness never
+ * learns host paths from the agent, and never gets the session secret or the lease.
+ */
+export interface ExecutionHandle {
+  workspace: Workspace;
+  signal: AbortSignal;
+  invokeTool(tool: string, input: unknown): Promise<ToolResult>;
+}
+
+export class HandleRegistry {
+  readonly #handles = new Map<string, ExecutionHandle>();
+  register(h: ExecutionHandle): string {
+    const id = `sbx_${randomUUID()}`;
+    this.#handles.set(id, h);
+    return id;
+  }
+  resolve(id: string): ExecutionHandle {
+    const h = this.#handles.get(id);
+    if (!h) throw new Error('unknown sandbox handle');
+    return h;
+  }
+  release(id: string): void {
+    this.#handles.delete(id);
+  }
+}
+
+export interface WorkerAgentOptions {
+  client: WorkerGatewayClient;
+  /** The worker's organization (from enrollment; informational for the harness — scope is server-derived). */
+  organizationId: string;
+  harness: AgentHarness;
+  handles: HandleRegistry;
+  workspaces: WorkspaceManager;
+  leaseTtlSeconds: number;
+  /** Hard cap on one attempt's run time (the task's own timeout applies when shorter). */
+  maxRunMs: number;
+  pollMs?: number;
+  logger?: { info(m: string, f?: object): void; warn(m: string, f?: object): void };
+  /** Output collection limits. */
+  maxOutputFiles?: number;
+  maxOutputBytes?: number;
+}
+
+export interface AttemptOutcome {
+  taskId: string;
+  attemptId: string;
+  /** `reported` = result/failure submitted; `lease_lost` = cancelled/expired/fenced, nothing submitted. */
+  status: 'reported' | 'lease_lost' | 'quarantined';
+  reportedOutcome?: 'succeeded' | 'failed';
+  taskState?: string | null;
+}
+
+const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'timed_out']);
+
+const FAILURE_OF: Record<ErrorClass, WorkerFailureKind> = {
+  transient: 'TRANSIENT',
+  crashed: 'TRANSIENT',
+  timeout: 'TIMEOUT',
+  permission: 'PERMISSION_DENIED',
+  policy_denied: 'POLICY_DENIED',
+  functional: 'BUSINESS_ERROR',
+  malformed_output: 'BUSINESS_ERROR',
+  unsupported: 'INTERNAL',
+  cancelled: 'INTERNAL',
+};
+
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+
+/** Strict parser of the agent's `out/result.json` (untrusted): `{summary: string, criteria: boolean[]}` only. */
+export function parseAgentResult(
+  bytes: Buffer | undefined,
+  criteriaCount: number,
+): { summary: string; criteria: boolean[] } | null {
+  if (!bytes || bytes.length > MAX_REPORT_OUTPUT_BYTES) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => k !== 'summary' && k !== 'criteria')) return null;
+  if (typeof o.summary !== 'string' || o.summary.length > 2000) return null;
+  if (!Array.isArray(o.criteria) || o.criteria.length !== criteriaCount) return null;
+  if (!o.criteria.every((c) => typeof c === 'boolean')) return null;
+  return { summary: o.summary, criteria: o.criteria as boolean[] };
+}
+
+/**
+ * The worker loop (WP-05): acquire a lease over the gateway → per-task workspace → start → run the harness while a
+ * lease heartbeat runs concurrently (a refused heartbeat = cancelled/expired/fenced → the sandbox is killed and
+ * nothing is submitted) → path-guarded output collection → artifact upload → result/failure report → cleanup.
+ */
+export class WorkerAgent {
+  readonly #o: WorkerAgentOptions;
+  #stopped = false;
+  constructor(opts: WorkerAgentOptions) {
+    this.#o = opts;
+  }
+
+  stop(): void {
+    this.#stopped = true;
+  }
+
+  /** Polls for leases until stop(); returns the number of attempts processed. */
+  async run(signal?: AbortSignal): Promise<number> {
+    let n = 0;
+    while (!this.#stopped && !signal?.aborted) {
+      let did: AttemptOutcome | null = null;
+      try {
+        did = await this.runOnce();
+      } catch (err) {
+        this.#o.logger?.warn('worker.attempt_error', {
+          code: err instanceof GatewayError ? err.code : 'ERROR',
+        });
+      }
+      if (did) n++;
+      else await sleep(this.#o.pollMs ?? 1000, signal);
+    }
+    return n;
+  }
+
+  /** Acquires and processes at most one lease. */
+  async runOnce(): Promise<AttemptOutcome | null> {
+    const acq = await this.#o.client.acquire(this.#o.leaseTtlSeconds);
+    if (!acq) return null;
+    return this.process(acq);
+  }
+
+  async process(acq: AcquireResponse): Promise<AttemptOutcome> {
+    const { client, handles, workspaces } = this.#o;
+    const lease: LeaseRefBody = {
+      projectId: acq.lease.projectId,
+      taskId: acq.lease.taskId,
+      attemptId: acq.lease.attemptId,
+      fencingToken: acq.lease.fencingToken,
+    };
+    const base = { taskId: lease.taskId, attemptId: lease.attemptId };
+    const abort = new AbortController();
+    let leaseLost = false;
+    const ws = await workspaces.create(lease.attemptId);
+    const ttl = this.#o.leaseTtlSeconds;
+    const beat = setInterval(
+      () => {
+        client.leaseHeartbeat(lease, ttl).catch((err: unknown) => {
+          if (err instanceof GatewayError && err.leaseLost) {
+            leaseLost = true;
+            abort.abort('LEASE_LOST');
+          }
+        });
+      },
+      Math.max(500, Math.floor((ttl * 1000) / 3)),
+    );
+    const runMs = Math.min(this.#o.maxRunMs, acq.task.timeoutSeconds * 1000);
+    const runTimer = setTimeout(() => abort.abort('TIMEOUT'), runMs);
+    const handle = handles.register({
+      workspace: ws,
+      signal: abort.signal,
+      invokeTool: (tool, input) => client.invokeTool(lease, tool, input),
+    });
+    try {
+      try {
+        await client.start(lease);
+      } catch (err) {
+        if (err instanceof GatewayError && err.leaseLost) return { ...base, status: 'lease_lost' };
+        throw err;
+      }
+      let result = await this.#runHarness(acq, handle, abort.signal);
+      if (leaseLost) return { ...base, status: 'lease_lost' };
+      if (abort.signal.reason === 'TIMEOUT' && result.status !== 'succeeded') {
+        result = { ...result, status: 'timed_out', errorClass: 'timeout' };
+      }
+      return await this.#submit(lease, acq, ws, result);
+    } catch (err) {
+      if (err instanceof GatewayError && err.leaseLost) return { ...base, status: 'lease_lost' };
+      throw err;
+    } finally {
+      clearInterval(beat);
+      clearTimeout(runTimer);
+      handles.release(handle);
+      await workspaces.remove(ws).catch(() => undefined);
+    }
+  }
+
+  async #runHarness(
+    acq: AcquireResponse,
+    handle: string,
+    signal: AbortSignal,
+  ): Promise<AgentResult> {
+    const { harness } = this.#o;
+    const session = await harness.start({
+      organizationId: this.#o.organizationId, // informational only; every scope is server-derived
+      projectId: acq.lease.projectId,
+      taskId: acq.lease.taskId,
+      attemptId: acq.lease.attemptId,
+      sessionId: acq.lease.attemptId,
+      role: acq.task.zone === 'B_BLIND' ? 'verifier' : 'executor',
+      sandboxHandle: handle,
+      allowedModels: [],
+      allowedTools: acq.lease.grantedActions,
+      inputArtifactRefs: [],
+      budget: { maxTokens: null, maxCostMicros: null },
+      deadline: acq.task.deadlineAt,
+      credentialRefs: [],
+    });
+    const msg: AgentMessage<{
+      goal: string;
+      details: string | null;
+      acceptanceCriteria: string[];
+    }> = {
+      schemaVersion: 1,
+      messageId: randomUUID(),
+      organizationId: this.#o.organizationId,
+      projectId: acq.lease.projectId,
+      taskId: acq.lease.taskId,
+      attemptId: acq.lease.attemptId,
+      senderId: 'worker-runtime',
+      recipientId: 'harness',
+      senderSessionId: acq.lease.attemptId,
+      recipientSessionId: session.sessionId,
+      type: 'task',
+      correlationId: acq.lease.attemptId,
+      idempotencyKey: `task:${acq.lease.attemptId}`,
+      createdAt: new Date().toISOString(),
+      classification: 'internal',
+      payload: {
+        goal: acq.task.goal,
+        details: acq.task.details,
+        acceptanceCriteria: acq.task.acceptanceCriteria,
+      },
+      artifactRefs: [],
+    };
+    await harness.send(session.sessionId, msg);
+    while (!TERMINAL.has((await harness.getStatus(session.sessionId)).state)) {
+      if (signal.aborted) {
+        await harness.terminate(session.sessionId);
+        break;
+      }
+      await sleep(this.#o.pollMs ? Math.min(this.#o.pollMs, 100) : 100, signal);
+    }
+    return harness.getResult(session.sessionId);
+  }
+
+  async #submit(
+    lease: LeaseRefBody,
+    acq: AcquireResponse,
+    ws: Workspace,
+    result: AgentResult,
+  ): Promise<AttemptOutcome> {
+    const { client, workspaces } = this.#o;
+    const base = { taskId: lease.taskId, attemptId: lease.attemptId };
+    const usage =
+      result.usage && result.usage.source !== 'unknown'
+        ? {
+            tokens: (result.usage.inputTokens ?? 0) + (result.usage.outputTokens ?? 0),
+            costMicros: result.usage.costMicros ?? 0,
+          }
+        : null;
+    const collected = await workspaces.collectOutputs(ws, {
+      maxFiles: this.#o.maxOutputFiles ?? 16,
+      maxBytes: this.#o.maxOutputBytes ?? 1_000_000,
+    });
+    const refs: string[] = [];
+    for (const f of collected.files) {
+      const a = await client.submitArtifact(lease, {
+        name: f.name,
+        mimeType: f.name.endsWith('.json') ? 'application/json' : 'text/plain',
+        bytes: f.bytes,
+      });
+      refs.push(a.ref);
+    }
+    const rejectedOutputs = collected.rejected.slice(0, 16);
+    let req: ReportRequest;
+    if (result.status === 'succeeded') {
+      const parsed = parseAgentResult(
+        collected.files.find((f) => f.name === 'result.json')?.bytes,
+        acq.task.acceptanceCriteria.length,
+      );
+      req = parsed
+        ? {
+            lease,
+            outcome: 'succeeded',
+            output: {
+              summary: parsed.summary,
+              artifacts: refs,
+              rejectedOutputs,
+              trust: 'untrusted',
+            },
+            criteria: parsed.criteria,
+            usage,
+          }
+        : {
+            lease,
+            outcome: 'failed',
+            failureKind: 'BUSINESS_ERROR',
+            detail: 'MALFORMED_OUTPUT',
+            usage,
+          };
+    } else {
+      const kind: WorkerFailureKind =
+        result.status === 'timed_out' ? 'TIMEOUT' : FAILURE_OF[result.errorClass ?? 'crashed'];
+      req = {
+        lease,
+        outcome: 'failed',
+        failureKind: kind,
+        detail: `HARNESS_${(result.errorClass ?? result.status).toUpperCase()}`,
+        usage,
+      };
+    }
+    const r = await client.report(req);
+    return {
+      ...base,
+      status: r.status === 'applied' ? 'reported' : 'quarantined',
+      reportedOutcome: req.outcome,
+      taskState: r.taskState,
+    };
+  }
+}

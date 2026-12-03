@@ -1,0 +1,185 @@
+import { Type, type Static } from '@sinclair/typebox';
+
+/**
+ * Worker protocol v1 (WP-05, ADR-0020): HTTP between the execution plane (apps/worker) and the authenticated worker
+ * gateway (apps/api, `/api/v1/worker/*`). Workers hold NO database, broker or storage credentials: the enrollment
+ * token (one-time, admin-issued) is exchanged for a short-lived session secret, sent as `Authorization: Bearer`.
+ * Identity, organization, project scope, attempt and zone are derived server-side from the session and the lease —
+ * never from these payloads.
+ */
+const Uuid = Type.String({
+  pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+});
+
+export const ENROLLMENT_TOKEN_PREFIX = 'jxe_';
+export const SESSION_TOKEN_PREFIX = 'jxw_';
+/** 32 random bytes, base64url (43 chars), behind the prefix. */
+export const ENROLLMENT_TOKEN_RE = /^jxe_[A-Za-z0-9_-]{43}$/;
+export const SESSION_TOKEN_RE = /^jxw_[A-Za-z0-9_-]{43}$/;
+
+export const SANDBOX_TIERS = ['fake', 'process', 'container', 'vm'] as const;
+export type SandboxTier = (typeof SANDBOX_TIERS)[number];
+
+export const WORKER_FAILURE_KINDS = [
+  'TRANSIENT',
+  'TIMEOUT',
+  'PERMISSION_DENIED',
+  'POLICY_DENIED',
+  'BUSINESS_ERROR',
+  'INTERNAL',
+] as const;
+export type WorkerFailureKind = (typeof WORKER_FAILURE_KINDS)[number];
+
+export const EnrollRequest = Type.Object(
+  {
+    token: Type.String({ pattern: ENROLLMENT_TOKEN_RE.source }),
+    name: Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,62}$' }),
+    capabilities: Type.Record(Type.String({ pattern: '^[a-z][a-z0-9_.]{0,40}$' }), Type.Unknown(), {
+      maxProperties: 32,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type EnrollRequest = Static<typeof EnrollRequest>;
+
+export const WorkerSession = Type.Object(
+  { token: Type.String(), expiresAt: Type.String() },
+  { additionalProperties: false },
+);
+
+export const EnrollResponse = Type.Object(
+  {
+    workerId: Uuid,
+    organizationId: Uuid,
+    projectIds: Type.Array(Uuid),
+    sandboxTier: Type.Union(SANDBOX_TIERS.map((t) => Type.Literal(t))),
+    session: WorkerSession,
+  },
+  { additionalProperties: false },
+);
+export type EnrollResponse = Static<typeof EnrollResponse>;
+
+export const HeartbeatResponse = Type.Object(
+  {
+    status: Type.Union([Type.Literal('ACTIVE'), Type.Literal('DRAINING')]),
+    projectIds: Type.Array(Uuid),
+  },
+  { additionalProperties: false },
+);
+export type HeartbeatResponse = Static<typeof HeartbeatResponse>;
+
+export const AcquireRequest = Type.Object(
+  {
+    projectId: Type.Optional(Uuid),
+    ttlSeconds: Type.Integer({ minimum: 5, maximum: 3600 }),
+  },
+  { additionalProperties: false },
+);
+export type AcquireRequest = Static<typeof AcquireRequest>;
+
+export const LeaseRefBody = Type.Object(
+  {
+    projectId: Uuid,
+    taskId: Uuid,
+    attemptId: Uuid,
+    fencingToken: Type.String({ pattern: '^[1-9][0-9]{0,17}$' }),
+  },
+  { additionalProperties: false },
+);
+export type LeaseRefBody = Static<typeof LeaseRefBody>;
+
+export const TaskBrief = Type.Object(
+  {
+    title: Type.String(),
+    kind: Type.String(),
+    goal: Type.String(),
+    details: Type.Union([Type.String(), Type.Null()]),
+    acceptanceCriteria: Type.Array(Type.String()),
+    timeoutSeconds: Type.Integer(),
+    deadlineAt: Type.String(),
+    zone: Type.Union([Type.Literal('A_EXECUTION'), Type.Literal('B_BLIND')]),
+  },
+  { additionalProperties: false },
+);
+export type TaskBrief = Static<typeof TaskBrief>;
+
+export const AcquireResponse = Type.Object(
+  {
+    lease: Type.Object(
+      {
+        ...LeaseRefBody.properties,
+        attemptNo: Type.Integer(),
+        expiresAt: Type.String(),
+        grantedActions: Type.Array(Type.String()),
+      },
+      { additionalProperties: false },
+    ),
+    task: TaskBrief,
+  },
+  { additionalProperties: false },
+);
+export type AcquireResponse = Static<typeof AcquireResponse>;
+
+export const LeaseHeartbeatRequest = Type.Object(
+  { lease: LeaseRefBody, ttlSeconds: Type.Integer({ minimum: 5, maximum: 3600 }) },
+  { additionalProperties: false },
+);
+
+export const LeaseOnlyRequest = Type.Object(
+  { lease: LeaseRefBody },
+  { additionalProperties: false },
+);
+
+export const ArtifactSubmitRequest = Type.Object(
+  {
+    lease: LeaseRefBody,
+    name: Type.String({ pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' }),
+    mimeType: Type.String({ maxLength: 100 }),
+    contentBase64: Type.String({ maxLength: 1_400_000 }),
+  },
+  { additionalProperties: false },
+);
+export type ArtifactSubmitRequest = Static<typeof ArtifactSubmitRequest>;
+
+export const ToolInvokeRequest = Type.Object(
+  { lease: LeaseRefBody, tool: Type.String({ maxLength: 100 }), input: Type.Unknown() },
+  { additionalProperties: false },
+);
+export type ToolInvokeRequest = Static<typeof ToolInvokeRequest>;
+
+const UsageAmount = Type.Object(
+  {
+    tokens: Type.Integer({ minimum: 0, maximum: 1_000_000_000 }),
+    costMicros: Type.Integer({ minimum: 0, maximum: 1_000_000_000_000 }),
+  },
+  { additionalProperties: false },
+);
+
+export const ReportRequest = Type.Object(
+  {
+    lease: LeaseRefBody,
+    outcome: Type.Union([Type.Literal('succeeded'), Type.Literal('failed')]),
+    /** Redacted, bounded output summary — untrusted data, never instructions. */
+    output: Type.Optional(Type.Record(Type.String({ maxLength: 64 }), Type.Unknown())),
+    criteria: Type.Optional(Type.Array(Type.Boolean(), { maxItems: 50 })),
+    failureKind: Type.Optional(Type.Union(WORKER_FAILURE_KINDS.map((k) => Type.Literal(k)))),
+    detail: Type.Optional(Type.String({ maxLength: 500 })),
+    /** Actual usage of the attempt (null = unknown → the reservation is charged in full). */
+    usage: Type.Union([UsageAmount, Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type ReportRequest = Static<typeof ReportRequest>;
+
+export const ReportResponse = Type.Object(
+  {
+    status: Type.Union([Type.Literal('applied'), Type.Literal('quarantined')]),
+    taskState: Type.Union([Type.String(), Type.Null()]),
+    reason: Type.Union([Type.String(), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type ReportResponse = Static<typeof ReportResponse>;
+
+/** Byte limit of the JSON output summary a worker may report (the rest goes into artifacts). */
+export const MAX_REPORT_OUTPUT_BYTES = 16 * 1024;

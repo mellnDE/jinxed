@@ -22,11 +22,24 @@ export interface SandboxResult {
   stderr: string;
   /** Output is data from an untrusted process. */
   trust: 'untrusted';
+  /** WP-05 (additive): why the run ended (real backends set it; `exited` = the process ended by itself). */
+  termination?: 'exited' | 'timeout' | 'cancelled' | 'output_limit' | 'failed_to_start';
+}
+
+/**
+ * WP-05 (additive): host-side run context, set by the worker runtime — never by the agent. `workspaceDir` is the
+ * per-task workspace (mounted at `/workspace`), `toolsDir` holds runtime-provided programs (read-only `/opt/jinxed`),
+ * `signal` cancels the run (the backend kills the whole sandbox).
+ */
+export interface SandboxRunContext {
+  workspaceDir: string;
+  toolsDir?: string | undefined;
+  signal?: AbortSignal | undefined;
 }
 
 export interface Sandbox {
   readonly kind: string;
-  run(spec: SandboxSpec): Promise<SandboxResult>;
+  run(spec: SandboxSpec, ctx?: SandboxRunContext): Promise<SandboxResult>;
 }
 
 export class SandboxSpecError extends Error {
