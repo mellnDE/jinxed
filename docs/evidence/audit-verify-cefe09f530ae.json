@@ -1,0 +1,16 @@
+{
+  "kind": "audit-verify",
+  "commit": "cefe09f530ae309728c14d260c5248042981525f",
+  "finishedAt": "2026-12-03T02:49:12.362Z",
+  "database": "jinxed_test_6309f865baad",
+  "ok": true,
+  "streams": 3,
+  "events": 12,
+  "checkpointsVerified": 3,
+  "unanchoredStreams": 0,
+  "issues": [],
+  "scope": "jinxed_test_6309f865baad",
+  "overall": "PASSED",
+  "minStreams": 3,
+  "vacuous": false
+}

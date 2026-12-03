@@ -10,7 +10,7 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                   |
 | WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                   |
 | WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)         |
-| WP-04 | Durable task engine, bus, budget           | TODO                         | G04        |                                                        |
+| WP-04 | Durable task engine, bus, budget           | REVIEW                       | G04        | see “WP-04 evidence”; awaiting independent review      |
 | WP-05 | Worker runtime + FakeHarness               | TODO                         | G05        |                                                        |
 | WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials |
 | WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                        |
@@ -166,3 +166,23 @@ Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (fl
   2. A pending lower-risk approval for the same key/payload/revision is returned on a higher-risk re-request (fails
      closed at consume, but requires revoke/expiry) → fix in WP-04/WP-13 approval UX.
   3. A/B zone exclusivity per project only and session/zone caller-declared → **WP-05 obligation** (ADR-0018).
+
+## WP-04 evidence (G04) — status REVIEW (not verified; independent review pending)
+
+- Implementation (separate agent context): commits `3fb793e..cefe09f` on `claude/lucid-mayer-7f91if`; migration 0011
+  (0001–0010 unchanged). New packages `@jinxed/task-engine`, `@jinxed/communication` (nats 2.29.3); scheduler app
+  rewritten (outbox relay, inbox consumers, tick loop). API: `GET/PUT /projects/{id}/budget`,
+  `GET/POST /projects/{id}/tasks`, `GET …/tasks/{taskId}`, `POST …/delegate|cancel|retry|dependencies` (OpenAPI +
+  client regenerated, in sync). Design: ADR-0019; runbooks `task-recovery.md`, `dead-letters.md`.
+- `pnpm ci:check` **exit 0** at `cefe09f` (clean tree): `docs/evidence/ci-check-cefe09f530ae.json`,
+  `smoke-dist-cefe09f530ae.json`, `audit-verify-cefe09f530ae.json` (unit 629, contracts 24, integration 67,
+  isolation 65, security 66, adversarial 5, **chaos 4 — now mandatory**; load/e2e/live NOT_RUN).
+- G04 criterion → tests: `docs/test-matrix.md` › “WP-04 (G04) tests” (all against the compose Postgres + NATS;
+  chaos tests SIGKILL real child processes).
+- ADR-0016 wired: the policy `BUDGET_LEASE` stage sees the real budget and lease state (broker + simulate).
+- WP-03 follow-up 2 fixed: a pending approval is reused only when risk, classification and obligations match
+  (`tests/security/task-runtime.test.ts`).
+- Known gaps (documented in ADR-0019): worker↔project binding and lease issuance over a worker protocol (WP-05);
+  acceptance check is a self-reported placeholder (WP-08); `budget.exceeded` event rolled back with a refused broker
+  call (denial still audited); fake cost 0 (WP-06); no retention for inbox/dead letters (ADR-0008); single scheduler
+  instance tested, no load test; no DLQ API/alerting (WP-09/WP-12).
