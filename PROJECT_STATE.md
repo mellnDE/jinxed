@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-03 (WP-03 review round 1 fixed → REVIEW, awaiting re-review).
+Last updated: 2026-12-03 (WP-03 VERIFIED; WP-04 started).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -21,15 +21,13 @@ Last updated: 2026-12-03 (WP-03 review round 1 fixed → REVIEW, awaiting re-rev
 | WP-00 Bootstrap              | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
 | WP-01 Contracts + validation | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
 | WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
-| WP-03 Security foundation    | REVIEW                      | implementation done, ci:check exit 0 at 569b737; awaiting independent review                    |
+| WP-03 Security foundation    | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
 | WP-04 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-03 review round 1 (CHANGES_REQUIRED, 2 major + 7 minor) fixed in `b584e69..9db8265` (migration 0010). `pnpm ci:check`
-  exit 0 at `9db8265` (`docs/evidence/ci-check-9db82654d350.json`); non-vacuous audit verify (3 streams, 3 checkpoints).
-  Status REVIEW — next: independent re-review (round 2). Finding → fix → test: `docs/implementation-status.md`.
-- Open (documented, not blocking G03): per-task A/B zone exclusivity + runtime-bound session/zone (WP-05, ADR-0018);
+- WP-04 (task engine/outbox/NATS/budget/leases, G04) delegated to an implementation agent; then independent review.
+- Open (documented, not blocking G03; WP-05/WP-10 obligations): case-sensitive resource ids (WP-10 canonicalisation); per-task A/B zone exclusivity + runtime-bound session/zone (WP-05, ADR-0018);
   read-only denial audit is not fail-closed (logged); production KMS/WORM/scanner/secret backend (operator).
 - After a container/worker restart: `dockerd &`, then `pnpm infra:up`, `pnpm db:migrate`. SeaweedFS needs
   `-volume.max=40` (compose.yaml) for two buckets.
@@ -73,5 +71,4 @@ Last updated: 2026-12-03 (WP-03 review round 1 fixed → REVIEW, awaiting re-rev
 
 ## Next steps (in order)
 
-1. Independent re-review of WP-03 (round 2); record the result; VERIFIED only after APPROVE.
-2. WP-04 task engine/outbox/NATS/budget/leases (G04) → WP-05 worker + FakeHarness (G05) → WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
+1. WP-04 task engine/outbox/NATS/budget/leases (G04) → WP-05 worker + FakeHarness (G05) → WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
