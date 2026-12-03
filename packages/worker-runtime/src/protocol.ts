@@ -14,8 +14,8 @@ const Uuid = Type.String({
 export const ENROLLMENT_TOKEN_PREFIX = 'jxe_';
 export const SESSION_TOKEN_PREFIX = 'jxw_';
 /** 32 random bytes, base64url (43 chars), behind the prefix. */
-export const ENROLLMENT_TOKEN_RE = /^jxe_[A-Za-z0-9_-]{43}$/;
-export const SESSION_TOKEN_RE = /^jxw_[A-Za-z0-9_-]{43}$/;
+export const ENROLLMENT_TOKEN_RE = /^jxe_[A-Za-z0-9_-]{43}$/; // secret-scan:allow regex source (token format), no value
+export const SESSION_TOKEN_RE = /^jxw_[A-Za-z0-9_-]{43}$/; // secret-scan:allow regex source (token format), no value
 
 export const SANDBOX_TIERS = ['fake', 'process', 'container', 'vm'] as const;
 export type SandboxTier = (typeof SANDBOX_TIERS)[number];

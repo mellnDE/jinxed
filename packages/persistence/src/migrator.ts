@@ -99,9 +99,19 @@ export async function migrate(
       }
     }
     if (opts.appPassword) {
-      await client.query(
-        `ALTER ROLE jinxed_app PASSWORD ${client.escapeLiteral(opts.appPassword)}`,
-      );
+      // Roles are cluster-wide while the advisory lock above is per database: migrators of two databases in the same
+      // cluster (parallel test databases) can race here ("tuple concurrently updated", XX000) — retry a few times.
+      for (let i = 0; ; i++) {
+        try {
+          await client.query(
+            `ALTER ROLE jinxed_app PASSWORD ${client.escapeLiteral(opts.appPassword)}`,
+          );
+          break;
+        } catch (err) {
+          if (i >= 4 || !/tuple concurrently updated/.test((err as Error).message)) throw err;
+          await new Promise((r) => setTimeout(r, 50 * (i + 1)));
+        }
+      }
     }
   } finally {
     await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]).catch(() => {});

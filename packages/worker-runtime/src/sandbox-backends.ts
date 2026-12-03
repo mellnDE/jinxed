@@ -179,6 +179,19 @@ export class ContainerSandbox implements Sandbox {
   }
 
   /** Removes containers of THIS worker host left behind by a crashed worker process (call at start-up). */
+  async #removeAndWait(name: string): Promise<void> {
+    const until = Date.now() + 20_000;
+    for (;;) {
+      spawnSync(this.#docker, ['rm', '--force', name], { stdio: 'ignore', timeout: 15_000 });
+      const r = spawnSync(this.#docker, ['container', 'inspect', '--format', '{{.Id}}', name], {
+        stdio: 'ignore',
+        timeout: 15_000,
+      });
+      if (r.status !== 0 || Date.now() > until) return; // gone (or give up: reapOrphans + in-container kill timer)
+      await new Promise((res) => setTimeout(res, 100));
+    }
+  }
+
   reapOrphans(): number {
     const ls = spawnSync(
       this.#docker,
@@ -282,8 +295,9 @@ export class ContainerSandbox implements Sandbox {
     };
     const s = await supervise(child, spec, c, kill);
     if (s.termination !== 'exited') {
-      // Make sure the container is gone before returning (the async rm above may still be running).
-      spawnSync(this.#docker, ['rm', '--force', name], { stdio: 'ignore', timeout: 15_000 });
+      // Make sure the container is gone before returning. The async rm above may still be running (a concurrent rm
+      // then fails with "removal already in progress"), so poll until the daemon no longer knows the container.
+      await this.#removeAndWait(name);
     }
     if (s.termination === 'exited' && s.exitCode === 125) s.termination = 'failed_to_start';
     return result(s);

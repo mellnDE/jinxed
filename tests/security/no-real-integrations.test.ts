@@ -46,11 +46,22 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
     }
   });
 
-  it('harness adapters and the git provider contain no implementation yet', () => {
-    for (const pkg of ['harness-adapters', 'git-provider']) {
-      const files = readdirSync(join(root, 'packages', pkg));
-      expect(files.filter((f) => f !== 'README.md')).toEqual([]);
-    }
+  it('the git provider contains no implementation yet; harness adapters contain ONLY the FakeHarness (WP-05)', () => {
+    const files = readdirSync(join(root, 'packages', 'git-provider'));
+    expect(files.filter((f) => f !== 'README.md')).toEqual([]);
+    // No real harness before G06: the package holds the deterministic fake and nothing else.
+    expect(readdirSync(join(root, 'packages', 'harness-adapters', 'src')).sort()).toEqual([
+      'fake-agent-script.ts',
+      'fake-harness.test.ts',
+      'fake-harness.ts',
+      'index.ts',
+    ]);
+    const pkg = JSON.parse(
+      readFileSync(join(root, 'packages', 'harness-adapters', 'package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string> };
+    expect(Object.keys(pkg.dependencies ?? {}).filter((d) => !d.startsWith('@jinxed/'))).toEqual(
+      [],
+    );
   });
 
   it('product code has no process spawning or outbound network client except the reviewed call sites', () => {
@@ -81,8 +92,15 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       'apps/worker/src/main.ts',
       // `git rev-parse HEAD` via execFileSync argv for the report (no shell)
       'packages/audit/src/cli/verify.ts',
+      // FAKE agent program that runs ONLY inside the sandbox; `node:net` is used by the malicious scenario to PROVE
+      // that egress fails there (tests/adversarial/malicious-harness.test.ts) (WP-05)
+      'packages/harness-adapters/src/fake-agent-script.ts',
       // isIP only (no connection is opened by the egress policy itself)
       'packages/worker-runtime/src/egress.ts',
+      // HTTP client to the configured worker gateway only (the worker's single control-plane channel; WP-05)
+      'packages/worker-runtime/src/gateway-client.ts',
+      // sandbox backends: spawn of docker / unshare+setpriv+prlimit with argv arrays, shell: false (WP-05, ADR-0020)
+      'packages/worker-runtime/src/sandbox-backends.ts',
     ]);
     // the reviewed line exists exactly once (the allowlist cannot silently cover a moved or duplicated call)
     expect(allowedLines).toEqual({ 'packages/communication/src/consumer.ts': 1 });
