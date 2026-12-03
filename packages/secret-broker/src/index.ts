@@ -32,6 +32,35 @@ export interface SecretBroker {
   rotate(ref: string): Promise<{ ref: string; version: number }>;
 }
 
+/** A registered secret reference as stored in `jinxed.secret_refs` (no material). */
+export interface RegisteredSecretRef {
+  ref: string;
+  organizationId: string;
+  projectId: string;
+  purposes: readonly string[];
+}
+
+/**
+ * Port-level enforcement of the REGISTERED binding (review WP-03 #9), independent of the backend: the purpose must be
+ * one of the purposes registered for the ref and the scope must be the ref's project. Only then is the backend asked
+ * (which applies its own checks again). Every executor resolves secrets through this function.
+ */
+export async function resolveRegistered(
+  broker: SecretBroker,
+  registered: RegisteredSecretRef,
+  purpose: string,
+  scope: SecretScope,
+): Promise<SecretHandle> {
+  if (!registered.purposes.includes(purpose)) throw denied('PURPOSE_NOT_REGISTERED');
+  if (
+    registered.organizationId !== scope.organizationId ||
+    registered.projectId !== scope.projectId
+  ) {
+    throw denied('SCOPE_MISMATCH');
+  }
+  return broker.resolve(registered.ref, purpose, scope);
+}
+
 export const SECRET_REF_RE = /^(fake|vault|kms):\/\/[A-Za-z0-9._/-]{1,200}$/; // secret-scan:allow regex source, not a credential
 export const HANDLE_TTL_MS = 60_000;
 

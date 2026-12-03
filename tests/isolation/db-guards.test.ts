@@ -208,7 +208,8 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
       [
         'jinxed.add_project_member(uuid,uuid,uuid,text[])',
         // WP-03 (0008): approval lifecycle (decide/revoke/consume) and the human-principal helper
-        'jinxed.approval_consume(uuid,uuid,uuid,text,text,text,text,text)',
+        // 0010: consume also binds effective risk, classification and obligations (old 8-arg form dropped)
+        'jinxed.approval_consume(uuid,uuid,uuid,text,text,text,text,text,text,text,text[])',
         'jinxed.approval_decide(uuid,uuid,uuid,boolean,integer,text)',
         'jinxed.approval_revoke(uuid,uuid,uuid,integer)',
         // WP-03 (0009): artifact grant check (RLS helper) and atomic artifact + owner-grant registration

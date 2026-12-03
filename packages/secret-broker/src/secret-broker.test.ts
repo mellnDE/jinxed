@@ -1,6 +1,6 @@
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { FakeSecretBroker, HANDLE_TTL_MS, createSecretBroker } from './index';
+import { FakeSecretBroker, HANDLE_TTL_MS, createSecretBroker, resolveRegistered } from './index';
 
 const scope = {
   organizationId: '00000000-0000-4000-8000-00000000a001',
@@ -85,5 +85,40 @@ describe('secret broker port (fake)', () => {
   it('production profile without a real backend fails closed', () => {
     expect(() => createSecretBroker({ profile: 'production' })).toThrow(/operator decision/);
     expect(createSecretBroker({ profile: 'test' }).kind).toBe('fake');
+  });
+});
+
+describe('registered binding enforced at the port (review WP-03 #9)', () => {
+  const registered = (purposes: string[], projectId = scope.projectId) => ({
+    ref: REF,
+    organizationId: scope.organizationId,
+    projectId,
+    purposes,
+  });
+  it('refuses a purpose that is not registered for the ref, even when the backend would allow it', async () => {
+    const b = broker();
+    await expect(
+      resolveRegistered(b, registered(['report.read']), 'fake.external_write', scope),
+    ).rejects.toMatchObject({ details: { reason: 'PURPOSE_NOT_REGISTERED' } });
+    expect(b.canariesForLeakTests()).toHaveLength(1);
+  });
+  it('refuses a registered ref of another project', async () => {
+    await expect(
+      resolveRegistered(
+        broker(),
+        registered(['fake.external_write'], '00000000-0000-4000-8000-00000000a202'),
+        'fake.external_write',
+        scope,
+      ),
+    ).rejects.toMatchObject({ details: { reason: 'SCOPE_MISMATCH' } });
+  });
+  it('resolves when purpose and scope match the registration', async () => {
+    const h = await resolveRegistered(
+      broker(),
+      registered(['fake.external_write']),
+      'fake.external_write',
+      scope,
+    );
+    expect(h.purpose).toBe('fake.external_write');
   });
 });

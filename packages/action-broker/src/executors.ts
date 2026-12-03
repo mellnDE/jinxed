@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { JinxedError } from '@jinxed/contracts';
 import type { Queryable } from '@jinxed/persistence';
-import type { SecretBroker } from '@jinxed/secret-broker';
+import { resolveRegistered, type SecretBroker } from '@jinxed/secret-broker';
 
 /**
  * Executors are the ONLY code that performs a side effect, and only after the broker has re-checked policy, kill
@@ -51,21 +51,33 @@ const fakeExternalWrite: Executor = Object.freeze({
       if (typeof secretName !== 'string' || !SECRET_NAME_RE.test(secretName)) {
         throw new JinxedError('VALIDATION_ERROR', 'invalid secretName');
       }
-      const r = await c.q.query<{ ref: string }>(
-        `SELECT ref FROM jinxed.secret_refs WHERE organization_id = $1 AND project_id = $2 AND name = $3`,
+      const r = await c.q.query<{
+        ref: string;
+        organization_id: string;
+        project_id: string;
+        purposes: string[];
+      }>(
+        `SELECT ref, organization_id, project_id, purposes FROM jinxed.secret_refs
+         WHERE organization_id = $1 AND project_id = $2 AND name = $3`,
         [c.organizationId, c.projectId, secretName],
       );
-      const ref = r.rows[0]?.ref;
-      if (!ref) {
+      const row = r.rows[0];
+      if (!row) {
         throw new JinxedError('FORBIDDEN', 'secret not available for this purpose/scope', {
           reason: 'UNKNOWN_REF',
         });
       }
-      const handle = await c.secrets.resolve(ref, 'fake.external_write', {
-        organizationId: c.organizationId,
-        projectId: c.projectId,
-        principalId: c.principalId,
-      });
+      const handle = await resolveRegistered(
+        c.secrets,
+        {
+          ref: row.ref,
+          organizationId: row.organization_id,
+          projectId: row.project_id,
+          purposes: row.purposes,
+        },
+        'fake.external_write',
+        { organizationId: c.organizationId, projectId: c.projectId, principalId: c.principalId },
+      );
       try {
         proof = handle.use('fake.external_write', (m) =>
           createHmac('sha256', m).update(c.payloadHash).digest('hex'),

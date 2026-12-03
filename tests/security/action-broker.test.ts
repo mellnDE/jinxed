@@ -1,7 +1,8 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyChains, AUDIT_ROW_COLUMNS, rowToRecord, type AuditRow } from '@jinxed/audit';
-import { SEED, withScope } from '@jinxed/persistence';
+import { ActionBroker } from '@jinxed/action-broker';
+import { SEED, withScope, type Queryable } from '@jinxed/persistence';
 import { createTestApi, newKey, type TestApi } from '../support/api';
 import { activeProject, addMember, approve, setAutonomy, submit } from '../support/governance';
 
@@ -28,6 +29,13 @@ beforeAll(async () => {
   await addMember(api, P, 'vera', ['project_admin']);
   await addMember(api, P, 'arno', ['contributor']);
   await addMember(api, Q, 'vera', ['project_admin']);
+  await addMember(api, Q, 'arno', ['contributor']);
+  await setAutonomy(
+    api,
+    Q,
+    { preset: 'assist', externalActionScope: { enabled: true, targets: ['fake:sink'] } },
+    'vera',
+  );
 }, 60_000);
 afterAll(async () => {
   await admin?.end();
@@ -93,6 +101,40 @@ describe('internal action + idempotency', () => {
       [key],
     );
     expect(n.rows[0].n).toBe(1);
+  });
+
+  it('review WP-03 #9: a replay with another resourceVersion under the same key conflicts (broker level)', async () => {
+    const broker = new ActionBroker({ secrets: api.secrets });
+    const key = newKey();
+    const call = (q: Queryable) => ({
+      q,
+      organizationId: SEED.orgs.acme.id,
+      projectId: P,
+      principal: {
+        id: SEED.users.arno.id,
+        kind: 'human' as const,
+        projectRoles: ['contributor' as const],
+      },
+    });
+    const scope = {
+      principalId: SEED.users.arno.id,
+      organizationId: SEED.orgs.acme.id,
+      projectIds: [P],
+    };
+    const input = (resourceVersion: string) => ({
+      action: 'internal.noop',
+      resourceId: 'noop:ver',
+      resourceVersion,
+      payload: { v: 1 },
+      idempotencyKey: key,
+    });
+    const first = await withScope(api.db.appPool, scope, (q) => broker.submit(call(q), input('3')));
+    expect(first.status).toBe('executed');
+    const same = await withScope(api.db.appPool, scope, (q) => broker.submit(call(q), input('3')));
+    expect(same).toMatchObject({ status: 'executed', replayed: true });
+    await expect(
+      withScope(api.db.appPool, scope, (q) => broker.submit(call(q), input('4'))),
+    ).rejects.toMatchObject({ code: 'CONFLICT', details: { reason: 'IDEMPOTENCY_KEY_REUSED' } });
   });
 
   it('parallel submissions with the same key execute exactly once', async () => {
@@ -241,6 +283,31 @@ describe('external (fake) write under Supervised with scope', () => {
       payload: { body: 'x', secretName: MISSING_REF },
     });
     expect(viewer.statusCode).toBe(403);
+
+    // review WP-03 #9: the purposes registered in secret_refs are enforced at the broker port, independently of what
+    // the backend (here the fake, which WOULD allow fake.external_write for this ref) permits.
+    await withScope(
+      api.db.appPool,
+      { principalId: SEED.users.alice.id, organizationId: SEED.orgs.acme.id, projectIds: [P] },
+      (q) =>
+        q.query(
+          `INSERT INTO jinxed.secret_refs (organization_id, project_id, name, ref, purposes, created_by)
+           VALUES ($1, $2, 'report-only', 'fake://acme/broker-p', '{report.read}', $3)`,
+          [SEED.orgs.acme.id, P, SEED.users.alice.id],
+        ),
+    );
+    const wrongPurpose = await submit(api, 'alice', P, {
+      action: 'fake.external_write',
+      resourceId: 'fake:sink/purpose',
+      payload: { body: 'x', secretName: 'report-only' },
+    });
+    expect(wrongPurpose.statusCode, wrongPurpose.body).toBe(403);
+    expect(wrongPurpose.json().error.details.reason).toBe('PURPOSE_NOT_REGISTERED');
+    const after = await admin.query(
+      `SELECT count(*)::int AS n FROM jinxed.fake_external_writes WHERE project_id = $1 AND target = 'fake:sink/purpose'`,
+      [P],
+    );
+    expect(after.rows[0].n).toBe(0);
   });
 });
 
@@ -293,9 +360,17 @@ describe('approvals for REQUIRE_APPROVAL actions (assist)', () => {
       'appr-flow-key-4',
     );
     expect(reasons(otherResource)).toEqual(['APPROVAL_RESOURCE_MISMATCH']);
-    // cross-project: the approval id does not exist in Q
-    const crossProject = await submit(api, 'alice', Q, { ...body, approvalId }, 'appr-flow-key-5');
+    // cross-project (review WP-03 #3): in Q the same action also needs an approval (assist + external scope) and the
+    // SAME principal presents P's approval id → the consume step itself refuses it (the id does not exist in Q).
+    const qDecision = await api.as('arno').post(`/api/v1/projects/${Q}/policy/simulate`, {
+      action: body.action,
+      resourceId: body.resourceId,
+      payload: body.payload,
+    });
+    expect(qDecision.json().decision.effect).toBe('REQUIRE_APPROVAL');
+    const crossProject = await submit(api, 'arno', Q, { ...body, approvalId }, 'appr-flow-key-5');
     expect(crossProject.statusCode).toBe(403);
+    expect(reasons(crossProject)).toEqual(['APPROVAL_NOT_FOUND']);
 
     const ok = await submit(api, 'arno', P, { ...body, approvalId }, 'appr-flow-key-1');
     expect(ok.statusCode, ok.body).toBe(200);
@@ -357,6 +432,167 @@ describe('approvals for REQUIRE_APPROVAL actions (assist)', () => {
     expect(
       reasons(await submit(api, 'arno', P, { ...body, approvalId: id }, 'appr-pol-key-1')),
     ).toEqual(['APPROVAL_POLICY_REVISION_CHANGED']);
+  });
+
+  describe('review WP-03 MAJOR 1: the approval binds risk, classification, obligations and approver role', () => {
+    let R: string;
+    const rBody = (extra: Record<string, unknown> = {}) => ({
+      action: 'fake.external_write',
+      resourceId: 'fake:sink/r',
+      payload: { body: 'risk-bound' },
+      ...extra,
+    });
+    const writes = async () =>
+      (
+        await admin.query(
+          'SELECT count(*)::int AS n FROM jinxed.fake_external_writes WHERE project_id = $1',
+          [R],
+        )
+      ).rows[0].n as number;
+
+    beforeAll(async () => {
+      R = await activeProject(api, 'Broker R');
+      await addMember(api, R, 'vera', ['project_admin']);
+      await addMember(api, R, 'arno', ['reviewer']);
+      await setAutonomy(
+        api,
+        R,
+        { preset: 'assist', externalActionScope: { enabled: true, targets: ['fake:sink'] } },
+        'vera',
+      );
+    });
+
+    it('repro: approved at riskClass medium by a reviewer, resubmitted as critical → denied, nothing executed', async () => {
+      const req = await submit(api, 'alice', R, rBody({ riskClass: 'medium' }), 'risk-key-1');
+      expect(req.statusCode, req.body).toBe(202);
+      expect(req.json().approval.obligations).toEqual([]);
+      const id = req.json().approval.id as string;
+      expect((await approve(api, R, id, 'arno')).statusCode).toBe(200);
+
+      const critical = await api.as('alice').post(`/api/v1/projects/${R}/policy/simulate`, {
+        ...rBody({ riskClass: 'critical' }),
+      });
+      expect(critical.json().decision.obligations).toContain('EXTERNAL_APPROVAL');
+      const escalated = await submit(
+        api,
+        'alice',
+        R,
+        rBody({ riskClass: 'critical', approvalId: id }),
+        'risk-key-1',
+      );
+      expect(escalated.statusCode, escalated.body).toBe(403);
+      expect(reasons(escalated)).toEqual(['APPROVAL_RISK_INCREASED']);
+      expect(await writes()).toBe(0);
+      // the refusal does not consume it: the approval still works for exactly what was approved
+      const asApproved = await submit(
+        api,
+        'alice',
+        R,
+        rBody({ riskClass: 'medium', approvalId: id }),
+        'risk-key-1',
+      );
+      expect(asApproved.statusCode, asApproved.body).toBe(200);
+      expect(await writes()).toBe(1);
+    });
+
+    it('classification variant: approved as internal, resubmitted as confidential → denied', async () => {
+      const req = await submit(
+        api,
+        'alice',
+        R,
+        rBody({ riskClass: 'medium', classification: 'internal', payload: { body: 'c' } }),
+        'class-key-1',
+      );
+      expect(req.statusCode, req.body).toBe(202);
+      const id = req.json().approval.id as string;
+      expect((await approve(api, R, id, 'arno')).statusCode).toBe(200);
+      const raised = await submit(
+        api,
+        'alice',
+        R,
+        rBody({
+          riskClass: 'medium',
+          classification: 'confidential',
+          payload: { body: 'c' },
+          approvalId: id,
+        }),
+        'class-key-1',
+      );
+      expect(raised.statusCode, raised.body).toBe(403);
+      expect(reasons(raised)).toEqual(['APPROVAL_CLASSIFICATION_INCREASED']);
+      expect(await writes()).toBe(1);
+    });
+
+    it('obligations not covered by the approval are refused (DB function, direct call)', async () => {
+      const req = await submit(
+        api,
+        'alice',
+        R,
+        rBody({ riskClass: 'medium', payload: { body: 'o' } }),
+        'obl-key-1',
+      );
+      const a = req.json().approval;
+      expect((await approve(api, R, a.id, 'arno')).statusCode).toBe(200);
+      const r = await withScope(
+        api.db.appPool,
+        { principalId: SEED.users.alice.id, organizationId: SEED.orgs.acme.id, projectIds: [R] },
+        (q) =>
+          q.query(
+            'SELECT jinxed.approval_consume($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) AS r',
+            [
+              SEED.orgs.acme.id,
+              R,
+              a.id,
+              a.action,
+              a.resourceId,
+              null,
+              a.payloadHash,
+              a.policyRevision,
+              a.riskClass,
+              'internal',
+              ['EXTERNAL_APPROVAL'],
+            ],
+          ),
+      );
+      expect(r.rows[0].r).toBe('APPROVAL_OBLIGATIONS_CHANGED');
+    });
+
+    it('the approver must still hold the required role at consume time', async () => {
+      const req = await submit(
+        api,
+        'alice',
+        R,
+        rBody({ riskClass: 'critical', payload: { body: 'role' } }),
+        'role-key-1',
+      );
+      expect(req.statusCode, req.body).toBe(202);
+      expect(req.json().approval.obligations).toContain('EXTERNAL_APPROVAL');
+      const id = req.json().approval.id as string;
+      // a reviewer cannot decide an EXTERNAL_APPROVAL; the admin can
+      expect((await approve(api, R, id, 'arno')).statusCode).toBe(403);
+      expect((await approve(api, R, id, 'vera')).statusCode).toBe(200);
+      // vera is demoted to reviewer before alice executes
+      const members = (await api.as('alice').get(`/api/v1/projects/${R}/members`)).json().items;
+      const v = members.find((m: { userId: string }) => m.userId === SEED.users.vera.id);
+      const demote = await api
+        .as('alice')
+        .patch(
+          `/api/v1/projects/${R}/members/${SEED.users.vera.id}`,
+          { roles: ['reviewer'] },
+          { 'if-match': `"${v.version}"` },
+        );
+      expect(demote.statusCode, demote.body).toBe(200);
+      const late = await submit(
+        api,
+        'alice',
+        R,
+        rBody({ riskClass: 'critical', payload: { body: 'role' }, approvalId: id }),
+        'role-key-1',
+      );
+      expect(late.statusCode, late.body).toBe(403);
+      expect(reasons(late)).toEqual(['APPROVAL_APPROVER_ROLE_INSUFFICIENT']);
+      expect(await writes()).toBe(1);
+    });
   });
 
   it('the approval of one project is invisible from another org (404) and the DB forbids self-decided rows', async () => {
@@ -456,6 +692,93 @@ describe('deny precedence on the real DB path', () => {
       payload: {},
     });
     expect(sim.json().decision.reasonCodes).toContain('HARD_DENY_PROTECTED_BRANCH_BYPASS');
+  });
+});
+
+describe('review WP-03 MAJOR 2: non-canonical resource ids cannot evade a repo-level DENY', () => {
+  let S: string;
+  beforeAll(async () => {
+    S = await activeProject(api, 'Broker S');
+    await addMember(api, S, 'vera', ['project_admin']);
+    await setAutonomy(
+      api,
+      S,
+      { preset: 'supervised', externalActionScope: { enabled: true, targets: ['fake:sink'] } },
+      'vera',
+    );
+    const deny = await api.as('alice').post(`/api/v1/projects/${S}/policy/bindings`, {
+      level: 'repo',
+      target: 'fake:sink/secret',
+      name: 'no-secret',
+      document: {
+        schemaVersion: 1,
+        rules: [{ id: 'r1', effect: 'DENY', actions: ['*'], reasonCode: 'NO_SECRET' }],
+      },
+    });
+    expect(deny.statusCode, deny.body).toBe(201);
+  });
+  const write = (resourceId: string) => ({
+    action: 'fake.external_write',
+    resourceId,
+    payload: { body: 'x' },
+  });
+
+  it.each([
+    'fake:sink/other/../secret',
+    'fake:sink//secret',
+    'fake:sink/./secret',
+    'fake:sink/secret/',
+    'fake:sink/%2e%2e/secret',
+    'fake:sink%2fsecret',
+    'fake:sink\\secret',
+  ])('simulate and actions reject %j (400), nothing executed', async (resourceId) => {
+    const sim = await api
+      .as('alice')
+      .post(`/api/v1/projects/${S}/policy/simulate`, write(resourceId));
+    expect(sim.statusCode, sim.body).toBe(400);
+    const act = await submit(api, 'alice', S, write(resourceId));
+    expect(act.statusCode, act.body).toBe(400);
+    const n = await admin.query(
+      'SELECT count(*)::int AS n FROM jinxed.fake_external_writes WHERE project_id = $1',
+      [S],
+    );
+    expect(n.rows[0].n).toBe(0);
+  });
+
+  it('canonical ids inside the denied subtree are denied; neighbours are segment-separated', async () => {
+    for (const id of ['fake:sink/secret', 'fake:sink/secret/a']) {
+      const sim = await api.as('alice').post(`/api/v1/projects/${S}/policy/simulate`, write(id));
+      expect(sim.json().decision.reasonCodes).toContain('NO_SECRET');
+      const act = await submit(api, 'alice', S, write(id));
+      expect(act.statusCode).toBe(403);
+      expect(reasons(act)).toContain('NO_SECRET');
+    }
+    const neighbour = await submit(api, 'alice', S, write('fake:sink/secretX'));
+    expect(neighbour.statusCode, neighbour.body).toBe(200);
+    const sinkX = await submit(api, 'alice', S, write('fake:sinkX/a'));
+    expect(reasons(sinkX)).toContain('RESOURCE_OUTSIDE_EXTERNAL_SCOPE');
+  });
+
+  it('non-canonical repo binding targets and scope targets are rejected by the API', async () => {
+    const b = await api.as('alice').post(`/api/v1/projects/${S}/policy/bindings`, {
+      level: 'repo',
+      target: 'fake:sink//secret',
+      name: 'bad-target',
+      document: {
+        schemaVersion: 1,
+        rules: [{ id: 'r1', effect: 'DENY', actions: ['*'], reasonCode: 'NO_X' }],
+      },
+    });
+    expect(b.statusCode, b.body).toBe(400);
+    const rev = (await api.as('alice').get(`/api/v1/projects/${S}/autonomy`)).json().revision;
+    const a = await api
+      .as('alice')
+      .patch(
+        `/api/v1/projects/${S}/autonomy`,
+        { preset: 'supervised', externalActionScope: { enabled: true, targets: ['fake:sink/'] } },
+        { 'if-match': `"${rev}"` },
+      );
+    expect(a.statusCode, a.body).toBe(400);
   });
 });
 

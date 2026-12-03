@@ -164,6 +164,8 @@ interface ExecutionRow {
   approval_id: string | null;
   policy_revision: string;
   created_at: Date;
+  /** Only present when loaded for the idempotency check (from the originating action request). */
+  resource_version?: string | null;
 }
 
 const toExecutionView = (r: ExecutionRow): ExecutionView => ({
@@ -278,6 +280,7 @@ export class ActionBroker {
         prev.action !== req.action ||
         prev.resource_id !== req.resourceId ||
         prev.payload_hash !== req.payloadHash ||
+        (prev.resource_version ?? null) !== (req.resourceVersion ?? null) ||
         prev.executed_by !== principal.id
       ) {
         throw new JinxedError(
@@ -319,20 +322,11 @@ export class ActionBroker {
         const approval = await this.#requestApproval(call, req, first, requestId, ttl, now);
         return { status: 'approval_required', decision: first.decision, approval };
       }
-      const consumed = await q.query<{ r: string }>(
-        'SELECT jinxed.approval_consume($1, $2, $3, $4, $5, $6, $7, $8) AS r',
-        [
-          organizationId,
-          projectId,
-          input.approvalId,
-          req.action,
-          req.resourceId,
-          req.resourceVersion ?? null,
-          req.payloadHash,
-          first.decision.policyRevision,
-        ],
-      );
-      const r = consumed.rows[0]?.r ?? 'APPROVAL_NOT_FOUND';
+      const r = await consumeApproval(q, organizationId, projectId, input.approvalId, req, {
+        policyRevision: first.decision.policyRevision,
+        effectiveRisk: first.effectiveRisk ?? 'critical',
+        obligations: first.decision.obligations,
+      });
       if (r !== 'OK') {
         const decision = deny(first.decision.policyRevision, r);
         await this.#audit(call, req, 'DENY', decision.reasonCodes, decision.policyRevision);
@@ -418,6 +412,7 @@ export class ActionBroker {
         prev.action !== req.action ||
         prev.resource_id !== req.resourceId ||
         prev.payload_hash !== req.payloadHash ||
+        (prev.resource_version ?? null) !== (req.resourceVersion ?? null) ||
         prev.executed_by !== principal.id
       ) {
         throw new JinxedError(
@@ -482,20 +477,11 @@ export class ActionBroker {
       const approval = await this.#requestApproval(call, req, ev(decision), requestId, ttl, now);
       return { status: 'approval_required', decision, approval };
     }
-    const consumed = await q.query<{ r: string }>(
-      'SELECT jinxed.approval_consume($1, $2, $3, $4, $5, $6, $7, $8) AS r',
-      [
-        organizationId,
-        projectId,
-        input.approvalId,
-        req.action,
-        req.resourceId,
-        req.resourceVersion ?? null,
-        req.payloadHash,
-        decision.policyRevision,
-      ],
-    );
-    const r = consumed.rows[0]?.r ?? 'APPROVAL_NOT_FOUND';
+    const r = await consumeApproval(q, organizationId, projectId, input.approvalId, req, {
+      policyRevision: decision.policyRevision,
+      effectiveRisk: 'critical',
+      obligations: decision.obligations,
+    });
     if (r !== 'OK') {
       const d = deny(decision.policyRevision, r);
       await this.#audit(call, req, 'DENY', d.reasonCodes, d.policyRevision);
@@ -595,9 +581,11 @@ export class ActionBroker {
 
   async #execution(q: Queryable, org: string, project: string, key: string) {
     const r = await q.query<ExecutionRow>(
-      `SELECT id, action, resource_id, payload_hash, idempotency_key, executor, executed_by, status, result,
-              approval_id, policy_revision, created_at
-       FROM jinxed.action_executions WHERE organization_id = $1 AND project_id = $2 AND idempotency_key = $3`,
+      `SELECT e.id, e.action, e.resource_id, e.payload_hash, e.idempotency_key, e.executor, e.executed_by, e.status,
+              e.result, e.approval_id, e.policy_revision, e.created_at, r.resource_version
+       FROM jinxed.action_executions e JOIN jinxed.action_requests r
+         ON r.organization_id = e.organization_id AND r.project_id = e.project_id AND r.id = e.action_request_id
+       WHERE e.organization_id = $1 AND e.project_id = $2 AND e.idempotency_key = $3`,
       [org, project, key],
     );
     return r.rows[0] ?? null;
@@ -665,8 +653,8 @@ export class ActionBroker {
     const r = await call.q.query<ApprovalRow>(
       `INSERT INTO jinxed.approvals
          (organization_id, project_id, action_request_id, action, resource_id, resource_version, payload_hash,
-          policy_revision, risk_class, obligations, reason_codes, requested_by, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now() + make_interval(secs => $13))
+          policy_revision, risk_class, obligations, reason_codes, requested_by, expires_at, classification)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now() + make_interval(secs => $13), $14)
        RETURNING ${APPROVAL_COLUMNS}`,
       [
         req.organizationId,
@@ -682,6 +670,7 @@ export class ActionBroker {
         ev.decision.reasonCodes,
         req.principalId,
         ttlSeconds,
+        req.classification,
       ],
     );
     const a = r.rows[0]!;
@@ -727,3 +716,35 @@ const deny = (policyRevision: string, reason: string): PolicyDecision => ({
   reasonCodes: [reason],
   obligations: [],
 });
+
+/**
+ * Single-use consumption (DB function, migration 0010): besides principal/payload/resource/revision/expiry the
+ * approval must still cover the CURRENT decision — no higher effective risk or classification, no obligation that
+ * was not approved, and an approver who (still) holds the role the current obligations require.
+ */
+async function consumeApproval(
+  q: Queryable,
+  organizationId: string,
+  projectId: string,
+  approvalId: string,
+  req: ActionRequest,
+  current: { policyRevision: string; effectiveRisk: RiskClass; obligations: readonly string[] },
+): Promise<string> {
+  const consumed = await q.query<{ r: string }>(
+    'SELECT jinxed.approval_consume($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) AS r',
+    [
+      organizationId,
+      projectId,
+      approvalId,
+      req.action,
+      req.resourceId,
+      req.resourceVersion ?? null,
+      req.payloadHash,
+      current.policyRevision,
+      current.effectiveRisk,
+      req.classification,
+      [...current.obligations],
+    ],
+  );
+  return consumed.rows[0]?.r ?? 'APPROVAL_NOT_FOUND';
+}
