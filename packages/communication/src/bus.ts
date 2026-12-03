@@ -143,12 +143,21 @@ export interface ConsumerSpec {
   ackWaitMs: number;
 }
 
+/** Creates the durable pull consumer, or updates it in place when it exists with a different config (redeploy). */
 export async function ensureConsumer(bus: Bus, spec: ConsumerSpec): Promise<void> {
-  await bus.jsm.consumers.add(bus.cfg.streamName, {
-    durable_name: spec.durable,
-    ack_policy: AckPolicy.Explicit,
+  const cfg = {
     filter_subject: spec.filter,
     max_deliver: spec.maxDeliver,
     ack_wait: nanos(spec.ackWaitMs),
-  });
+  };
+  try {
+    await bus.jsm.consumers.add(bus.cfg.streamName, {
+      durable_name: spec.durable,
+      ack_policy: AckPolicy.Explicit,
+      ...cfg,
+    });
+  } catch (err) {
+    if (!/consumer already exists/i.test(String((err as Error).message))) throw err;
+    await bus.jsm.consumers.update(bus.cfg.streamName, spec.durable, cfg);
+  }
 }

@@ -53,7 +53,8 @@ export class InboxConsumer {
     private readonly bus: Bus,
     private readonly opts: InboxConsumerOptions,
   ) {
-    if (!NAME_RE.test(opts.name)) throw new Error('invalid consumer name');
+    if (typeof opts.name !== 'string' || !NAME_RE.test(opts.name))
+      throw new Error('invalid consumer name');
     this.name = opts.name;
     this.#maxDeliver = opts.maxDeliver ?? 5;
     this.#ackWait = opts.ackWaitMs ?? 30_000;
