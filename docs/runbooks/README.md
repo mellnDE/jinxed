@@ -3,6 +3,8 @@
 | Runbook                                      | Status                                                                                      |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | [local-development.md](local-development.md) | available                                                                                   |
+| [task-recovery.md](task-recovery.md)         | available (WP-04): scheduler/relay/consumer crash, lost lease holder, stuck tasks           |
+| [dead-letters.md](dead-letters.md)           | available (WP-04): DLQ triage and requeue                                                   |
 | incident revoke / kill switch                | TODO (WP-13) — must exist before G12; API exists (`POST /projects/{id}/kill-switch`, WP-03) |
 | provider outage                              | TODO (WP-06/WP-12)                                                                          |
 | worker loss                                  | TODO (WP-05/WP-12)                                                                          |

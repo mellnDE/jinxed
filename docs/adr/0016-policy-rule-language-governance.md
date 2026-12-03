@@ -40,4 +40,6 @@
 
 - A single compromised owner account cannot loosen autonomy alone; it can still tighten (fail-safe direction).
 - Budget and lease stages report `unavailable` until WP-04/WP-05 (the stage exists; it never allows by default).
+  **Update (WP-04, ADR-0019):** the broker and policy simulation now load the real budget state and lease check
+  (`within`/`exceeded`, `valid`/`stale`/`missing`); `unavailable` remains only when the lookup itself fails.
 - Workspace-level documents have no API yet (no workspace memberships, ADR-0015).
