@@ -211,7 +211,9 @@ provisioning).
 | MINOR 10 unauthenticated audit amplification      | per-IP window: first 5 audited, rest counted → one aggregated audit event per window, 429 after 30 (no DB work)                                                                                                                                                                                                                                           | `worker-review-r1.test.ts` › MINOR 10                                                                     |
 | MINOR 11 token redaction / http URL               | `jxe_`/`jxw_` value redaction; http only to loopback in development/test                                                                                                                                                                                                                                                                                  | `packages/observability/src/redact.test.ts`; `config.test.ts`                                             |
 
-Round-1 `pnpm ci:check`: see the evidence line below (added after the run).
+Round-1 `pnpm ci:check` **exit 0** at `61197f3` (clean tree): `docs/evidence/ci-check-61197f32e726.json`,
+`smoke-dist-61197f32e726.json`, `audit-verify-61197f32e726.json` (unit 708, contracts 24, integration 91, isolation
+65, security 138, adversarial 13, chaos 6; new step `bus:provision`; load/e2e/live NOT_RUN).
 
 ## WP-04 evidence (G04) — status VERIFIED (independent review APPROVE, round 3)
 
