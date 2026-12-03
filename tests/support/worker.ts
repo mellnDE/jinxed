@@ -13,7 +13,7 @@ import {
   WorkspaceManager,
   type Sandbox,
 } from '@jinxed/worker-runtime';
-import { createTestApi, newKey, type TestApi } from './api';
+import { createTestApi, newKey, SEED, type TestApi } from './api';
 import { activeProject } from './governance';
 import { adminQuery } from './tasks';
 
@@ -51,12 +51,19 @@ export async function createWorkerTestEnv(): Promise<WorkerTestEnv> {
 export async function projectWithBudget(
   env: WorkerTestEnv,
   name: string,
-  tokens = 1_000_000,
-  quotas: Record<string, number> = {},
+  opts: { owner?: 'alice' | 'bob'; quotas?: Record<string, number> } = {},
 ): Promise<string> {
-  const p = await activeProject(env.api, name);
+  const owner = opts.owner ?? 'alice';
+  const p = await activeProject(
+    env.api,
+    name,
+    owner,
+    owner === 'bob' ? SEED.workspaces.globex.id : SEED.workspaces.acme.id,
+  );
+  const tokens = 1_000_000;
+  const quotas = opts.quotas ?? {};
   const r = await env.api
-    .as('alice')
+    .as(owner)
     .put(
       `/api/v1/projects/${p}/budget`,
       { limit: { tokens, costMicros: 0 }, quotas },
@@ -84,8 +91,9 @@ export async function createTask(
   projectId: string,
   goal: string,
   extra: Record<string, unknown> = {},
+  as: 'alice' | 'bob' = 'alice',
 ): Promise<string> {
-  const r = await env.api.as('alice').post(
+  const r = await env.api.as(as).post(
     `/api/v1/projects/${projectId}/tasks`,
     {
       title: goal.slice(0, 60),
@@ -204,4 +212,26 @@ export async function runningSandboxes(): Promise<string[]> {
     { encoding: 'utf8' },
   );
   return r.stdout.split('\n').filter(Boolean);
+}
+
+/** Cancels (through the API) every unsettled task of a project, so tests do not compete for leases. */
+export async function cancelOpenTasks(
+  env: WorkerTestEnv,
+  projectId: string,
+  as: 'alice' | 'bob' = 'alice',
+) {
+  const open = await adminQuery<{ id: string; version: number }>(
+    env.api.db,
+    `SELECT id, version FROM jinxed.tasks WHERE project_id = $1
+       AND state NOT IN ('COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT')`,
+    [projectId],
+  );
+  for (const t of open) {
+    const r = await env.api
+      .as(as)
+      .post(`/api/v1/projects/${projectId}/tasks/${t.id}/cancel`, undefined, {
+        'if-match': `"${t.version}"`,
+      });
+    expect(r.statusCode, r.body).toBe(200);
+  }
 }

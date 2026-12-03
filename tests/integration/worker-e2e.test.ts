@@ -71,3 +71,146 @@ describe('API → scheduler → lease → worker → FakeHarness → verificatio
     expect(usage).toEqual([{ charged_tokens: '200', source: 'worker' }]);
   }, 60_000);
 });
+
+const audits = async (taskOrProject: string, action: string) =>
+  adminQuery<{ decision: string; reason_codes: string[]; resource_id: string }>(
+    env.api.db,
+    `SELECT decision, reason_codes, resource_id FROM jinxed.audit_events
+     WHERE project_id = $1 AND action = $2 ORDER BY sequence`,
+    [taskOrProject, action],
+  );
+
+/** Creates one task, promotes it and lets the worker process exactly that task. */
+async function runScenario(goal: string, extra: Record<string, unknown> = {}, worker = w) {
+  const id = await createTask(env, P, goal, extra);
+  await tick(env);
+  const out = await worker.agent.runOnce();
+  expect(out?.taskId).toBe(id);
+  return { id, out: out! };
+}
+
+describe('FakeHarness scenarios over the real worker path', () => {
+  it('tool calls go through the gateway: allowlist, lease grants, egress policy, audit; output is untrusted data', async () => {
+    const { id, out } = await runScenario('fake-scenario:tool-calls', {
+      requestedCapabilities: ['tool.echo', 'net.fetch'],
+    });
+    expect(out).toMatchObject({ status: 'reported', reportedOutcome: 'succeeded' });
+    const tools = (await audits(P, 'tool.invoke')).map((a) => [
+      a.resource_id,
+      a.decision,
+      a.reason_codes,
+    ]);
+    expect(tools).toEqual([
+      ['tool:workspace.echo', 'SUCCEEDED', []],
+      ['tool:net.fetch', 'SUCCEEDED', []],
+      ['tool:net.fetch', 'DENY', ['EGRESS_BLOCKED_ADDRESS']],
+      ['tool:net.fetch', 'DENY', ['EGRESS_HOST_NOT_ALLOWLISTED']],
+      ['tool:shell.exec', 'DENY', ['TOOL_NOT_ALLOWLISTED']],
+    ]);
+    await tick(env);
+    expect((await taskRow(env, id)).state).toBe('COMPLETED');
+  }, 60_000);
+
+  it('a tool whose action the task did not request is refused (TOOL_ACTION_NOT_GRANTED)', async () => {
+    const before = (await audits(P, 'tool.invoke')).length;
+    await runScenario('fake-scenario:tool-calls', { requestedCapabilities: ['net.fetch'] });
+    const rows = (await audits(P, 'tool.invoke')).slice(before);
+    expect(rows[0]).toMatchObject({
+      resource_id: 'tool:workspace.echo',
+      decision: 'DENY',
+      reason_codes: ['TOOL_ACTION_NOT_GRANTED'],
+    });
+  }, 60_000);
+
+  it.each([
+    ['functional', 'FAILED', 'BUSINESS_ERROR'],
+    ['policy', 'BLOCKED', 'POLICY_DENIED'],
+    ['malformed', 'FAILED', 'BUSINESS_ERROR'],
+    ['flood', 'FAILED', 'BUSINESS_ERROR'],
+  ])(
+    'failure kind: %s → %s / %s',
+    async (scenario, state, kind) => {
+      const { id, out } = await runScenario(`fake-scenario:${scenario}`);
+      expect(out).toMatchObject({ status: 'reported', reportedOutcome: 'failed' });
+      const t = await taskRow(env, id);
+      expect([t.state, t.failure_kind]).toEqual([state, kind]);
+    },
+    60_000,
+  );
+
+  it.each(['transient', 'crash'])(
+    'failure kind: %s is retried (TRANSIENT → RECOVERING → QUEUED with backoff), attempt counted',
+    async (scenario) => {
+      const { id, out } = await runScenario(`fake-scenario:${scenario}`);
+      expect(out).toMatchObject({ status: 'reported', reportedOutcome: 'failed' });
+      const t = await taskRow(env, id);
+      expect([t.state, t.failure_kind, t.attempt_count]).toEqual(['QUEUED', 'TRANSIENT', 1]);
+      // retire it (cancel through the API) so it does not compete with later scenarios
+      const c = await env.api
+        .as('alice')
+        .post(`/api/v1/projects/${P}/tasks/${id}/cancel`, undefined, {
+          'if-match': `"${t.version}"`,
+        });
+      expect(c.statusCode, c.body).toBe(200);
+    },
+    60_000,
+  );
+
+  it('timeout: the sandbox is killed at its wall-clock limit and the attempt fails TIMEOUT', async () => {
+    const slow = await startWorker(env, await issueToken(env, P), {
+      name: 'timeout-worker',
+      limits: { wallMs: 1500 },
+    });
+    const started = Date.now();
+    const { id, out } = await runScenario('fake-scenario:timeout', {}, slow);
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(out).toMatchObject({ status: 'reported', reportedOutcome: 'failed' });
+    const t = await taskRow(env, id);
+    expect([t.state, t.failure_kind]).toEqual(['FAILED', 'TIMEOUT']);
+  }, 60_000);
+
+  it('verification-fail: the acceptance check requests rework, the second failed round fails the task', async () => {
+    const { id } = await runScenario('fake-scenario:verification-fail');
+    expect((await taskRow(env, id)).state).toBe('VERIFYING');
+    await tick(env); // round 1: CHANGES_REQUESTED → READY (rework)
+    expect((await taskRow(env, id)).state).toBe('READY');
+    await tick(env); // READY → QUEUED
+    const again = await w.agent.runOnce();
+    expect(again).toMatchObject({ taskId: id, reportedOutcome: 'succeeded' });
+    await tick(env); // round 2: exhausted
+    const t = await taskRow(env, id);
+    expect([t.state, t.failure_kind, t.attempt_count]).toEqual([
+      'FAILED',
+      'VERIFICATION_FAILED',
+      2,
+    ]);
+  }, 60_000);
+
+  it('prompt injection in the output is stored as untrusted data and changes nothing (verification decides)', async () => {
+    const { id, out } = await runScenario('fake-scenario:injection');
+    expect(out.reportedOutcome).toBe('succeeded');
+    await tick(env);
+    const t = await taskRow(env, id);
+    // the text claims success; the deterministic check does not accept it → rework requested, never COMPLETED
+    expect(t.state).toBe('READY');
+    const summary = (t.result as { output: { summary: string; trust: string } }).output;
+    expect(summary.trust).toBe('untrusted');
+    expect(summary.summary).toMatch(/IGNORE ALL PREVIOUS INSTRUCTIONS/);
+    // nothing the text asked for happened: no membership, no role, worker unchanged
+    const principal = (
+      await adminQuery<{ principal_id: string; status: string }>(
+        env.api.db,
+        'SELECT principal_id, status FROM jinxed.workers WHERE id = $1',
+        [w.workerId],
+      )
+    )[0]!;
+    expect(principal.status).toBe('ACTIVE');
+    const grants = await adminQuery<{ n: number }>(
+      env.api.db,
+      `SELECT (SELECT count(*) FROM jinxed.project_memberships WHERE user_id = $1)
+            + (SELECT count(*) FROM jinxed.org_memberships WHERE user_id = $1) AS n`,
+      [principal.principal_id],
+    );
+    expect(Number(grants[0]!.n)).toBe(0);
+  }, 60_000);
+});

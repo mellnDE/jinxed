@@ -288,15 +288,26 @@ export class WorkerAgent {
       maxBytes: this.#o.maxOutputBytes ?? 1_000_000,
     });
     const refs: string[] = [];
+    const rejected = [...collected.rejected];
     for (const f of collected.files) {
-      const a = await client.submitArtifact(lease, {
-        name: f.name,
-        mimeType: f.name.endsWith('.json') ? 'application/json' : 'text/plain',
-        bytes: f.bytes,
-      });
-      refs.push(a.ref);
+      try {
+        const a = await client.submitArtifact(lease, {
+          name: f.name,
+          mimeType: f.name.endsWith('.json') ? 'application/json' : 'text/plain',
+          bytes: f.bytes,
+        });
+        if (a.state === 'released') refs.push(a.ref);
+        else rejected.push({ name: f.name, reason: 'ARTIFACT_QUARANTINED' });
+      } catch (err) {
+        // Content refused by the gateway's validation (MIME sniffing, size, name): reported, never fatal.
+        if (err instanceof GatewayError && err.status === 400) {
+          rejected.push({ name: f.name, reason: `ARTIFACT_${err.reason ?? 'INVALID'}` });
+          continue;
+        }
+        throw err;
+      }
     }
-    const rejectedOutputs = collected.rejected.slice(0, 16);
+    const rejectedOutputs = rejected.slice(0, 16);
     let req: ReportRequest;
     if (result.status === 'succeeded') {
       const parsed = parseAgentResult(

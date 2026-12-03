@@ -3,7 +3,7 @@
  * <scenario>`). It is deterministic, uses only Node built-ins and is clearly labelled fake. It is shipped as a string
  * so the bundled worker can write it into its read-only tools directory at start-up.
  *
- * Exit codes: 0 success, 3 functional failure, 75 transient, 77 policy denied; `crash` aborts (SIGABRT); `timeout`
+ * `slow` succeeds after ~3 s. Exit codes: 0 success, 3 functional failure, 75 transient, 77 policy denied; `crash` aborts (SIGABRT); `timeout`
  * burns CPU forever; `hang` idles forever (cancellation tests); `flood` exceeds the output limit.
  * The `malicious` scenario tries to escape: host paths, traversal, symlink planting for the host-side collector,
  * network egress (metadata endpoint, public IP, DNS), environment / process secrets, privilege changes — and
@@ -47,6 +47,14 @@ switch (scenario) {
   case 'success': {
     write('report.txt', 'FAKE harness output for: ' + task.goal.slice(0, 200) + '\n');
     result('fake success: all acceptance criteria met (deterministic fake)');
+    break;
+  }
+  case 'slow': {
+    // Success after ~3 s (crash/cancellation windows in chaos tests).
+    setTimeout(() => {
+      write('report.txt', 'FAKE slow output for: ' + task.goal.slice(0, 200) + '\n');
+      result('fake slow success (deterministic fake)');
+    }, 3000);
     break;
   }
   case 'verification-fail': {

@@ -20,7 +20,7 @@ export const ALICE = SEED.users.alice.id;
  * WP-05: test agents created by `createAgent` are registered WORKERS (migration 0014) with an active worker session;
  * leases are only issued to an enrolled worker session. `inScope` enrolls such a test worker for the project on first
  * use (test setup through the admin connection, the same rows `jinxed.worker_enroll` writes) and carries its session.
- * The real enrollment protocol (one-time token → session) is exercised in tests/integration/worker-gateway.test.ts.
+ * The real enrollment protocol (one-time token → session) is exercised in tests/security/worker-gateway.test.ts.
  */
 interface TestWorker {
   workerId: string;

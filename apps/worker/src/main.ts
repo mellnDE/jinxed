@@ -97,7 +97,7 @@ if (!cfg.enrollmentToken) {
   const toolsDir = join(cfg.workspaceRoot, '.tools');
   await prepareFakeAgentTools(toolsDir);
   const handles = new HandleRegistry();
-  const harness = new FakeHarness({ sandbox, handles, toolsDir });
+  const harness = new FakeHarness({ sandbox, handles, toolsDir, limits: { wallMs: cfg.maxRunMs } });
   agent = new WorkerAgent({
     client,
     organizationId: enrolled.organizationId,

