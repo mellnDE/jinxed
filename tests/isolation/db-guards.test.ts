@@ -221,6 +221,7 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         // WP-04 (0011): system-principal helpers (constant id + "is the caller the scheduler") and the
         // system-only due-project discovery (ids only; raises JX403 for any other principal)
         'jinxed.caller_is_system()',
+        'jinxed.caller_is_worker()',
         'jinxed.scheduler_due_projects(integer)',
         'jinxed.system_principal_id()',
         'jinxed.caller_org_roles(uuid)',

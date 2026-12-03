@@ -24,6 +24,12 @@ CREATE FUNCTION jinxed.caller_is_system() RETURNS boolean
   LANGUAGE sql STABLE SET search_path = jinxed, pg_temp AS $$
     SELECT COALESCE(jinxed.current_principal_id() = jinxed.system_principal_id(), false)
   $$;
+-- A non-human worker principal (agent/service) that EXISTS; unknown principals are never workers (fail closed).
+CREATE FUNCTION jinxed.caller_is_worker() RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = jinxed, pg_temp AS $$
+    SELECT COALESCE((SELECT u.kind IN ('agent', 'service') FROM jinxed.users u
+                     WHERE u.id = jinxed.current_principal_id()), false)
+  $$;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Allowed task transitions (mirror of @jinxed/domain TASK_TRANSITIONS; a unit test keeps both identical).
@@ -250,8 +256,12 @@ CREATE POLICY tasks_insert ON jinxed.tasks FOR INSERT TO jinxed_app
               AND (jinxed.caller_is_system()
                    OR jinxed.caller_project_roles(organization_id, project_id)
                       && ARRAY['project_owner','project_admin','operator','contributor']));
+-- Task mutators (DB re-check of the authz matrix): the scheduler, a human task writer, or a non-human worker
+-- principal (lease holders; the agent ↔ project binding itself is WP-05). Viewers/reviewers/auditors cannot write.
 CREATE POLICY tasks_update ON jinxed.tasks FOR UPDATE TO jinxed_app
-  USING (jinxed.project_in_scope(organization_id, project_id))
+  USING (jinxed.project_in_scope(organization_id, project_id) AND (jinxed.caller_is_system() OR jinxed.caller_is_worker()
+                   OR jinxed.caller_project_roles(organization_id, project_id)
+                      && ARRAY['project_owner','project_admin','operator','contributor']))
   WITH CHECK (jinxed.project_in_scope(organization_id, project_id));
 
 -- No free status updates (§7.1): guarded transitions, optimistic version, immutable identity/input, terminal = frozen.
@@ -307,7 +317,10 @@ ALTER TABLE jinxed.task_dependencies FORCE ROW LEVEL SECURITY;
 CREATE POLICY task_dependencies_read ON jinxed.task_dependencies FOR SELECT TO jinxed_app
   USING (jinxed.project_in_scope(organization_id, project_id));
 CREATE POLICY task_dependencies_insert ON jinxed.task_dependencies FOR INSERT TO jinxed_app
-  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND created_by = jinxed.current_principal_id());
+  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND created_by = jinxed.current_principal_id()
+              AND (jinxed.caller_is_system() OR jinxed.caller_is_worker()
+                   OR jinxed.caller_project_roles(organization_id, project_id)
+                      && ARRAY['project_owner','project_admin','operator','contributor']));
 
 CREATE FUNCTION jinxed.task_dependencies_acyclic() RETURNS trigger
   LANGUAGE plpgsql SET search_path = jinxed, pg_temp AS $$
@@ -351,7 +364,10 @@ ALTER TABLE jinxed.delegations FORCE ROW LEVEL SECURITY;
 CREATE POLICY delegations_read ON jinxed.delegations FOR SELECT TO jinxed_app
   USING (jinxed.project_in_scope(organization_id, project_id));
 CREATE POLICY delegations_insert ON jinxed.delegations FOR INSERT TO jinxed_app
-  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND delegated_by = jinxed.current_principal_id());
+  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND delegated_by = jinxed.current_principal_id()
+              AND (jinxed.caller_is_system() OR jinxed.caller_is_worker()
+                   OR jinxed.caller_project_roles(organization_id, project_id)
+                      && ARRAY['project_owner','project_admin','operator','contributor']));
 
 -- Max delegation depth / subtasks per root are re-checked in the DB (the engine checks first, under the root lock).
 CREATE FUNCTION jinxed.delegations_guard() RETURNS trigger
@@ -422,7 +438,10 @@ CREATE POLICY task_attempts_insert ON jinxed.task_attempts FOR INSERT TO jinxed_
               AND result IS NULL
               AND (holder_id = jinxed.current_principal_id() OR jinxed.caller_is_system()));
 CREATE POLICY task_attempts_update ON jinxed.task_attempts FOR UPDATE TO jinxed_app
-  USING (jinxed.project_in_scope(organization_id, project_id))
+  USING (jinxed.project_in_scope(organization_id, project_id)
+         AND (holder_id = jinxed.current_principal_id() OR jinxed.caller_is_system()
+              OR jinxed.caller_project_roles(organization_id, project_id)
+                 && ARRAY['project_owner','project_admin','operator','contributor']))
   WITH CHECK (jinxed.project_in_scope(organization_id, project_id));
 
 -- An attempt is written only while ACTIVE and only with the CURRENT fencing token of its task (stale holders can
@@ -855,7 +874,8 @@ REVOKE CREATE ON SCHEMA jinxed FROM jinxed_definer;
 REVOKE EXECUTE ON FUNCTION jinxed.budget_reservations_apply(), jinxed.budgets_guard(),
   jinxed.scheduler_due_projects(int), jinxed.tasks_guard(), jinxed.task_dependencies_acyclic(),
   jinxed.delegations_guard(), jinxed.task_attempts_guard(), jinxed.agent_messages_guard() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION jinxed.system_principal_id(), jinxed.caller_is_system() TO jinxed_app, jinxed_definer;
+GRANT EXECUTE ON FUNCTION jinxed.system_principal_id(), jinxed.caller_is_system(), jinxed.caller_is_worker()
+  TO jinxed_app, jinxed_definer;
 GRANT EXECUTE ON FUNCTION jinxed.scheduler_due_projects(int) TO jinxed_app;
 
 -- Runtime grants (column-restricted UPDATE; append-only tables SELECT/INSERT only).
