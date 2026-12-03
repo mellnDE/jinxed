@@ -147,6 +147,18 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const artifactGateway = api.artifacts
       ? new ArtifactGateway(api.artifacts.store, api.artifacts.scanner)
       : null;
+    void app.register(
+      v1Plugin({
+        pool: api.pool,
+        logger: deps.logger,
+        authenticator: api.authenticator,
+        directory: api.directory,
+        sse: { ...DEFAULT_SSE, ...api.sse },
+        broker: new ActionBroker({ secrets: api.secrets }),
+        artifacts: artifactGateway,
+      }),
+      { prefix: '/api/v1' },
+    );
     // Sibling of /api/v1 (own auth; user credentials are not accepted there and worker sessions not on user routes).
     void app.register(
       workerGatewayPlugin({
@@ -159,18 +171,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         ...(api.worker?.fetchAllowlist ? { fetchAllowlist: api.worker.fetchAllowlist } : {}),
       }),
       { prefix: '/api/v1/worker' },
-    );
-    void app.register(
-      v1Plugin({
-        pool: api.pool,
-        logger: deps.logger,
-        authenticator: api.authenticator,
-        directory: api.directory,
-        sse: { ...DEFAULT_SSE, ...api.sse },
-        broker: new ActionBroker({ secrets: api.secrets }),
-        artifacts: artifactGateway,
-      }),
-      { prefix: '/api/v1' },
     );
   }
 

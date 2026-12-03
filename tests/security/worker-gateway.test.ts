@@ -108,7 +108,7 @@ describe('authentication separation (worker gateway vs user API)', () => {
       name: 'sec-sep',
       capabilities: {},
     });
-    const session = (await res.json()).session.token as string;
+    const session = ((await res.json()) as { session: { token: string } }).session.token as string;
     const r = await env.api.app.inject({
       method: 'GET',
       url: `/api/v1/projects/${P1}`,
@@ -136,7 +136,8 @@ describe('enrollment', () => {
     expect(plain[0]!.n).toBe(0);
     const first = await raw('/enroll', { token, name: 'once', capabilities: {} });
     expect(first.status).toBe(201);
-    const session = (await first.json()).session.token as string;
+    const session = ((await first.json()) as { session: { token: string } }).session
+      .token as string;
     const sess = await adminQuery<{ n: number }>(
       env.api.db,
       'SELECT count(*)::int AS n FROM jinxed.worker_sessions WHERE token_hash = $1',
@@ -152,7 +153,9 @@ describe('enrollment', () => {
       capabilities: {},
     });
     expect(unknown.status).toBe(403);
-    expect((await unknown.json()).error.message).toBe((await again.json()).error.message);
+    expect(((await unknown.json()) as { error: { message: string } }).error.message).toBe(
+      ((await again.json()) as { error: { message: string } }).error.message,
+    );
     expect(await denials(GATEWAY, 'ENROLLMENT_REFUSED')).toBe(before + 2);
   });
 
@@ -312,7 +315,7 @@ describe('G05 #1: leases only for the enrolled projects of an authenticated work
     const c = new WorkerGatewayClient(env.baseUrl);
     const token = await issueToken(env, P1);
     const res = await raw('/enroll', { token, name: 'rotator', capabilities: {} });
-    const old = (await res.json()).session.token as string;
+    const old = ((await res.json()) as { session: { token: string } }).session.token as string;
     c.setSession(old);
     await c.rotateSession();
     expect((await c.heartbeat()).status).toBe('ACTIVE');
