@@ -149,9 +149,10 @@ export async function startWorker(
     leaseTtlSeconds?: number;
     maxRunMs?: number;
     limits?: { wallMs?: number };
+    client?: WorkerGatewayClient;
   } = {},
 ): Promise<TestWorker> {
-  const client = new WorkerGatewayClient(env.baseUrl);
+  const client = opts.client ?? new WorkerGatewayClient(env.baseUrl);
   const e = await client.enroll(token, opts.name ?? 'test-worker', { harness: 'fake' });
   const handles = new HandleRegistry();
   const workspaces = new WorkspaceManager(join(env.root, `ws-${e.workerId}`));

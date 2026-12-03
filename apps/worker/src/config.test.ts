@@ -15,3 +15,13 @@ describe('worker config', () => {
     expect(loadWorkerConfig({}).workerName).toBe('local-dev-worker');
   });
 });
+
+describe('worker config (WP-05)', () => {
+  it('accepts only well-formed enrollment tokens and known sandbox kinds', () => {
+    const token = `jxe_${'a'.repeat(43)}`;
+    expect(loadWorkerConfig({ JINXED_WORKER_ENROLLMENT_TOKEN: token }).enrollmentToken).toBe(token);
+    expect(() => loadWorkerConfig({ JINXED_WORKER_ENROLLMENT_TOKEN: 'nope' })).toThrow(/token/);
+    expect(() => loadWorkerConfig({ JINXED_WORKER_SANDBOX: 'none' })).toThrow(/SANDBOX/);
+    expect(loadWorkerConfig({}).enrollmentToken).toBeNull();
+  });
+});
