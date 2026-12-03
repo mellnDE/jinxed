@@ -16,10 +16,10 @@ const steps = [
   ['test:adversarial', ['test:adversarial']],
   ['test:chaos', ['test:chaos']],
   ['test:load', ['test:load']],
-  // WP-03: the audit verifier runs against the (migrated) development database; populated-chain verification and
-  // tamper detection are proven by tests/security/audit-tamper.test.ts.
+  // WP-03: migrations apply to the development database; the audit verifier runs NON-VACUOUSLY against a fresh test
+  // database seeded with a real audit flow (>= 3 streams, every stream checkpointed; review WP-03 #4).
   ['db:migrate', ['db:migrate']],
-  ['audit:verify', ['audit:verify']],
+  ['audit:verify', ['audit:verify:ci']],
   ['build', ['build']],
   ['smoke:dist', ['smoke:dist']],
 ];

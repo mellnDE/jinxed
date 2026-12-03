@@ -1,6 +1,7 @@
 // `pnpm audit:verify` — recomputes every audit hash chain and verifies the signed checkpoints in the separate audit
 // bucket. Exit 0 = intact, 1 = tamper/inconsistency detected, 2 = could not verify (config/connectivity).
-// Options: --require-checkpoints (every stream must be anchored by a valid checkpoint).
+// Options: --require-checkpoints (every stream must be anchored by a valid checkpoint);
+//          --min-streams=N (fail unless at least N streams and at least one event were verified: no vacuous pass).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,13 +32,21 @@ try {
   const report = await runAuditVerification(cfg.db.adminUrl, sink, await loadVerifierKeys(keyDir), {
     requireCheckpoints: process.argv.includes('--require-checkpoints'),
   });
+  const minArg = process.argv.find((a) => a.startsWith('--min-streams='));
+  const minStreams = minArg ? Number(minArg.slice('--min-streams='.length)) : 0;
+  if (!Number.isInteger(minStreams) || minStreams < 0) throw new Error('invalid --min-streams');
+  const vacuous = minStreams > 0 && (report.streams < minStreams || report.events === 0);
+  const ok = report.ok && !vacuous;
   const out = {
     kind: 'audit-verify',
     commit: gitSha(),
     finishedAt: new Date().toISOString(),
     database: report.scope,
-    overall: report.ok ? 'PASSED' : 'FAILED',
     ...report,
+    ok,
+    overall: ok ? 'PASSED' : 'FAILED',
+    minStreams,
+    vacuous,
   };
   const dir = env.JINXED_REPORT_DIR ?? join(process.cwd(), 'artifacts', 'test-reports');
   mkdirSync(dir, { recursive: true });
@@ -50,7 +59,8 @@ try {
   for (const i of report.issues.slice(0, 50)) {
     console.log(`  ${i.code} ${i.stream}${i.sequence !== undefined ? `#${i.sequence}` : ''}`);
   }
-  code = report.ok ? 0 : 1;
+  if (vacuous) console.log(`  VACUOUS: fewer than ${minStreams} streams or no events verified`);
+  code = ok ? 0 : 1;
 } catch (err) {
   console.error(`audit:verify could not run: ${(err as Error).message}`);
   code = 2;

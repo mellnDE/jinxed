@@ -1,15 +1,10 @@
 import { expect } from 'vitest';
 import { SEED } from '@jinxed/persistence';
 import type { SeedUser, TestApi } from './api';
+import { validProfile } from './profiles';
 
 /** Helpers for WP-03 tests: real API calls only (no DB shortcuts for anything the API offers). */
-const fakeBinding = { harness: 'fake-harness', modelFamily: 'fake-family-a' };
-export const validProfile = {
-  kind: 'development',
-  primary: fakeBinding,
-  coOrchestrator: { harness: 'fake-harness', modelFamily: 'fake-family-b' },
-  verificationProfile: null,
-};
+export { validProfile };
 
 /** Creates an ACTIVE project in the Acme workspace owned by `owner` (default alice). */
 export async function activeProject(api: TestApi, name: string, owner: SeedUser = 'alice') {

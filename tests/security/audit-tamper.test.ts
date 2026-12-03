@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -14,6 +15,9 @@ import {
   rowToRecord,
   runAuditVerification,
   runCheckpoint,
+  computeEventHash,
+  verifyChains,
+  type AuditEventRecord,
   type AuditRow,
 } from '@jinxed/audit';
 import { AuditEvent, isValid } from '@jinxed/contracts';
@@ -46,11 +50,11 @@ async function checkpoint() {
   return runCheckpoint(api.db.adminUrl, await loadOrCreateDevSigner(keyDir, 'test'), sink);
 }
 
-async function cli(): Promise<{ code: number; out: string }> {
+async function cli(args: string[] = []): Promise<{ code: number; out: string }> {
   try {
     const r = await run(
       join(root, 'node_modules', '.bin', 'tsx'),
-      [join(root, 'packages/audit/src/cli/verify.ts')],
+      [join(root, 'packages/audit/src/cli/verify.ts'), ...args],
       {
         cwd: root,
         env: {
@@ -258,7 +262,7 @@ describe('verification and tamper detection', () => {
     expect((await verify()).ok).toBe(true);
   });
 
-  it('a truncated tail or a fully recomputed history is detected through the signed checkpoint', async () => {
+  it('a truncated tail is detected through the signed checkpoint', async () => {
     const made = await checkpoint();
     expect(made.length).toBeGreaterThan(0);
     const anchored = await verify(true);
@@ -281,6 +285,99 @@ describe('verification and tamper detection', () => {
       ),
     );
     expect((await verify(true)).ok).toBe(true);
+  });
+});
+
+describe('fully recomputed history (review WP-03 #4)', () => {
+  it('re-deriving every hash after a forged event yields an internally valid chain that only the signed checkpoint exposes', async () => {
+    await checkpoint();
+    expect((await verify(true)).ok).toBe(true);
+    const stream = `project:${P}`;
+    const original = await streamRows(stream);
+    expect(original.length).toBeGreaterThanOrEqual(3);
+    // Insider: forge event #1 and recompute prev_hash/event_hash of every following event with the public algorithm.
+    const forged: AuditEventRecord[] = [];
+    let prev = rowToRecord(original[0]!).eventHash;
+    for (const [i, row] of original.entries()) {
+      const rec = rowToRecord(row);
+      if (i === 0) {
+        forged.push(rec);
+        continue;
+      }
+      const { eventHash: _old, ...body } = rec;
+      const b = { ...body, prevHash: prev, ...(i === 1 ? { resourceId: 'project:forged' } : {}) };
+      const eventHash = computeEventHash(b);
+      forged.push({ ...b, eventHash });
+      prev = eventHash;
+    }
+    await tamper(async (c) => {
+      for (const f of forged.slice(1)) {
+        await c.query(
+          'UPDATE jinxed.audit_events SET resource_id = $1, prev_hash = $2, event_hash = $3 WHERE id = $4',
+          [f.resourceId, f.prevHash, f.eventHash, f.eventId],
+        );
+      }
+    });
+    try {
+      // the recomputed chain is internally consistent: pure chain verification finds nothing in this stream
+      const recomputed = (await streamRows(stream)).map(rowToRecord);
+      expect(verifyChains(recomputed).issues).toEqual([]);
+      // … but the head no longer matches the signed checkpoint
+      const r = await verify();
+      expect(r.ok).toBe(false);
+      expect(r.issues.filter((i) => i.stream === stream).map((i) => i.code)).toContain(
+        'CHECKPOINT_HEAD_MISMATCH',
+      );
+      expect((await cli()).code).toBe(1);
+
+      // The insider also rewrites the checkpoint object to the new head: without the private key the signature
+      // no longer verifies.
+      const idx = await admin.query<{ object_key: string; sequence: string }>(
+        'SELECT object_key, sequence FROM jinxed.audit_checkpoints WHERE stream = $1 ORDER BY sequence DESC LIMIT 1',
+        [stream],
+      );
+      const key = idx.rows[0]!.object_key;
+      const { cfg } = await testConfig();
+      const s3 = createAuditS3Client(cfg);
+      const orig = await (
+        await s3.send(new GetObjectCommand({ Bucket: cfg.s3.auditBucket, Key: key }))
+      ).Body!.transformToString('utf8');
+      const doc = JSON.parse(orig) as { sequence: number; headHash: string };
+      const newHead = forged.find((f) => f.sequence === Number(doc.sequence))!.eventHash;
+      expect(newHead).not.toBe(doc.headHash);
+      await s3.send(
+        new PutObjectCommand({
+          Bucket: cfg.s3.auditBucket,
+          Key: key,
+          Body: JSON.stringify({ ...doc, headHash: newHead }),
+        }),
+      );
+      try {
+        const forgedCp = await verify();
+        expect(forgedCp.issues.filter((i) => i.stream === stream).map((i) => i.code)).toContain(
+          'CHECKPOINT_SIGNATURE_INVALID',
+        );
+        expect((await cli()).code).toBe(1);
+      } finally {
+        await s3.send(new PutObjectCommand({ Bucket: cfg.s3.auditBucket, Key: key, Body: orig }));
+      }
+    } finally {
+      await tamper(async (c) => {
+        for (const o of original) {
+          await c.query(
+            'UPDATE jinxed.audit_events SET resource_id = $1, prev_hash = $2, event_hash = $3 WHERE id = $4',
+            [o.resource_id, o.prev_hash, o.event_hash, o.id],
+          );
+        }
+      });
+    }
+    expect((await verify(true)).ok).toBe(true);
+  });
+
+  it('the verifier CLI refuses a vacuous pass (--min-streams)', async () => {
+    const r = await cli(['--min-streams=1000']);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('VACUOUS');
   });
 });
 

@@ -29,6 +29,7 @@
     "test:load": "vitest run --project load --outputFile.junit=artifacts/test-reports/junit-load.xml",
     "test:live": "node scripts/run-suite.mjs live",
     "audit:verify": "JINXED_PROFILE=${JINXED_PROFILE:-development} node scripts/run-suite.mjs audit-verify",
+    "audit:verify:ci": "JINXED_PROFILE=test tsx tests/support/audit-verify-ci.ts",
     "secrets:scan": "node scripts/secret-scan.mjs --history",
     "ci:check": "node scripts/ci-check.mjs",
     "storage:init": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx apps/api/src/cli/storage-init.ts",
