@@ -79,7 +79,8 @@ NODE_ENV JINXED_AGENT_*`), per-attempt workspace (0700, owned by the sandbox use
 4. **No in-sandbox egress proxy**: network is `none`; controlled egress exists only as the gateway tool `net.fetch`,
    which returns a FAKE response (real fetch arrives with WP-10 executors).
 5. **NATS consumer pull rights** are per durable name with any stream (`$JS.API.CONSUMER.MSG.NEXT.*.<durable>`); TLS
-   /mTLS and production credentials remain WP-13. `jinxed_test` exists only in the dev config.
+   /mTLS and production credentials remain WP-13. The provisioning identity `jinxed_admin` is unrestricted (dev
+   config; review round 1).
 6. **App-level `checkLease` does not look at the worker session**; the DB guard does. A report after enrollment
    revocation is therefore refused by the DB (request error, no state change) instead of being quarantined.
 7. **Enrollment tier is declared by the issuing human** and checked by the worker itself (refuses to start with a
@@ -90,6 +91,82 @@ NODE_ENV JINXED_AGENT_*`), per-attempt workspace (0700, owned by the sandbox use
    token. A retried artifact submit after a lost response can store a second, unreferenced output artifact inside
    the same attempt (only the refs in the report are used).
 10. The acceptance check is still the WP-04 placeholder (verification profiles are WP-08); usage is the fake 200 tokens.
+
+## Amendments — review round 1 (migration 0015)
+
+The independent review (CHANGES_REQUIRED) found 1 blocker, 3 major and 8 minor issues. Decisions taken:
+
+1. **NATS identities (BLOCKER 1, supersedes §4).** Each identity has its own inbox prefix and may subscribe ONLY to
+   it (`jinxed_control` → `_INBOX_JXCTL.>`, `jinxed_consumer` → `_INBOX_JXCON.>`; clients set `inboxPrefix`); nobody
+   may subscribe to `_INBOX.>`. `jinxed_control` publishes event subjects and reads stream/consumer INFO only — it has
+   **no consumer-create right at all** (no push consumers, no `deliver_subject`, no `MSG.NEXT`, no stream admin).
+   `jinxed_consumer` may only `INFO`, `MSG.NEXT` and ACK the two named durables. Streams and the pull durables are
+   created by the separate provisioning identity `jinxed_admin` (`pnpm bus:provision`, idempotent; also the dev test
+   harness identity, replacing `jinxed_test`); the runtime refuses to start when they are missing. Every identity has
+   a distinct password, generated per checkout into the gitignored `.env` (`scripts/dev-secrets.mjs`, prefix
+   `jinxed-dev-only-`) and handed to NATS through compose environment variables — no password in Git.
+2. **Worker results (MAJOR 2).** The stored result is built by the gateway: `{summary, artifacts, rejectedOutputs}`
+   from the worker (strict schema; reserved/unknown keys such as `trust`/`provenance`/`usage` are rejected with an
+   audited `REPORT_RESERVED_KEY` denial, not silently stripped), plus `trust: 'untrusted'`, `provenance` (worker id,
+   attempt id, harness and `fake` from the **enrolled worker record**; the harness is granted by the enrollment token —
+   only `fake` exists in WP-05) and the usage rule. Artifact refs must be outputs registered by THIS attempt
+   (`jinxed.attempt_output_artifacts`: write grant bound to the attempt session and the caller); anything else is a
+   400 with an audited `ARTIFACT_REF_NOT_OF_ATTEMPT` denial.
+   **Usage floor rule `worker-usage-floor-v1`:** worker-reported usage is self-reported and not metered by the
+   platform, so it never settles BELOW the attempt reservation: a report at or below the reservation (including 0 and
+   `null`) charges the reservation in full (`usage_known = false`); only a report above it is charged as reported.
+   The stored result records `{reported, charged: 'reservation'|'reported', rule}`. Metered usage arrives with WP-06.
+3. **Kill switch on the execution plane (MAJOR 3).** Every lease-bound worker call (lease heartbeat, start, artifact
+   submit, tool invoke, report) is refused with 409 (audited `KILL_SWITCH_ENGAGED`) while the project's switch is
+   engaged; `lease_acquire` already refused new leases. In the DB: lease extension and worker artifact/version inserts
+   raise `JX409` (triggers, whatever the session scope — they read the switch through the non-app-executable
+   `kill_switch_engaged_internal`), and **engaging the switch fences every unfenced ACTIVE attempt of the project at
+   once** (`lease_expires_at = now()`). The worker's next lease heartbeat is refused, it aborts and stops its
+   sandbox; the tick recovers the task. The app-callable `kill_switch_engaged` answers only for the project in scope
+   (NULL otherwise, which the gateway treats as engaged).
+4. **Enrollment tokens (MAJOR 4).** `GET /projects/{id}/worker-enrollment-tokens` (metadata only: never the secret or
+   its hash) and `DELETE …/{tokenId}` (If-Match token version, audited `project.workers.enrollment_token_revoke`;
+   used/revoked tokens → 409) for project owners/admins. `worker_enroll` re-checks at **redemption** that the issuer is
+   still an org member holding `project_owner`/`project_admin` (unrevoked) on every project of the token; otherwise
+   the generic `enrollment refused` (403).
+5. **Worker environment and transport (MINOR 5, 11).** The worker refuses any `JINXED_NATS_*`, `NATS_*`,
+   `JINXED_S3_*`, `AWS_*`, `JINXED_DB_*`/PG variables and every credential-shaped name (`…PASSWORD`, `…SECRET`,
+   `…TOKEN`, `…API_KEY`, `…PRIVATE_KEY`, `…CREDENTIALS`, with `_FILE`) except its own enrollment token. The gateway URL
+   must be `https`; plain `http` only to a loopback host in the `development`/`test` profile (no profile = production).
+   Log redaction masks `jxe_`/`jxw_` tokens in any value.
+6. **Sessions (MINOR 6).** The agent rotates its session between attempts when less than a third of its lifetime, or
+   less than the longest attempt that may start now, is left. A 401 on any call is a lost session; during an attempt
+   it is a lost lease (sandbox stopped, attempt abandoned), and `run()` ends with `sessionLost` (`apps/worker` exits 2
+   for its supervisor to re-enroll).
+7. **Orphan reaping (MINOR 7, supersedes the `host` label of §8).** Containers carry `jinxed.sandbox.worker` (enrolled
+   worker id; the sandbox refuses to run before `bind`), `jinxed.sandbox.instance` (128 random bits per worker
+   process), `jinxed.sandbox.owner` (`<boot id>.<pid ns>.<pid>.<start time>.<host>`) and an informational
+   `jinxed.sandbox.group`. `reapOrphans` removes a container only when its owner process is **provably dead** — same
+   kernel boot, pid namespace and host, and the pid gone or reused (different start time) — and it is not the calling
+   instance's own. Live or unverifiable instances (other host, other boot or namespace, malformed label) are never
+   touched. Scope is "this worker id OR this group": a restarted worker process re-enrolls with a NEW worker id, so a
+   pure worker-id scope would never find its predecessor's containers; safety comes from the liveness proof, not from
+   the group name. Containers of a dead owner on another host end through the in-container kill timer and `--rm`.
+8. **Workspace limits (MINOR 8).** Every attempt workspace is its own tmpfs mount (`size=` quota, default 256 MiB,
+   `nr_inodes=4096`, `nosuid,nodev,noexec`, mode 0700); mounting failure refuses the attempt (fail closed); `init()`
+   unmounts stale workspace mounts of a crashed worker. Containers add `--ulimit fsize` (largest single file). The
+   workspace base directory defaults to `/var/lib/jinxed-worker/workspaces`; shared temp dirs are refused outside the
+   test profile. tmpfs pages count against host memory — size the quota with the worker's memory budget.
+9. **Process tier (MINOR 9).** Each run gets a fresh uid from a reserved range (600000–665535, no real accounts),
+   `RLIMIT_NPROC` (per uid, i.e. per run, default 64) and owns its workspace; after the run (and on cancel) every
+   process of that uid is SIGKILLed (`kill -9 -1` executed as that uid), so children that left the process group with
+   `setsid` die too. `collectOutputs` opens the workspace and `out/` once with `O_DIRECTORY|O_NOFOLLOW` and does all
+   further lookups through the open directory descriptor (`/proc/self/fd/<fd>/<name>`), opens files with
+   `O_NOFOLLOW|O_NONBLOCK` and verifies device/inode — a component swapped for a symlink during collection cannot
+   redirect a read. The process tier stays unavailable to API tasks by default (`min_sandbox_tier = container`).
+10. **Unauthenticated gateway traffic (MINOR 10).** Per source IP and window (default 60 s): the first 5 failures are
+    audited individually; further failures are only counted and written as ONE aggregated audit event per IP window
+    (`UNAUTHENTICATED_FAILURES_AGGREGATED`, pseudonymous source = truncated SHA-256 of the IP, counts in the payload
+    and log); after 30 failures the IP gets 429 before any database work. Authenticated traffic keeps the global
+    per-IP API limit. Counts are in-memory per API instance (lost on crash; documented).
+
+Remaining gaps from the list above are unchanged; additionally: the aggregate counter is per API process (not shared
+across replicas); the process tier still has no cgroup memory accounting and reads world-readable host files.
 
 ## Consequences
 

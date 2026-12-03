@@ -4,23 +4,23 @@ This file reports verified state only. It is not a second specification. Evidenc
 commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE`, plus
 `BLOCKED`, `FAILED`, `CANCELLED`.
 
-| WP    | Title                                      | Status                       | Gate       | Evidence / notes                                       |
-| ----- | ------------------------------------------ | ---------------------------- | ---------- | ------------------------------------------------------ |
-| WP-00 | Bootstrap                                  | VERIFIED                     | G00 ✔      | see “WP-00 evidence”                                   |
-| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                   |
-| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                   |
-| WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)         |
-| WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”         |
-| WP-05 | Worker runtime + FakeHarness               | REVIEW                       | G05        | see “WP-05 evidence”; awaiting independent review      |
-| WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials |
-| WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                        |
-| WP-08 | Verification, evidence, arbitration        | TODO                         | G08        |                                                        |
-| WP-09 | Command centers + deep inspection          | TODO                         | G09        |                                                        |
-| WP-10 | Git provider / issues / PRs                | TODO                         | G10a/G10b  | G10b needs authorized sandbox repo                     |
-| WP-11 | Security operations + maintenance          | TODO                         | G11        |                                                        |
-| WP-12 | Hybrid execution, hardening, core release  | TODO                         | G12        | requires G06/G10b (live)                               |
-| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                         | G13        |                                                        |
-| WP-14 | Interop, adapters, scaling                 | TODO                         | G14        |                                                        |
+| WP    | Title                                      | Status                       | Gate       | Evidence / notes                                        |
+| ----- | ------------------------------------------ | ---------------------------- | ---------- | ------------------------------------------------------- |
+| WP-00 | Bootstrap                                  | VERIFIED                     | G00 ✔      | see “WP-00 evidence”                                    |
+| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                    |
+| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                    |
+| WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)          |
+| WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”          |
+| WP-05 | Worker runtime + FakeHarness               | REVIEW                       | G05        | round 1 fixed; see “WP-05 evidence”; awaiting re-review |
+| WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials  |
+| WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                         |
+| WP-08 | Verification, evidence, arbitration        | TODO                         | G08        |                                                         |
+| WP-09 | Command centers + deep inspection          | TODO                         | G09        |                                                         |
+| WP-10 | Git provider / issues / PRs                | TODO                         | G10a/G10b  | G10b needs authorized sandbox repo                      |
+| WP-11 | Security operations + maintenance          | TODO                         | G11        |                                                         |
+| WP-12 | Hybrid execution, hardening, core release  | TODO                         | G12        | requires G06/G10b (live)                                |
+| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                         | G13        |                                                         |
+| WP-14 | Interop, adapters, scaling                 | TODO                         | G14        |                                                         |
 
 ## Blocked live integrations (no credentials in this environment)
 
@@ -189,6 +189,29 @@ Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (fl
   not quarantined); enrollment tier not attested; human sessions/zones caller-declared; worker protocol has no
   Idempotency-Key (artifact retry may store an unreferenced duplicate in the same attempt); memory/pids/cpu limits
   set but not load-tested; acceptance check still the WP-04 placeholder (WP-08).
+
+### WP-05 review round 1 fixes (CHANGES_REQUIRED → fixed; status stays REVIEW pending re-review)
+
+Commits `0dc1faa..HEAD`; new migration **0015** (`0015_wp05_review_fixes.sql`; 0001–0014 unchanged); ADR-0020
+"Amendments — review round 1"; runbook `worker-operations.md` (token list/revoke, kill switch, session loss, bus
+provisioning).
+
+| Finding                                           | Fix                                                                                                                                                                                                                                                                                                                                                       | Regression test                                                                                           |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| BLOCKER 1 NATS restriction bypass                 | per-identity inbox prefixes (`_INBOX_JXCTL` / `_INBOX_JXCON`, client `inboxPrefix`), nobody subscribes `_INBOX.>`; control: publish events + INFO only (no consumer create at all); consumer: INFO/MSG.NEXT/ACK of its two durables; stream + pull durables by `jinxed_admin` (`pnpm bus:provision`); distinct passwords generated into gitignored `.env` | `tests/security/nats-identities.test.ts` (real NATS)                                                      |
+| MINOR 12 "pulls own durable"                      | asserts a real publish → pull → ack of the message                                                                                                                                                                                                                                                                                                        | `nats-identities.test.ts`                                                                                 |
+| MAJOR 2 worker report output trusted              | gateway builds the result: `trust: untrusted`, provenance from the enrolled worker record (harness granted by the token), reserved keys rejected (audited `REPORT_RESERVED_KEY`), refs only of this attempt (`attempt_output_artifacts`, audited `ARTIFACT_REF_NOT_OF_ATTEMPT`), usage floor `worker-usage-floor-v1`                                      | `tests/security/worker-review-r1.test.ts` › MAJOR 2; `worker-e2e.test.ts`; `worker-crash.test.ts`         |
+| MAJOR 3 kill switch not enforced on worker writes | gateway refuses every lease-bound call (409, audited `KILL_SWITCH_ENGAGED`); DB triggers refuse lease extension and worker artifact inserts; engagement fences running attempts → agent stops its sandbox                                                                                                                                                 | `worker-review-r1.test.ts` › MAJOR 3                                                                      |
+| MAJOR 4 tokens not revocable/listable             | `GET`/`DELETE /projects/{id}/worker-enrollment-tokens[/{tokenId}]` (owner/admin, If-Match, audited); `worker_enroll` re-checks the issuer's org membership + project owner/admin at redemption                                                                                                                                                            | `worker-review-r1.test.ts` › MAJOR 4                                                                      |
+| MINOR 5 env deny-list                             | prefix denies (`JINXED_NATS_*`, `NATS_*`, `JINXED_S3_*`, `AWS_*`) + credential-shaped names, allowlist = own enrollment token                                                                                                                                                                                                                             | `apps/worker/src/config.test.ts`                                                                          |
+| MINOR 6 no session rotation                       | `rotateIfDue` before each attempt; 401 = lost lease (sandbox stopped) and lost session (`run()` ends, exit 2)                                                                                                                                                                                                                                             | `worker-review-r1.test.ts` › MINOR 6                                                                      |
+| MINOR 7 orphan reaping by name                    | labels worker id + random instance + owner process identity; reap only provably dead owners (same boot/pidns/host); bound before run                                                                                                                                                                                                                      | `tests/security/sandbox-reaping.test.ts` (real docker); `worker-backends.test.ts`; `worker-crash.test.ts` |
+| MINOR 8 workspace size / host `/tmp`              | per-attempt tmpfs (`size=`, nosuid/nodev/noexec, fail closed), `--ulimit fsize`, base dir `/var/lib/jinxed-worker/workspaces`, shared tmp refused                                                                                                                                                                                                         | `worker-backends.test.ts` › workspace size limit, fsize; `config.test.ts`                                 |
+| MINOR 9 process tier                              | `--nproc`, fresh per-run uid, kill all processes of that uid after/at cancel (setsid escapees), fd-anchored `collectOutputs` (O_DIRECTORY/O_NOFOLLOW + dev/ino)                                                                                                                                                                                           | `worker-backends.test.ts` › ProcessSandbox, TOCTOU, FIFO                                                  |
+| MINOR 10 unauthenticated audit amplification      | per-IP window: first 5 audited, rest counted → one aggregated audit event per window, 429 after 30 (no DB work)                                                                                                                                                                                                                                           | `worker-review-r1.test.ts` › MINOR 10                                                                     |
+| MINOR 11 token redaction / http URL               | `jxe_`/`jxw_` value redaction; http only to loopback in development/test                                                                                                                                                                                                                                                                                  | `packages/observability/src/redact.test.ts`; `config.test.ts`                                             |
+
+Round-1 `pnpm ci:check`: see the evidence line below (added after the run).
 
 ## WP-04 evidence (G04) — status VERIFIED (independent review APPROVE, round 3)
 

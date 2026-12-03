@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-03 (WP-05 implemented → REVIEW).
+Last updated: 2026-12-03 (WP-05 review round 1 fixed → REVIEW, awaiting re-review).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -23,17 +23,23 @@ Last updated: 2026-12-03 (WP-05 implemented → REVIEW).
 | WP-02 Identity/Org/Project   | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
 | WP-03 Security foundation    | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
 | WP-04 Task engine/bus/budget | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
-| WP-05 Worker + FakeHarness   | REVIEW                      | migration 0014, ADR-0020; awaiting independent G05 review                                       |
+| WP-05 Worker + FakeHarness   | REVIEW                      | migrations 0014–0015, ADR-0020; round 1 CHANGES_REQUIRED fixed, awaiting re-review              |
 | WP-06 … WP-14                | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
 - WP-05 (G05) implemented (packages `@jinxed/worker-runtime`, `@jinxed/harness-adapters`, worker gateway in
   `apps/api/src/worker/`, `apps/worker`, migration 0014); all four G05 obligations closed with tests (see
-  `docs/test-matrix.md` › "WP-05 (G05) tests"). Status REVIEW — next: independent review in a separate context.
+  `docs/test-matrix.md` › "WP-05 (G05) tests"). Status REVIEW.
+- WP-05 review round 1 (1 blocker, 3 major, 8 minor) fixed in `0dc1faa..HEAD`, migration 0015; finding → fix → test in
+  `docs/implementation-status.md` › "WP-05 review round 1 fixes"; ADR-0020 amendments. Next: re-review (separate context).
+- NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
+  (provisioning + test harness). Passwords are generated into the gitignored `.env` (`pnpm infra:secrets`, part of
+  `pnpm infra:up`); after a fresh checkout run `pnpm infra:up` (also `pnpm bus:provision`) before tests.
 - WP-05 known gaps (ADR-0020): no VM tier, docker socket on worker hosts, process tier without fs isolation, no
   in-sandbox egress proxy, report after enrollment revoke refused by the DB (not quarantined), tier not attested.
-- Editing migration 0014 before review sign-off requires recreating the dev DB (drop/create, `db:migrate`, `db:seed:test`).
+- Editing migration 0014/0015 before review sign-off requires recreating the dev DB (drop/create database `jinxed` in
+  the postgres container, then `db:migrate`, `db:seed:test`).
 - Open (documented, not blocking G03; WP-05/WP-10 obligations): case-sensitive resource ids (WP-10 canonicalisation); human API sessions/zones stay caller-declared (ADR-0018/0020);
   read-only denial audit is not fail-closed (logged); production KMS/WORM/scanner/secret backend (operator).
 - After a container/worker restart: `dockerd &`, then `pnpm infra:up`, `pnpm db:migrate`. SeaweedFS needs
@@ -61,9 +67,17 @@ Last updated: 2026-12-03 (WP-05 implemented → REVIEW).
 - Secret scan flags secret REF NAMES in `secretName: '…'` payloads and regex sources → use constants/placeholders
   or a same-line `secret-scan:allow <reason>`; history findings need justified `.secret-scan-history-allow` entries.
 - Never mass-remove docker containers (`docker ps -q | xargs docker rm -f` kills the infra); remove sandbox
-  containers by label (`jinxed.sandbox.host=…`) only.
+  containers by label (`jinxed.sandbox.group=…` / `jinxed.sandbox.worker=…`) or by name only.
 - Definer functions using `project_in_scope` return nothing from the admin connection (no GUCs) → test them via the
   runtime path (e.g. `lease_acquire`), not directly.
+- Definer functions reading tables need explicit `GRANT SELECT` + a `TO jinxed_definer` read policy, else 42501 (API
+  403). ArtifactGateway refs are `artifact:<VERSION id>`, not the artifact id. A trigger that must see a row whatever
+  the session scope cannot use a `project_in_scope`-filtered policy (it silently reads nothing) → unscoped internal
+  function not executable by the app role (0015 `kill_switch_engaged_internal`).
+- Fastify's default Ajv strips unknown properties (removeAdditional) → reject reserved keys explicitly
+  (`preValidation`) when silently dropping them would hide a forgery attempt.
+- util-linux `kill -s KILL -- -1` is rejected; use `kill -9 -1`. Zombies of killed sandbox processes stay until reaped
+  (PID 1 here does not reap) — count only live processes.
 - Postgres ARE regex repetition bound max is 255 (`{1,300}` fails at runtime) → use `length()` checks.
 - Human governance changes through the preset matrix would lock Observe projects forever → governance path is
   separate (four-eyes approval for loosening, direct tightening; ADR-0016).
@@ -82,4 +96,4 @@ Last updated: 2026-12-03 (WP-05 implemented → REVIEW).
 
 ## Next steps (in order)
 
-1. Independent G05 review of WP-05 → fixes → VERIFIED. Then WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
+1. Independent G05 re-review of WP-05 (round 1 fixes) → VERIFIED. Then WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …

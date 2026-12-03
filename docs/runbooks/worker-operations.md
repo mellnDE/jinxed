@@ -16,6 +16,21 @@ worker gateway (`/api/v1/worker/*`) with a short-lived session.
    enrolled tier, if docker or the pinned sandbox image is missing (container), or if any control-plane credential is
    in its environment. The token is single-use and expires; it is removed from the process environment after reading.
 3. Check: `GET /api/v1/orgs/{orgId}/workers` shows the worker `ACTIVE` with a recent `lastHeartbeatAt`.
+4. The gateway URL must be `https://…` (plain `http` is accepted only to a loopback host with
+   `JINXED_PROFILE=development|test`). Workspaces live under `JINXED_WORKER_WORKSPACE_ROOT` (default
+   `/var/lib/jinxed-worker/workspaces`; `/tmp`, `/var/tmp`, `/dev/shm` are refused outside tests); each attempt gets
+   its own tmpfs of `JINXED_WORKER_WORKSPACE_QUOTA_MB` (default 256; counts against host memory). The worker must run
+   as root (tmpfs mounts; process tier) — the host is dedicated to workers (ADR-0020 gaps).
+
+### Enrollment tokens: list and revoke (review round 1)
+
+- `GET /api/v1/projects/{projectId}/worker-enrollment-tokens` (project owner/admin) lists the tokens covering the
+  project with status `ACTIVE | USED | REVOKED | EXPIRED` and `version` — never the secret or its hash.
+- Revoke an unused token (lost, sent to the wrong host): `DELETE …/worker-enrollment-tokens/{tokenId}` with
+  `If-Match: "<version>"` → 204 (audited `project.workers.enrollment_token_revoke`); a used or already revoked token
+  answers 409. A revoked token can never be redeemed.
+- A token is also refused at redemption when its issuer is no longer an org member or no longer project owner/admin
+  of every project of the token (demoted or removed after issuing): issue a new one from a current manager.
 
 ## 2. Take a worker out of service
 
@@ -30,6 +45,15 @@ version>` (project owner/admin). Its
   Then rotate anything the worker host could reach (it never had control-plane credentials) and inspect the project
   audit stream for its `tool.invoke` / gateway denials.
 
+### Session loss and kill switch
+
+- The worker rotates its session before it expires. If it gets 401 anyway (session revoked/expired, worker revoked) it
+  stops the running sandbox, abandons the attempt and exits with code **2**: re-enroll with a new token.
+- Engaging a project's kill switch (`POST /api/v1/projects/{id}/kill-switch`) fences every running attempt of the
+  project at once: the workers' next lease heartbeat is refused (409, audited `KILL_SWITCH_ENGAGED`), they stop their
+  sandboxes, and every worker write (start, tool, artifact, report) is refused until it is released. Releasing does not
+  revive fenced attempts; the tick requeues the tasks.
+
 ## 3. Worker lost (crash, host down, network partition)
 
 Nothing to do for correctness: the lease is not renewed, expires after `JINXED_WORKER_LEASE_TTL_S` (default 30 s) and
@@ -39,15 +63,27 @@ its late result is quarantined, never applied. Follow `task-recovery.md` §2 if 
 
 ## 4. Orphaned sandboxes
 
-Each sandbox container carries `jinxed.sandbox=1` and `jinxed.sandbox.host=<worker name>` and kills itself after its
-wall-clock limit (+1 s) even when the worker died. A restarted worker with the same name removes the remaining ones
-before taking work (log: "removed orphaned sandboxes of a previous worker process"). To inspect by hand, list **only**
-labelled sandboxes and remove them by id — never mass-remove containers on a host that also runs infrastructure:
+Each sandbox container carries `jinxed.sandbox=1`, `jinxed.sandbox.worker=<worker id>`,
+`jinxed.sandbox.instance=<random per worker process>`, `jinxed.sandbox.owner=<boot id>.<pid ns>.<pid>.<start
+time>.<host>` and `jinxed.sandbox.group=<worker name>`, and kills itself after its wall-clock limit (+1 s) even when
+the worker died. A restarted worker (same name) removes the containers whose owner process is **provably dead** before
+taking work (log: "removed orphaned sandboxes of a dead worker process"); containers of a live or unverifiable
+instance (another host, boot or pid namespace) are never touched. To inspect by hand, list **only** labelled sandboxes
+and remove them by id — never mass-remove containers on a host that also runs infrastructure:
 
 ```sh
-docker ps --filter label=jinxed.sandbox=1 --filter label=jinxed.sandbox.host=<worker name> --format '{{.ID}} {{.Status}}'
+docker ps --filter label=jinxed.sandbox=1 --filter label=jinxed.sandbox.group=<worker name> \
+  --format '{{.ID}} {{.Status}} {{.Label "jinxed.sandbox.owner"}}'
 docker rm -f <id>
 ```
 
-Per-attempt workspaces live under `JINXED_WORKER_WORKSPACE_ROOT`; directories of finished attempts are removed by the
-worker, leftovers after a crash can be deleted once no sandbox of that worker runs.
+Per-attempt workspaces are tmpfs mounts under `JINXED_WORKER_WORKSPACE_ROOT`; the worker unmounts and removes them
+after each attempt and unmounts stale ones of a crashed process at start-up (`umount <dir>` by hand otherwise).
+
+## 5. Message bus provisioning (control plane)
+
+The JetStream stream and the pull durables (`task-projection`, `message-delivery`) are created by the provisioning
+identity only: `pnpm bus:provision` (idempotent; needs `JINXED_NATS_ADMIN_PASSWORD`). The scheduler and the runtime
+consumers refuse to start when they are missing. Local development: `pnpm infra:up` generates distinct per-identity
+NATS passwords into the gitignored `.env` (`pnpm infra:secrets`; existing values are kept), starts the stack and
+provisions the bus. After changing a password in `.env`, recreate the NATS container (`docker compose up -d nats`).
