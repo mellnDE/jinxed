@@ -71,11 +71,12 @@ export function recordDenial(req: FastifyRequest, d: DenialRecord): void {
  * member of that project; otherwise in the principal's own stream (no information about foreign projects is
  * attached beyond the id the caller itself supplied — as a digest if it is not a safe identifier).
  */
-export async function flushDenials(ctx: ApiContext, req: FastifyRequest): Promise<void> {
+export async function flushDenials(ctx: ApiContext, req: FastifyRequest): Promise<boolean> {
   const principal = req.principal;
   const denials = req.denials;
-  if (!principal || !Array.isArray(denials) || denials.length === 0) return;
+  if (!principal || !Array.isArray(denials) || denials.length === 0) return true;
   req.denials = [];
+  let ok = true;
   for (const d of denials) {
     const m = d.projectId ? principal.projects.get(d.projectId) : undefined;
     const member = !!m && m.organizationId === d.organizationId && !!d.projectId;
@@ -110,9 +111,11 @@ export async function flushDenials(ctx: ApiContext, req: FastifyRequest): Promis
         );
       }
     } catch (err) {
+      ok = false;
       ctx.logger.error('audit.denial_write_failed', { requestId: req.id, err });
     }
   }
+  return ok;
 }
 
 /** Logs a NOT_VISIBLE denial and returns the NOT_FOUND error to throw. */

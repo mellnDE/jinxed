@@ -17,6 +17,8 @@ import { projectRoutes } from './routes/projects';
  * /api/v1. Every route authenticates in onRequest (before validation, so unauthenticated callers cannot probe ids)
  * and authorizes per handler via @jinxed/authz; RLS enforces the same scope again in the DB.
  */
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 export function v1Plugin(ctx: ApiContext) {
   return async (app: FastifyInstance) => {
     app.addSchema(ErrorBody);
@@ -28,9 +30,21 @@ export function v1Plugin(ctx: ApiContext) {
     });
     // Denials are written to the hash-chained audit store before the response leaves (own transaction, because the
     // request's own transaction has been rolled back).
-    app.addHook('onSend', async (req, _reply, payload) => {
-      await flushDenials(ctx, req);
-      return payload;
+    // Fail closed for mutations (review WP-03 #9): if a denial of a state-changing request cannot be audited, the
+    // request fails with 503 instead of returning its denial. Read-only requests keep their (already denying)
+    // response and log the failed write — a read denial never changes state, and turning every read into 503 while
+    // the audit store is down would not add protection (documented in docs/threat-model.md).
+    app.addHook('onSend', async (req, reply, payload) => {
+      const ok = await flushDenials(ctx, req);
+      if (ok || SAFE_METHODS.has(req.method)) return payload;
+      reply.code(503).header('content-type', 'application/json; charset=utf-8');
+      return JSON.stringify({
+        error: {
+          code: 'DEPENDENCY_UNAVAILABLE',
+          message: 'audit store unavailable; the request was not processed',
+          requestId: req.id,
+        },
+      });
     });
     orgRoutes(app, ctx);
     projectRoutes(app, ctx);
