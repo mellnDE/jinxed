@@ -92,8 +92,22 @@ client. No automated UI test exists yet (WP-09).
 | Prompt injection (T-005)                            | `tests/adversarial/prompt-injection.test.ts`                                                                                                                                          |
 | Egress / tool gateway / sandbox spec                | `worker-runtime.test.ts`                                                                                                                                                              |
 
+### WP-03 review round 1 regression tests
+
+| Finding                                                     | Test                                                                                                                           |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| MAJOR 1 approval binds risk/classification/obligations/role | `tests/security/action-broker.test.ts` › "review WP-03 MAJOR 1" (repro, classification, obligations, approver demotion)        |
+| MAJOR 2 non-canonical resource ids                          | `packages/policy-engine/src/engine.test.ts` › "canonical resource ids" (+ property), `action-broker.test.ts` › "MAJOR 2"       |
+| #3 cross-project consume                                    | `action-broker.test.ts` › approvals flow (`APPROVAL_NOT_FOUND` from consume in Q)                                              |
+| #4 non-vacuous verify, recomputed history                   | `pnpm audit:verify:ci` (ci:check step), `tests/security/audit-tamper.test.ts` › "fully recomputed history"                     |
+| #5 A/B zone exclusivity                                     | `tests/isolation/artifact-context-isolation.test.ts` › "review WP-03 #5"                                                       |
+| #6 session-bound artifact grants via API                    | `artifact-context-isolation.test.ts` › "session-bound grants are only usable inside that session"                              |
+| #7 egress special-purpose ranges                            | `packages/worker-runtime/src/worker-runtime.test.ts` › egress policy                                                           |
+| #8 revoke bound to context                                  | `artifact-context-isolation.test.ts` › "no owner bypass …"                                                                     |
+| #9 replay resourceVersion, registered purposes, fail closed | `action-broker.test.ts`, `packages/secret-broker/src/secret-broker.test.ts`, `tests/security/denial-audit-fail-closed.test.ts` |
+
 ## Suites (`pnpm test:<suite>`)
 
 unit, integration, contracts, isolation (mandatory since WP-02), security, adversarial (mandatory since WP-03), chaos, load (vitest
 projects; a suite without tests fails), e2e (Playwright; fails as NOT_IMPLEMENTED until present), live (BLOCKED unless
-`JINXED_LIVE=1` with operator-approved accounts). `pnpm audit:verify` runs in `ci:check` since WP-03.
+`JINXED_LIVE=1` with operator-approved accounts). `pnpm audit:verify:ci` (non-vacuous: fresh DB with a real audit flow, >= 3 checkpointed streams) runs in `ci:check` since WP-03.

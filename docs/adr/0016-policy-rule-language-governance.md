@@ -28,6 +28,14 @@
    (`autonomy.modify:<project>:<nextRevision>`). Kill-switch engage/release and governance changes take the project
    kill-switch advisory lock exclusively; the broker takes it shared before its re-check.
 
+6. **Approval binding (review round 1, migration 0010).** An approval binds principal, project, action, resource +
+   version, payload hash, policy revision, expiry **and** the effective risk, classification, obligations and the
+   approver role those obligations require. Consumption refuses a higher risk or classification, obligations that are
+   not a subset of the approved ones, and an approver who no longer holds the required role.
+7. **Canonical resource ids (review round 1).** Resource ids are `/`-separated segments without empty, `.` or `..`
+   segments and without `%` or `\`; the engine denies anything else (`RESOURCE_ID_NOT_CANONICAL`). Repo bindings, rule
+   `resourcePrefix` and external scope targets match segment-wise; non-canonical targets fail closed.
+
 ## Consequences
 
 - A single compromised owner account cannot loosen autonomy alone; it can still tighten (fail-safe direction).

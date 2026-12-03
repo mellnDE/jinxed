@@ -26,6 +26,14 @@
    no global memory and no owner bypass. Entries are untrusted data: `verified = false` on insert (DB-enforced),
    provenance mandatory.
 
+5. **Zone exclusivity (review round 1).** A principal cannot hold active context permissions in both `A_EXECUTION`
+   and `B_BLIND` of the same project (BEFORE INSERT trigger `context_permission_zone_guard`, migration 0010,
+   serialized per project + principal; JX409 → 409). Per-task granularity does not exist yet because contexts carry no
+   task subject — **WP-05 obligation:** bind contexts to a task/attempt subject, derive session and zone from the worker
+   credential (never from the request) and narrow the exclusivity to the task subject plus its indirect paths (G08).
+6. **Session-bound artifact grants via the API.** Read routes accept `sessionId` + `zone` and run the read in that
+   session; the DB grant check compares `jinxed.session_id`. Without the selector a session-bound grant is unusable.
+
 ## Consequences / gaps
 
 - Until WP-05 the session and zone of a human API caller are declared by that caller; worker sessions will be bound by

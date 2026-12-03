@@ -29,6 +29,10 @@ pages, tool outputs. Client-supplied project IDs are never trusted alone.
 
 ## Residual risks / open items
 
+- Denial audit fails closed for mutations (503 when the denial cannot be audited); read-only denials keep their
+  404/403 and only log the failed audit write (a read denial changes no state; review WP-03 #9).
+- Context zone exclusivity is per project (A_EXECUTION vs B_BLIND), not yet per task subject (WP-05, ADR-0018).
+
 - Denials in the principal stream (not visible project) carry no organization id (contract gap, WP-03 review item).
 - Session/zone are declared by the human API caller until WP-05 binds worker sessions (ADR-0018).
 - S3 objects may be orphaned when a DB transaction fails after upload; a consumed approval is not restored when the
