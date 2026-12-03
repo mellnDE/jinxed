@@ -20,6 +20,7 @@ const PG_CUSTOM: Record<string, ErrorCode> = {
   JX404: 'NOT_FOUND',
   JX403: 'FORBIDDEN',
   JX409: 'CONFLICT',
+  JX402: 'BUDGET_EXCEEDED',
   JX422: 'VALIDATION_ERROR',
 };
 

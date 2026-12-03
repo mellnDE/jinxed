@@ -18,6 +18,7 @@ export interface Client {
   get(url: string, headers?: Headers): Promise<LightMyRequestResponse>;
   post(url: string, body?: unknown, headers?: Headers): Promise<LightMyRequestResponse>;
   patch(url: string, body: unknown, headers?: Headers): Promise<LightMyRequestResponse>;
+  put(url: string, body: unknown, headers?: Headers): Promise<LightMyRequestResponse>;
   delete(url: string, headers?: Headers): Promise<LightMyRequestResponse>;
 }
 
@@ -94,6 +95,8 @@ export async function createTestApi(
         }),
       patch: (url, body, headers) =>
         app.inject({ method: 'PATCH', url, headers: h(headers), payload: body as object }),
+      put: (url, body, headers) =>
+        app.inject({ method: 'PUT', url, headers: h(headers), payload: body as object }),
       delete: (url, headers) => app.inject({ method: 'DELETE', url, headers: h(headers) }),
     };
   };

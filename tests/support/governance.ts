@@ -6,10 +6,15 @@ import { validProfile } from './profiles';
 /** Helpers for WP-03 tests: real API calls only (no DB shortcuts for anything the API offers). */
 export { validProfile };
 
-/** Creates an ACTIVE project in the Acme workspace owned by `owner` (default alice). */
-export async function activeProject(api: TestApi, name: string, owner: SeedUser = 'alice') {
+/** Creates an ACTIVE project in the Acme (or given) workspace owned by `owner` (default alice). */
+export async function activeProject(
+  api: TestApi,
+  name: string,
+  owner: SeedUser = 'alice',
+  workspaceId: string = SEED.workspaces.acme.id,
+) {
   const c = api.as(owner);
-  const r = await c.post(`/api/v1/workspaces/${SEED.workspaces.acme.id}/projects`, {
+  const r = await c.post(`/api/v1/workspaces/${workspaceId}/projects`, {
     name,
     goal: 'g',
   });

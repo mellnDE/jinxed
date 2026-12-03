@@ -95,6 +95,9 @@ importers:
       '@jinxed/secret-broker':
         specifier: workspace:*
         version: link:../../packages/secret-broker
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../../packages/task-engine
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41

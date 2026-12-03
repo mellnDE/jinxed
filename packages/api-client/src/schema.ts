@@ -3012,6 +3012,257 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project (root) budget: limit, reserved, consumed, remaining, quotas */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            consumed: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            limit: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            /** Format: uuid */
+                            parentBudgetId: string | null;
+                            quotas: {
+                                maxDelegationDepth: number;
+                                maxParallel: number;
+                                maxRetries: number;
+                                maxRuntimeSeconds: number;
+                                maxSubtasks: number;
+                            };
+                            remaining: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            reserved: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            status: "OPEN" | "EXHAUSTED" | "CLOSED";
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        /** Set the project budget (owner/admin). If-Match: "0" creates it; otherwise the current version. Hard limit: reservations beyond it are refused (BUDGET_EXCEEDED); lowering below reserved+consumed is refused. */
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key"?: string;
+                    "if-match": string;
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        limit: {
+                            costMicros: number;
+                            tokens: number;
+                        };
+                        quotas?: {
+                            maxDelegationDepth?: number;
+                            maxParallel?: number;
+                            maxRetries?: number;
+                            maxRuntimeSeconds?: number;
+                            maxSubtasks?: number;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            consumed: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            limit: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            /** Format: uuid */
+                            parentBudgetId: string | null;
+                            quotas: {
+                                maxDelegationDepth: number;
+                                maxParallel: number;
+                                maxRetries: number;
+                                maxRuntimeSeconds: number;
+                                maxSubtasks: number;
+                            };
+                            remaining: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            reserved: {
+                                costMicros: number;
+                                tokens: number;
+                            };
+                            status: "OPEN" | "EXHAUSTED" | "CLOSED";
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/contexts": {
         parameters: {
             query?: never;
@@ -5104,6 +5355,1047 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    after?: string;
+                    limit?: number;
+                    state?: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                acceptanceCriteria: string[];
+                                attemptCount: number;
+                                /** Format: uuid */
+                                budgetId: string;
+                                classification: string;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** Format: uuid */
+                                createdBy: string;
+                                /** Format: date-time */
+                                deadlineAt: string;
+                                depth: number;
+                                failureDetail: string | null;
+                                failureKind: string | null;
+                                /** Format: uuid */
+                                id: string;
+                                input: {
+                                    [key: string]: unknown;
+                                };
+                                inputSnapshot: {
+                                    hash: string;
+                                    version: number;
+                                };
+                                kind: string;
+                                maxRetries: number;
+                                /** Format: date-time */
+                                nextEligibleAt: string;
+                                origin: string;
+                                /** Format: uuid */
+                                parentTaskId: string | null;
+                                priority: number;
+                                /** Format: uuid */
+                                projectId: string;
+                                requestedCapabilities: string[];
+                                required: boolean;
+                                result: {
+                                    [key: string]: unknown;
+                                } | null;
+                                riskClass: string;
+                                /** Format: uuid */
+                                rootTaskId: string;
+                                state: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                                title: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                                version: number;
+                            }[];
+                            /** Format: uuid */
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a task (writers). Its budget is reserved from the project budget (BUDGET_EXCEEDED when it does not fit); dependencies must not form a cycle. */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key": string;
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        acceptanceCriteria: string[];
+                        budget: {
+                            costMicros: number;
+                            tokens: number;
+                        };
+                        classification?: components["schemas"]["Classification"];
+                        dependencyIds?: string[];
+                        input: {
+                            details?: string;
+                            goal: string;
+                        };
+                        inputArtifactRefs?: string[];
+                        kind: "general" | "software";
+                        priority?: number;
+                        /** Format: uuid */
+                        repositoryId?: string;
+                        requestedCapabilities?: string[];
+                        riskClass?: components["schemas"]["RiskClass"];
+                        submit?: boolean;
+                        timeoutSeconds?: number;
+                        title: string;
+                        verificationProfile?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            acceptanceCriteria: string[];
+                            attemptCount: number;
+                            /** Format: uuid */
+                            budgetId: string;
+                            classification: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            deadlineAt: string;
+                            depth: number;
+                            failureDetail: string | null;
+                            failureKind: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            input: {
+                                [key: string]: unknown;
+                            };
+                            inputSnapshot: {
+                                hash: string;
+                                version: number;
+                            };
+                            kind: string;
+                            maxRetries: number;
+                            /** Format: date-time */
+                            nextEligibleAt: string;
+                            origin: string;
+                            /** Format: uuid */
+                            parentTaskId: string | null;
+                            priority: number;
+                            /** Format: uuid */
+                            projectId: string;
+                            requestedCapabilities: string[];
+                            required: boolean;
+                            result: {
+                                [key: string]: unknown;
+                            } | null;
+                            riskClass: string;
+                            /** Format: uuid */
+                            rootTaskId: string;
+                            state: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            acceptanceCriteria: string[];
+                            attemptCount: number;
+                            /** Format: uuid */
+                            budgetId: string;
+                            classification: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            deadlineAt: string;
+                            depth: number;
+                            failureDetail: string | null;
+                            failureKind: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            input: {
+                                [key: string]: unknown;
+                            };
+                            inputSnapshot: {
+                                hash: string;
+                                version: number;
+                            };
+                            kind: string;
+                            maxRetries: number;
+                            /** Format: date-time */
+                            nextEligibleAt: string;
+                            origin: string;
+                            /** Format: uuid */
+                            parentTaskId: string | null;
+                            priority: number;
+                            /** Format: uuid */
+                            projectId: string;
+                            requestedCapabilities: string[];
+                            required: boolean;
+                            result: {
+                                [key: string]: unknown;
+                            } | null;
+                            riskClass: string;
+                            /** Format: uuid */
+                            rootTaskId: string;
+                            state: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/tasks/{taskId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a task (If-Match): revokes its lease (fencing epoch bump), cascades to subtasks, releases its budget */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key"?: string;
+                    "if-match": string;
+                };
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            acceptanceCriteria: string[];
+                            attemptCount: number;
+                            /** Format: uuid */
+                            budgetId: string;
+                            classification: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            deadlineAt: string;
+                            depth: number;
+                            failureDetail: string | null;
+                            failureKind: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            input: {
+                                [key: string]: unknown;
+                            };
+                            inputSnapshot: {
+                                hash: string;
+                                version: number;
+                            };
+                            kind: string;
+                            maxRetries: number;
+                            /** Format: date-time */
+                            nextEligibleAt: string;
+                            origin: string;
+                            /** Format: uuid */
+                            parentTaskId: string | null;
+                            priority: number;
+                            /** Format: uuid */
+                            projectId: string;
+                            requestedCapabilities: string[];
+                            required: boolean;
+                            result: {
+                                [key: string]: unknown;
+                            } | null;
+                            riskClass: string;
+                            /** Format: uuid */
+                            rootTaskId: string;
+                            state: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/tasks/{taskId}/delegate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delegate a subtask (depth ≤ 3, ≤ 5 subtasks per root, capabilities ⊆ parent, budget ≤ what the parent can still reserve) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key": string;
+                };
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        acceptanceCriteria: string[];
+                        budget: {
+                            costMicros: number;
+                            tokens: number;
+                        };
+                        classification?: components["schemas"]["Classification"];
+                        dependencyIds?: string[];
+                        input: {
+                            details?: string;
+                            goal: string;
+                        };
+                        inputArtifactRefs?: string[];
+                        kind: "general" | "software";
+                        priority?: number;
+                        /** Format: uuid */
+                        repositoryId?: string;
+                        requestedCapabilities?: string[];
+                        required?: boolean;
+                        riskClass?: components["schemas"]["RiskClass"];
+                        timeoutSeconds?: number;
+                        title: string;
+                        verificationProfile?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            acceptanceCriteria: string[];
+                            attemptCount: number;
+                            /** Format: uuid */
+                            budgetId: string;
+                            classification: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            deadlineAt: string;
+                            depth: number;
+                            failureDetail: string | null;
+                            failureKind: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            input: {
+                                [key: string]: unknown;
+                            };
+                            inputSnapshot: {
+                                hash: string;
+                                version: number;
+                            };
+                            kind: string;
+                            maxRetries: number;
+                            /** Format: date-time */
+                            nextEligibleAt: string;
+                            origin: string;
+                            /** Format: uuid */
+                            parentTaskId: string | null;
+                            priority: number;
+                            /** Format: uuid */
+                            projectId: string;
+                            requestedCapabilities: string[];
+                            required: boolean;
+                            result: {
+                                [key: string]: unknown;
+                            } | null;
+                            riskClass: string;
+                            /** Format: uuid */
+                            rootTaskId: string;
+                            state: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/tasks/{taskId}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a same-project dependency (refused with CONFLICT DAG_CYCLE when it would close a cycle) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key": string;
+                };
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        dependsOnTaskId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            acceptanceCriteria: string[];
+                            attemptCount: number;
+                            /** Format: uuid */
+                            budgetId: string;
+                            classification: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            deadlineAt: string;
+                            depth: number;
+                            failureDetail: string | null;
+                            failureKind: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            input: {
+                                [key: string]: unknown;
+                            };
+                            inputSnapshot: {
+                                hash: string;
+                                version: number;
+                            };
+                            kind: string;
+                            maxRetries: number;
+                            /** Format: date-time */
+                            nextEligibleAt: string;
+                            origin: string;
+                            /** Format: uuid */
+                            parentTaskId: string | null;
+                            priority: number;
+                            /** Format: uuid */
+                            projectId: string;
+                            requestedCapabilities: string[];
+                            required: boolean;
+                            result: {
+                                [key: string]: unknown;
+                            } | null;
+                            riskClass: string;
+                            /** Format: uuid */
+                            rootTaskId: string;
+                            state: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/tasks/{taskId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a FAILED/TIMED_OUT/BLOCKED task (If-Match) — only retryable failure kinds, within the retry limit */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key"?: string;
+                    "if-match": string;
+                };
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            acceptanceCriteria: string[];
+                            attemptCount: number;
+                            /** Format: uuid */
+                            budgetId: string;
+                            classification: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            deadlineAt: string;
+                            depth: number;
+                            failureDetail: string | null;
+                            failureKind: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            input: {
+                                [key: string]: unknown;
+                            };
+                            inputSnapshot: {
+                                hash: string;
+                                version: number;
+                            };
+                            kind: string;
+                            maxRetries: number;
+                            /** Format: date-time */
+                            nextEligibleAt: string;
+                            origin: string;
+                            /** Format: uuid */
+                            parentTaskId: string | null;
+                            priority: number;
+                            /** Format: uuid */
+                            projectId: string;
+                            requestedCapabilities: string[];
+                            required: boolean;
+                            result: {
+                                [key: string]: unknown;
+                            } | null;
+                            riskClass: string;
+                            /** Format: uuid */
+                            rootTaskId: string;
+                            state: "DRAFT" | "READY" | "QUEUED" | "ASSIGNED" | "RUNNING" | "WAITING" | "RECOVERING" | "VERIFYING" | "CHANGES_REQUESTED" | "ACCEPTED" | "APPROVAL_REQUIRED" | "COMPLETED" | "BLOCKED" | "TIMED_OUT" | "FAILED" | "CANCELLED";
+                            title: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspaceId}/projects": {
         parameters: {
             query?: never;
@@ -5328,6 +6620,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Classification: "public" | "internal" | "confidential" | "restricted";
         ErrorBody: {
             error: {
                 code: string;
@@ -5338,6 +6631,7 @@ export interface components {
                 requestId: string;
             };
         };
+        RiskClass: "low" | "medium" | "high" | "critical";
     };
     responses: never;
     parameters: never;

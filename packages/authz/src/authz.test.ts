@@ -73,6 +73,11 @@ const PROJECT_EXPECTED: Record<string, ProjectRole[]> = {
   'project.contexts.read': [...PROJECT_ROLES],
   'project.contexts.write': ['project_owner', 'project_admin', 'operator', 'contributor'],
   'project.contexts.manage': ['project_owner', 'project_admin'],
+  'project.tasks.read': [...PROJECT_ROLES],
+  'project.tasks.write': ['project_owner', 'project_admin', 'operator', 'contributor'],
+  'project.tasks.cancel': ['project_owner', 'project_admin', 'operator', 'contributor'],
+  'project.budget.read': [...PROJECT_ROLES],
+  'project.budget.manage': ['project_owner', 'project_admin'],
 };
 const ORG_EXPECTED: Record<string, OrgRole[]> = {
   'organization.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],
@@ -192,6 +197,8 @@ describe('ABAC rules', () => {
       'project.orchestration.update',
       'project.assignments.create',
       'project.members.manage',
+      'project.tasks.write',
+      'project.budget.manage',
     ];
     for (const a of mutations) {
       for (const lifecycle of ['ARCHIVED', 'DELETING', 'DELETED', undefined] as const) {

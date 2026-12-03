@@ -50,6 +50,62 @@
         "required": [
           "error"
         ]
+      },
+      "RiskClass": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "low"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "medium"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "high"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "critical"
+            ]
+          }
+        ]
+      },
+      "Classification": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "public"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "internal"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "confidential"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "restricted"
+            ]
+          }
+        ]
       }
     }
   },
@@ -11218,6 +11274,3533 @@
                   "required": [
                     "items",
                     "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/budget": {
+      "get": {
+        "summary": "Project (root) budget: limit, reserved, consumed, remaining, quotas",
+        "tags": [
+          "tasks"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentBudgetId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "limit": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "reserved": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "consumed": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "remaining": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "OPEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "EXHAUSTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CLOSED"
+                          ]
+                        }
+                      ]
+                    },
+                    "quotas": {
+                      "type": "object",
+                      "properties": {
+                        "maxDelegationDepth": {
+                          "type": "integer"
+                        },
+                        "maxSubtasks": {
+                          "type": "integer"
+                        },
+                        "maxParallel": {
+                          "type": "integer"
+                        },
+                        "maxRetries": {
+                          "type": "integer"
+                        },
+                        "maxRuntimeSeconds": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "maxDelegationDepth",
+                        "maxSubtasks",
+                        "maxParallel",
+                        "maxRetries",
+                        "maxRuntimeSeconds"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "parentBudgetId",
+                    "limit",
+                    "reserved",
+                    "consumed",
+                    "remaining",
+                    "status",
+                    "quotas",
+                    "version",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the project budget (owner/admin). If-Match: \"0\" creates it; otherwise the current version. Hard limit: reservations beyond it are refused (BUDGET_EXCEEDED); lowering below reserved+consumed is refused.",
+        "tags": [
+          "tasks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "tokens": {
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "type": "integer"
+                      },
+                      "costMicros": {
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "tokens",
+                      "costMicros"
+                    ]
+                  },
+                  "quotas": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "maxDelegationDepth": {
+                        "minimum": 0,
+                        "maximum": 3,
+                        "type": "integer"
+                      },
+                      "maxSubtasks": {
+                        "minimum": 0,
+                        "maximum": 50,
+                        "type": "integer"
+                      },
+                      "maxParallel": {
+                        "minimum": 1,
+                        "maximum": 64,
+                        "type": "integer"
+                      },
+                      "maxRetries": {
+                        "minimum": 0,
+                        "maximum": 10,
+                        "type": "integer"
+                      },
+                      "maxRuntimeSeconds": {
+                        "minimum": 1,
+                        "maximum": 86400,
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "limit"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentBudgetId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "limit": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "reserved": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "consumed": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "remaining": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "tokens": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        },
+                        "costMicros": {
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "tokens",
+                        "costMicros"
+                      ]
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "OPEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "EXHAUSTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CLOSED"
+                          ]
+                        }
+                      ]
+                    },
+                    "quotas": {
+                      "type": "object",
+                      "properties": {
+                        "maxDelegationDepth": {
+                          "type": "integer"
+                        },
+                        "maxSubtasks": {
+                          "type": "integer"
+                        },
+                        "maxParallel": {
+                          "type": "integer"
+                        },
+                        "maxRetries": {
+                          "type": "integer"
+                        },
+                        "maxRuntimeSeconds": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "maxDelegationDepth",
+                        "maxSubtasks",
+                        "maxParallel",
+                        "maxRetries",
+                        "maxRuntimeSeconds"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "parentBudgetId",
+                    "limit",
+                    "reserved",
+                    "consumed",
+                    "remaining",
+                    "status",
+                    "quotas",
+                    "version",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/tasks": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "after",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "DRAFT"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "READY"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "QUEUED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "ASSIGNED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "RUNNING"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "WAITING"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "RECOVERING"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "VERIFYING"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "CHANGES_REQUESTED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "ACCEPTED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "APPROVAL_REQUIRED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "COMPLETED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "BLOCKED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "TIMED_OUT"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "FAILED"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "CANCELLED"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "state",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "parentTaskId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "rootTaskId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "depth": {
+                            "type": "integer"
+                          },
+                          "origin": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "input": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "inputSnapshot": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer"
+                              },
+                              "hash": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "hash"
+                            ]
+                          },
+                          "acceptanceCriteria": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "requestedCapabilities": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "priority": {
+                            "type": "integer"
+                          },
+                          "riskClass": {
+                            "type": "string"
+                          },
+                          "classification": {
+                            "type": "string"
+                          },
+                          "budgetId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "DRAFT"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "READY"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "QUEUED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ASSIGNED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "RUNNING"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "WAITING"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "RECOVERING"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "VERIFYING"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "CHANGES_REQUESTED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ACCEPTED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "APPROVAL_REQUIRED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "COMPLETED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "BLOCKED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "TIMED_OUT"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "FAILED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "CANCELLED"
+                                ]
+                              }
+                            ]
+                          },
+                          "failureKind": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "failureDetail": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "attemptCount": {
+                            "type": "integer"
+                          },
+                          "maxRetries": {
+                            "type": "integer"
+                          },
+                          "nextEligibleAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "deadlineAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "result": {
+                            "type": "object",
+                            "additionalProperties": {},
+                            "nullable": true
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdBy": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "projectId",
+                          "parentTaskId",
+                          "rootTaskId",
+                          "depth",
+                          "origin",
+                          "title",
+                          "kind",
+                          "input",
+                          "inputSnapshot",
+                          "acceptanceCriteria",
+                          "requestedCapabilities",
+                          "priority",
+                          "riskClass",
+                          "classification",
+                          "budgetId",
+                          "required",
+                          "state",
+                          "failureKind",
+                          "failureDetail",
+                          "attemptCount",
+                          "maxRetries",
+                          "nextEligibleAt",
+                          "deadlineAt",
+                          "result",
+                          "version",
+                          "createdBy",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a task (writers). Its budget is reserved from the project budget (BUDGET_EXCEEDED when it does not fit); dependencies must not form a cycle.",
+        "tags": [
+          "tasks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "type": "string"
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "general"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "software"
+                        ]
+                      }
+                    ]
+                  },
+                  "input": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "goal": {
+                        "minLength": 1,
+                        "maxLength": 20000,
+                        "type": "string"
+                      },
+                      "details": {
+                        "maxLength": 100000,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  "acceptanceCriteria": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "type": "string"
+                    }
+                  },
+                  "dependencyIds": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                      "type": "string"
+                    }
+                  },
+                  "requestedCapabilities": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "maxLength": 100,
+                      "type": "string"
+                    }
+                  },
+                  "priority": {
+                    "minimum": 0,
+                    "maximum": 100,
+                    "type": "integer"
+                  },
+                  "riskClass": {
+                    "$ref": "#/components/schemas/RiskClass"
+                  },
+                  "classification": {
+                    "$ref": "#/components/schemas/Classification"
+                  },
+                  "repositoryId": {
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                    "type": "string"
+                  },
+                  "inputArtifactRefs": {
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "pattern": "^artifact:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(@[0-9]+)?$",
+                      "type": "string"
+                    }
+                  },
+                  "verificationProfile": {
+                    "maxLength": 100,
+                    "type": "string"
+                  },
+                  "timeoutSeconds": {
+                    "minimum": 1,
+                    "maximum": 86400,
+                    "type": "integer"
+                  },
+                  "budget": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "tokens": {
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "type": "integer"
+                      },
+                      "costMicros": {
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "tokens",
+                      "costMicros"
+                    ]
+                  },
+                  "submit": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "title",
+                  "kind",
+                  "input",
+                  "acceptanceCriteria",
+                  "budget"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentTaskId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rootTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "depth": {
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "inputSnapshot": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    },
+                    "acceptanceCriteria": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requestedCapabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "priority": {
+                      "type": "integer"
+                    },
+                    "riskClass": {
+                      "type": "string"
+                    },
+                    "classification": {
+                      "type": "string"
+                    },
+                    "budgetId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "READY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "QUEUED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ASSIGNED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RUNNING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WAITING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RECOVERING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "VERIFYING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CHANGES_REQUESTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ACCEPTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "APPROVAL_REQUIRED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BLOCKED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "TIMED_OUT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CANCELLED"
+                          ]
+                        }
+                      ]
+                    },
+                    "failureKind": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failureDetail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attemptCount": {
+                      "type": "integer"
+                    },
+                    "maxRetries": {
+                      "type": "integer"
+                    },
+                    "nextEligibleAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadlineAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdBy": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "parentTaskId",
+                    "rootTaskId",
+                    "depth",
+                    "origin",
+                    "title",
+                    "kind",
+                    "input",
+                    "inputSnapshot",
+                    "acceptanceCriteria",
+                    "requestedCapabilities",
+                    "priority",
+                    "riskClass",
+                    "classification",
+                    "budgetId",
+                    "required",
+                    "state",
+                    "failureKind",
+                    "failureDetail",
+                    "attemptCount",
+                    "maxRetries",
+                    "nextEligibleAt",
+                    "deadlineAt",
+                    "result",
+                    "version",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/tasks/{taskId}": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentTaskId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rootTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "depth": {
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "inputSnapshot": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    },
+                    "acceptanceCriteria": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requestedCapabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "priority": {
+                      "type": "integer"
+                    },
+                    "riskClass": {
+                      "type": "string"
+                    },
+                    "classification": {
+                      "type": "string"
+                    },
+                    "budgetId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "READY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "QUEUED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ASSIGNED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RUNNING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WAITING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RECOVERING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "VERIFYING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CHANGES_REQUESTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ACCEPTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "APPROVAL_REQUIRED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BLOCKED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "TIMED_OUT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CANCELLED"
+                          ]
+                        }
+                      ]
+                    },
+                    "failureKind": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failureDetail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attemptCount": {
+                      "type": "integer"
+                    },
+                    "maxRetries": {
+                      "type": "integer"
+                    },
+                    "nextEligibleAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadlineAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdBy": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "parentTaskId",
+                    "rootTaskId",
+                    "depth",
+                    "origin",
+                    "title",
+                    "kind",
+                    "input",
+                    "inputSnapshot",
+                    "acceptanceCriteria",
+                    "requestedCapabilities",
+                    "priority",
+                    "riskClass",
+                    "classification",
+                    "budgetId",
+                    "required",
+                    "state",
+                    "failureKind",
+                    "failureDetail",
+                    "attemptCount",
+                    "maxRetries",
+                    "nextEligibleAt",
+                    "deadlineAt",
+                    "result",
+                    "version",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/tasks/{taskId}/delegate": {
+      "post": {
+        "summary": "Delegate a subtask (depth ≤ 3, ≤ 5 subtasks per root, capabilities ⊆ parent, budget ≤ what the parent can still reserve)",
+        "tags": [
+          "tasks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "type": "string"
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "general"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "software"
+                        ]
+                      }
+                    ]
+                  },
+                  "input": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "goal": {
+                        "minLength": 1,
+                        "maxLength": 20000,
+                        "type": "string"
+                      },
+                      "details": {
+                        "maxLength": 100000,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  "acceptanceCriteria": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "type": "string"
+                    }
+                  },
+                  "dependencyIds": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                      "type": "string"
+                    }
+                  },
+                  "requestedCapabilities": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "maxLength": 100,
+                      "type": "string"
+                    }
+                  },
+                  "priority": {
+                    "minimum": 0,
+                    "maximum": 100,
+                    "type": "integer"
+                  },
+                  "riskClass": {
+                    "$ref": "#/components/schemas/RiskClass"
+                  },
+                  "classification": {
+                    "$ref": "#/components/schemas/Classification"
+                  },
+                  "repositoryId": {
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                    "type": "string"
+                  },
+                  "inputArtifactRefs": {
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "pattern": "^artifact:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(@[0-9]+)?$",
+                      "type": "string"
+                    }
+                  },
+                  "verificationProfile": {
+                    "maxLength": 100,
+                    "type": "string"
+                  },
+                  "timeoutSeconds": {
+                    "minimum": 1,
+                    "maximum": 86400,
+                    "type": "integer"
+                  },
+                  "budget": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "tokens": {
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "type": "integer"
+                      },
+                      "costMicros": {
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "tokens",
+                      "costMicros"
+                    ]
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "title",
+                  "kind",
+                  "input",
+                  "acceptanceCriteria",
+                  "budget"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentTaskId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rootTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "depth": {
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "inputSnapshot": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    },
+                    "acceptanceCriteria": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requestedCapabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "priority": {
+                      "type": "integer"
+                    },
+                    "riskClass": {
+                      "type": "string"
+                    },
+                    "classification": {
+                      "type": "string"
+                    },
+                    "budgetId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "READY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "QUEUED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ASSIGNED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RUNNING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WAITING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RECOVERING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "VERIFYING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CHANGES_REQUESTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ACCEPTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "APPROVAL_REQUIRED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BLOCKED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "TIMED_OUT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CANCELLED"
+                          ]
+                        }
+                      ]
+                    },
+                    "failureKind": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failureDetail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attemptCount": {
+                      "type": "integer"
+                    },
+                    "maxRetries": {
+                      "type": "integer"
+                    },
+                    "nextEligibleAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadlineAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdBy": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "parentTaskId",
+                    "rootTaskId",
+                    "depth",
+                    "origin",
+                    "title",
+                    "kind",
+                    "input",
+                    "inputSnapshot",
+                    "acceptanceCriteria",
+                    "requestedCapabilities",
+                    "priority",
+                    "riskClass",
+                    "classification",
+                    "budgetId",
+                    "required",
+                    "state",
+                    "failureKind",
+                    "failureDetail",
+                    "attemptCount",
+                    "maxRetries",
+                    "nextEligibleAt",
+                    "deadlineAt",
+                    "result",
+                    "version",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/tasks/{taskId}/dependencies": {
+      "post": {
+        "summary": "Add a same-project dependency (refused with CONFLICT DAG_CYCLE when it would close a cycle)",
+        "tags": [
+          "tasks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "dependsOnTaskId": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "dependsOnTaskId"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentTaskId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rootTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "depth": {
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "inputSnapshot": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    },
+                    "acceptanceCriteria": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requestedCapabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "priority": {
+                      "type": "integer"
+                    },
+                    "riskClass": {
+                      "type": "string"
+                    },
+                    "classification": {
+                      "type": "string"
+                    },
+                    "budgetId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "READY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "QUEUED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ASSIGNED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RUNNING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WAITING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RECOVERING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "VERIFYING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CHANGES_REQUESTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ACCEPTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "APPROVAL_REQUIRED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BLOCKED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "TIMED_OUT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CANCELLED"
+                          ]
+                        }
+                      ]
+                    },
+                    "failureKind": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failureDetail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attemptCount": {
+                      "type": "integer"
+                    },
+                    "maxRetries": {
+                      "type": "integer"
+                    },
+                    "nextEligibleAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadlineAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdBy": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "parentTaskId",
+                    "rootTaskId",
+                    "depth",
+                    "origin",
+                    "title",
+                    "kind",
+                    "input",
+                    "inputSnapshot",
+                    "acceptanceCriteria",
+                    "requestedCapabilities",
+                    "priority",
+                    "riskClass",
+                    "classification",
+                    "budgetId",
+                    "required",
+                    "state",
+                    "failureKind",
+                    "failureDetail",
+                    "attemptCount",
+                    "maxRetries",
+                    "nextEligibleAt",
+                    "deadlineAt",
+                    "result",
+                    "version",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/tasks/{taskId}/cancel": {
+      "post": {
+        "summary": "Cancel a task (If-Match): revokes its lease (fencing epoch bump), cascades to subtasks, releases its budget",
+        "tags": [
+          "tasks"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentTaskId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rootTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "depth": {
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "inputSnapshot": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    },
+                    "acceptanceCriteria": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requestedCapabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "priority": {
+                      "type": "integer"
+                    },
+                    "riskClass": {
+                      "type": "string"
+                    },
+                    "classification": {
+                      "type": "string"
+                    },
+                    "budgetId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "READY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "QUEUED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ASSIGNED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RUNNING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WAITING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RECOVERING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "VERIFYING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CHANGES_REQUESTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ACCEPTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "APPROVAL_REQUIRED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BLOCKED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "TIMED_OUT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CANCELLED"
+                          ]
+                        }
+                      ]
+                    },
+                    "failureKind": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failureDetail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attemptCount": {
+                      "type": "integer"
+                    },
+                    "maxRetries": {
+                      "type": "integer"
+                    },
+                    "nextEligibleAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadlineAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdBy": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "parentTaskId",
+                    "rootTaskId",
+                    "depth",
+                    "origin",
+                    "title",
+                    "kind",
+                    "input",
+                    "inputSnapshot",
+                    "acceptanceCriteria",
+                    "requestedCapabilities",
+                    "priority",
+                    "riskClass",
+                    "classification",
+                    "budgetId",
+                    "required",
+                    "state",
+                    "failureKind",
+                    "failureDetail",
+                    "attemptCount",
+                    "maxRetries",
+                    "nextEligibleAt",
+                    "deadlineAt",
+                    "result",
+                    "version",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/tasks/{taskId}/retry": {
+      "post": {
+        "summary": "Retry a FAILED/TIMED_OUT/BLOCKED task (If-Match) — only retryable failure kinds, within the retry limit",
+        "tags": [
+          "tasks"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "parentTaskId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rootTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "depth": {
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "inputSnapshot": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    },
+                    "acceptanceCriteria": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requestedCapabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "priority": {
+                      "type": "integer"
+                    },
+                    "riskClass": {
+                      "type": "string"
+                    },
+                    "classification": {
+                      "type": "string"
+                    },
+                    "budgetId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "READY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "QUEUED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ASSIGNED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RUNNING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WAITING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "RECOVERING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "VERIFYING"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CHANGES_REQUESTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ACCEPTED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "APPROVAL_REQUIRED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BLOCKED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "TIMED_OUT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "CANCELLED"
+                          ]
+                        }
+                      ]
+                    },
+                    "failureKind": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failureDetail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attemptCount": {
+                      "type": "integer"
+                    },
+                    "maxRetries": {
+                      "type": "integer"
+                    },
+                    "nextEligibleAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadlineAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdBy": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "parentTaskId",
+                    "rootTaskId",
+                    "depth",
+                    "origin",
+                    "title",
+                    "kind",
+                    "input",
+                    "inputSnapshot",
+                    "acceptanceCriteria",
+                    "requestedCapabilities",
+                    "priority",
+                    "riskClass",
+                    "classification",
+                    "budgetId",
+                    "required",
+                    "state",
+                    "failureKind",
+                    "failureDetail",
+                    "attemptCount",
+                    "maxRetries",
+                    "nextEligibleAt",
+                    "deadlineAt",
+                    "result",
+                    "version",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt"
                   ]
                 }
               }

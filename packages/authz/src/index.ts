@@ -181,6 +181,21 @@ export const ACTION_MATRIX = {
     projectRoles: PROJECT_MANAGERS,
     blockedWhenReadOnly: true,
   },
+  // WP-04: tasks and budgets (DB re-checks: tasks/dependencies/delegations insert + update policies → writers or
+  // system/worker; root budget insert + limit/quota changes → human owner/admin, trigger budgets_guard).
+  'project.tasks.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.tasks.write': {
+    scope: 'project',
+    projectRoles: PROJECT_WRITERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.tasks.cancel': { scope: 'project', projectRoles: PROJECT_WRITERS },
+  'project.budget.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.budget.manage': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
 } as const satisfies Record<string, Rule>;
 
 export type Action = keyof typeof ACTION_MATRIX;

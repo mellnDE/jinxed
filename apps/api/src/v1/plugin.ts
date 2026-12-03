@@ -12,6 +12,7 @@ import { memberRoutes } from './routes/members';
 import { orchestrationRoutes } from './routes/orchestration';
 import { orgRoutes } from './routes/orgs';
 import { projectRoutes } from './routes/projects';
+import { taskRoutes } from './routes/tasks';
 
 /**
  * /api/v1. Every route authenticates in onRequest (before validation, so unauthenticated callers cannot probe ids)
@@ -56,5 +57,6 @@ export function v1Plugin(ctx: ApiContext) {
     actionRoutes(app, ctx);
     artifactRoutes(app, ctx);
     contextRoutes(app, ctx);
+    taskRoutes(app, ctx);
   };
 }
