@@ -11,7 +11,7 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                   |
 | WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)         |
 | WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”         |
-| WP-05 | Worker runtime + FakeHarness               | TODO                         | G05        |                                                        |
+| WP-05 | Worker runtime + FakeHarness               | REVIEW                       | G05        | see “WP-05 evidence”; awaiting independent review      |
 | WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials |
 | WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                        |
 | WP-08 | Verification, evidence, arbitration        | TODO                         | G08        |                                                        |
@@ -166,6 +166,29 @@ Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (fl
   2. A pending lower-risk approval for the same key/payload/revision is returned on a higher-risk re-request (fails
      closed at consume, but requires revoke/expiry) → fix in WP-04/WP-13 approval UX.
   3. A/B zone exclusivity per project only and session/zone caller-declared → **WP-05 obligation** (ADR-0018).
+
+## WP-05 evidence (G05) — status REVIEW (implementation agent; independent review pending)
+
+- Implementation: commits `246761b..c1790ce` on `claude/lucid-mayer-7f91if`; migration 0014 (0001–0013 unchanged).
+  New packages `@jinxed/worker-runtime` (protocol, gateway client, WorkerAgent, workspace, Container/Process
+  sandboxes) and `@jinxed/harness-adapters` (FakeHarness only); worker gateway `apps/api/src/worker/gateway.ts`
+  (`/api/v1/worker/*`); worker admin routes (enrollment tokens, org worker list/status, project removal); `apps/worker`
+  enrolls and runs FakeHarness in a sandbox. NATS dev config: restricted `jinxed_consumer` / `jinxed_control`. OpenAPI
+  - client regenerated (additive). Design: ADR-0020; runbook `worker-operations.md`.
+- `pnpm ci:check` **exit 0** at `c1790ce` (clean tree): `docs/evidence/ci-check-c1790ceb00d2.json`,
+  `smoke-dist-c1790ceb00d2.json`, `audit-verify-c1790ceb00d2.json` (unit 679, contracts 24, integration 91,
+  isolation 65, security 122, adversarial 13, chaos 6; load/e2e/live NOT_RUN).
+- G05 criterion / obligation → tests: `docs/test-matrix.md` › “WP-05 (G05) tests” (real Postgres, NATS, S3, docker
+  sandboxes; the chaos test SIGKILLs the real `apps/worker` process).
+- Obligations closed (pending review): ADR-0019 MINOR 5 (worker binding), MINOR 7 (NATS identities), round 3
+  (attempt limit in `lease_acquire`); ADR-0018 #5 (per-subject A/B exclusivity, runtime-bound worker session/zone;
+  human API behaviour unchanged and documented).
+- Known gaps (ADR-0020 “Known gaps”): no VM tier / shared kernel; docker socket on worker hosts; process tier without
+  filesystem isolation; no in-sandbox egress proxy (fake `net.fetch` only); consumer pull rights per durable name (any
+  stream); app-level `checkLease` ignores the session (DB guard refuses; report after enrollment revoke is an error,
+  not quarantined); enrollment tier not attested; human sessions/zones caller-declared; worker protocol has no
+  Idempotency-Key (artifact retry may store an unreferenced duplicate in the same attempt); memory/pids/cpu limits
+  set but not load-tested; acceptance check still the WP-04 placeholder (WP-08).
 
 ## WP-04 evidence (G04) — status VERIFIED (independent review APPROVE, round 3)
 
