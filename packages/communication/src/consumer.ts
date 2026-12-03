@@ -73,7 +73,8 @@ export class InboxConsumer {
   /** Pulls and processes up to `max` messages (waits at most `expiresMs`). Returns the outcomes. */
   async runOnce(max = 50, expiresMs = 1000): Promise<ProcessOutcome[]> {
     const c = await this.bus.js.consumers.get(this.bus.cfg.streamName, this.name);
-    const msgs = await c.fetch({ max_messages: max, expires: expiresMs });
+    // JetStream requires a pull expiry of at least 1s.
+    const msgs = await c.fetch({ max_messages: max, expires: Math.max(1000, expiresMs) });
     const out: ProcessOutcome[] = [];
     for await (const m of msgs) out.push(await this.process(m));
     return out;

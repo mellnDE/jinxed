@@ -528,9 +528,14 @@ CREATE POLICY outbox_read ON jinxed.outbox FOR SELECT TO jinxed_app
 CREATE POLICY outbox_insert ON jinxed.outbox FOR INSERT TO jinxed_app
   WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND status = 'PENDING' AND attempts = 0
               AND published_at IS NULL);
+-- Only the relay (system principal) changes delivery state; a project owner/admin may only requeue a DEAD row.
 CREATE POLICY outbox_update ON jinxed.outbox FOR UPDATE TO jinxed_app
-  USING (jinxed.project_in_scope(organization_id, project_id))
-  WITH CHECK (jinxed.project_in_scope(organization_id, project_id));
+  USING (jinxed.project_in_scope(organization_id, project_id)
+         AND (jinxed.caller_is_system()
+              OR (status = 'DEAD' AND jinxed.caller_project_roles(organization_id, project_id)
+                                      && ARRAY['project_owner','project_admin'])))
+  WITH CHECK (jinxed.project_in_scope(organization_id, project_id)
+              AND (jinxed.caller_is_system() OR (status = 'PENDING' AND attempts = 0 AND published_at IS NULL)));
 
 -- Idempotent consumers: one row per (consumer, message) written in the same transaction as the effect.
 CREATE TABLE jinxed.inbox_dedup (
@@ -546,8 +551,9 @@ ALTER TABLE jinxed.inbox_dedup ENABLE ROW LEVEL SECURITY;
 ALTER TABLE jinxed.inbox_dedup FORCE ROW LEVEL SECURITY;
 CREATE POLICY inbox_dedup_read ON jinxed.inbox_dedup FOR SELECT TO jinxed_app
   USING (jinxed.project_in_scope(organization_id, project_id));
+-- System only: a member pre-inserting a message id would suppress that event's effect.
 CREATE POLICY inbox_dedup_insert ON jinxed.inbox_dedup FOR INSERT TO jinxed_app
-  WITH CHECK (jinxed.project_in_scope(organization_id, project_id));
+  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND jinxed.caller_is_system());
 
 -- Dead letters (relay give-ups and poison/forged messages); canonical record for the DLQ runbook.
 CREATE TABLE jinxed.dead_letters (
@@ -573,9 +579,11 @@ ALTER TABLE jinxed.dead_letters FORCE ROW LEVEL SECURITY;
 CREATE POLICY dead_letters_read ON jinxed.dead_letters FOR SELECT TO jinxed_app
   USING (jinxed.project_in_scope(organization_id, project_id));
 CREATE POLICY dead_letters_insert ON jinxed.dead_letters FOR INSERT TO jinxed_app
-  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND resolved_at IS NULL);
+  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND resolved_at IS NULL
+              AND jinxed.caller_is_system());
 CREATE POLICY dead_letters_update ON jinxed.dead_letters FOR UPDATE TO jinxed_app
-  USING (jinxed.project_in_scope(organization_id, project_id))
+  USING (jinxed.project_in_scope(organization_id, project_id) AND resolved_at IS NULL
+         AND jinxed.caller_project_roles(organization_id, project_id) && ARRAY['project_owner','project_admin'])
   WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND resolved_by = jinxed.current_principal_id());
 
 -- Read model fed by the task-projection consumer (a non-idempotent increment: the inbox makes it exactly-once
@@ -593,10 +601,10 @@ ALTER TABLE jinxed.task_state_counts FORCE ROW LEVEL SECURITY;
 CREATE POLICY task_state_counts_read ON jinxed.task_state_counts FOR SELECT TO jinxed_app
   USING (jinxed.project_in_scope(organization_id, project_id));
 CREATE POLICY task_state_counts_insert ON jinxed.task_state_counts FOR INSERT TO jinxed_app
-  WITH CHECK (jinxed.project_in_scope(organization_id, project_id));
+  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND jinxed.caller_is_system());
 CREATE POLICY task_state_counts_update ON jinxed.task_state_counts FOR UPDATE TO jinxed_app
-  USING (jinxed.project_in_scope(organization_id, project_id))
-  WITH CHECK (jinxed.project_in_scope(organization_id, project_id));
+  USING (jinxed.project_in_scope(organization_id, project_id) AND jinxed.caller_is_system())
+  WITH CHECK (jinxed.project_in_scope(organization_id, project_id) AND jinxed.caller_is_system());
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Agent messages (§6.3): identity fields come from the authenticated lease/session, never from the draft.
