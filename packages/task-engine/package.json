@@ -10,6 +10,7 @@
     "@jinxed/audit": "workspace:*",
     "@jinxed/contracts": "workspace:*",
     "@jinxed/domain": "workspace:*",
+    "@jinxed/observability": "workspace:*",
     "@jinxed/persistence": "workspace:*"
   }
 }

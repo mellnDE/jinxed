@@ -46,6 +46,7 @@ export class SchedulerLoop {
       expiredLeases: 0,
       timedOut: 0,
       budgetFailed: 0,
+      orphanedAttempts: 0,
       promoted: 0,
       blocked: 0,
       verified: 0,

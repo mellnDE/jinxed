@@ -365,6 +365,9 @@ importers:
       '@jinxed/domain':
         specifier: workspace:*
         version: link:../domain
+      '@jinxed/observability':
+        specifier: workspace:*
+        version: link:../observability
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../persistence

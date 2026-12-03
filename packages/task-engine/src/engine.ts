@@ -15,6 +15,7 @@ import {
   type RetryPolicy,
 } from '@jinxed/domain';
 import { payloadDigest } from '@jinxed/audit';
+import type { Logger } from '@jinxed/observability';
 import {
   createChildBudget,
   loadBudget,
@@ -47,6 +48,8 @@ export interface EngineOptions {
   retry?: RetryPolicy;
   minLeaseTtlSeconds?: number;
   maxLeaseTtlSeconds?: number;
+  /** Structured, redacting logger (failed scheduler tick items are logged with task id and error code). */
+  logger?: Logger;
 }
 
 export interface TaskResultReport {
@@ -61,6 +64,8 @@ export type ReportOutcome =
 
 export interface TickResult {
   expiredLeases: number;
+  /** ACTIVE attempts ended LOST because their task no longer runs or was fenced (MAJOR 1, round 2). */
+  orphanedAttempts: number;
   timedOut: number;
   /** QUEUED tasks failed because their budget can no longer fund an attempt. */
   budgetFailed: number;
@@ -77,6 +82,13 @@ const ACTION_NAME_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 const REASON_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
 const MAX_REVIEW_ROUNDS = 2;
 
+/** Error code only (SQLSTATE / JinxedError code) — never the message text of an arbitrary error in a metric key. */
+function errorCode(err: unknown): string {
+  if (err instanceof JinxedError) return err.code;
+  const c = (err as { code?: unknown } | null)?.code;
+  return typeof c === 'string' && /^[A-Z0-9_]{1,40}$/.test(c) ? c : 'UNKNOWN';
+}
+
 /**
  * Durable task engine (spec §7, WP-04). Every method runs inside the CALLER's scoped transaction (`EngineScope`), so
  * the state change, its transition history, the outbox/SSE event and the audit entry commit atomically (ADR-0004).
@@ -86,11 +98,13 @@ export class TaskEngine {
   readonly #retry: RetryPolicy;
   readonly #minTtl: number;
   readonly #maxTtl: number;
+  readonly #logger: Logger | undefined;
 
   constructor(opts: EngineOptions = {}) {
     this.#retry = opts.retry ?? DEFAULT_RETRY_POLICY;
     this.#minTtl = opts.minLeaseTtlSeconds ?? 1;
     this.#maxTtl = opts.maxLeaseTtlSeconds ?? 3600;
+    this.#logger = opts.logger;
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -461,13 +475,9 @@ export class TaskEngine {
     const task = await requireTask(s, lease.taskId, 'update');
     if (task.state !== 'RUNNING') throw new JinxedError('CONFLICT', 'task is not running');
     const result = { output: report.output, criteria: report.criteria };
-    // Task first: the DB guard lets only the CURRENT holder (ACTIVE attempt, token = epoch) move the task (0012).
+    // The DB guard lets only the CURRENT holder (ACTIVE attempt, token = epoch) move the task (0012); leaving
+    // RUNNING ends the attempt in the same statement (SUCCEEDED, result copied; trigger tasks_after_state, 0013).
     const next = await transition(s, task, 'VERIFYING', 'RESULT_REPORTED', { result });
-    await s.q.query(
-      `UPDATE jinxed.task_attempts SET status = 'SUCCEEDED', finished_at = now(), result = $4, version = version + 1
-       WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
-      [s.organizationId, s.projectId, lease.attemptId, JSON.stringify(result)],
-    );
     return { status: 'applied', task: next };
   }
 
@@ -483,9 +493,9 @@ export class TaskEngine {
     });
     if (check.status !== 'valid') return this.#quarantine(s, lease, check, { failure: kind });
     const task = await requireTask(s, lease.taskId, 'update');
-    // Task first (holder still current), then the attempt (see reportSuccess).
+    // The task transition ends the attempt (FAILED with the kind; trigger tasks_after_state, 0013). A retry's
+    // RECOVERING -> QUEUED edge is open to the holder only inside this same transaction.
     const next = await this.#afterFailure(s, task, kind, detail);
-    await this.#finishAttempt(s, lease.attemptId, 'FAILED', kind);
     return { status: 'applied', task: next };
   }
 
@@ -635,6 +645,7 @@ export class TaskEngine {
   async tick(s: EngineScope, limit = 100): Promise<TickResult> {
     const out: TickResult = {
       expiredLeases: 0,
+      orphanedAttempts: 0,
       timedOut: 0,
       budgetFailed: 0,
       promoted: 0,
@@ -652,28 +663,50 @@ export class TaskEngine {
         const done = await fn();
         await s.q.query('RELEASE SAVEPOINT jx_tick_item');
         return done;
-      } catch {
+      } catch (err) {
         await s.q.query('ROLLBACK TO SAVEPOINT jx_tick_item');
         out.skipped++;
+        // Redacted by the logger; the task id and error code make a poisoned item alertable (ADR-0019 round 2).
+        this.#logger?.warn('task_engine.tick_item_failed', {
+          projectId: s.projectId,
+          step: current.step,
+          taskId: current.taskId,
+          code: errorCode(err),
+          err,
+        });
         return false;
       }
     };
-    // 1. Expired leases → attempt LOST, epoch bumped (old holder fenced), retry with backoff or FAILED. Attempt AND
-    //    task are claimed together with SKIP LOCKED, so a concurrent tick never waits on (or deadlocks with) us.
-    const expired = await s.q.query<{ id: string; task_id: string }>(
-      `SELECT a.id, a.task_id FROM jinxed.task_attempts a JOIN jinxed.tasks t
+    const current: { step: string; taskId: string | null } = { step: 'init', taskId: null };
+    const at = (step: string, taskId: string | null) => {
+      current.step = step;
+      current.taskId = taskId;
+    };
+    // 1. Expired leases → attempt LOST, epoch bumped (old holder fenced), retry with backoff or FAILED. ACTIVE
+    //    attempts orphaned on a task that no longer runs (or whose epoch moved on) end LOST whether expired or not
+    //    (MAJOR 1, round 2). Attempt AND task are claimed together with SKIP LOCKED, so a concurrent tick never waits
+    //    on (or deadlocks with) us.
+    const expired = await s.q.query<{ id: string; task_id: string; orphan: boolean }>(
+      `SELECT a.id, a.task_id, (t.state NOT IN ('ASSIGNED', 'RUNNING') OR a.fencing_token <> t.lease_epoch) AS orphan
+       FROM jinxed.task_attempts a JOIN jinxed.tasks t
          ON t.organization_id = a.organization_id AND t.project_id = a.project_id AND t.id = a.task_id
-       WHERE a.organization_id = $1 AND a.project_id = $2 AND a.status = 'ACTIVE' AND a.lease_expires_at <= now()
+       WHERE a.organization_id = $1 AND a.project_id = $2 AND a.status = 'ACTIVE'
+         AND (a.lease_expires_at <= now() OR t.state NOT IN ('ASSIGNED', 'RUNNING') OR a.fencing_token <> t.lease_epoch)
        ORDER BY a.lease_expires_at LIMIT $3 FOR UPDATE OF a, t SKIP LOCKED`,
       [s.organizationId, s.projectId, limit],
     );
     for (const a of expired.rows) {
+      at('expire_lease', a.task_id);
+      if (a.orphan) {
+        const ended = await item(async () => {
+          await this.#finishAttempt(s, a.id, 'LOST', 'LEASE_LOST');
+          return true;
+        });
+        if (ended) out.orphanedAttempts++;
+        continue;
+      }
       const ok = await item(async () => {
         const task = await requireTask(s, a.task_id);
-        if (task.state !== 'ASSIGNED' && task.state !== 'RUNNING') {
-          await this.#finishAttempt(s, a.id, 'LOST', 'LEASE_LOST');
-          return false;
-        }
         const fenced = await s.q.query<TaskRow>(
           `UPDATE jinxed.tasks SET lease_epoch = lease_epoch + 1, version = version + 1
            WHERE organization_id = $1 AND project_id = $2 AND id = $3 AND version = $4 RETURNING ${TASK_COLUMNS}`,
@@ -695,6 +728,7 @@ export class TaskEngine {
       [s.organizationId, s.projectId, limit],
     );
     for (const t of late.rows) {
+      at('deadline', t.id);
       const ok = await item(async () => {
         const leased = await this.#activeAttempt(s, t.id);
         await transition(s, t, 'TIMED_OUT', 'DEADLINE_EXCEEDED', {
@@ -720,6 +754,7 @@ export class TaskEngine {
       [s.organizationId, s.projectId, limit],
     );
     for (const t of broke.rows) {
+      at('budget', t.id);
       const ok = await item(async () => {
         await transition(s, t, 'FAILED', 'BUDGET_EXHAUSTED', { failureKind: 'BUDGET_EXCEEDED' });
         return true;
@@ -744,6 +779,7 @@ export class TaskEngine {
       [s.organizationId, s.projectId, limit],
     );
     for (const t of ready.rows) {
+      at('promote', t.id);
       await item(async () => {
         if (t.state === 'RECOVERING') {
           await transition(s, t, 'QUEUED', 'RECOVERED');
@@ -768,6 +804,7 @@ export class TaskEngine {
       [s.organizationId, s.projectId, limit],
     );
     for (const t of verifying.rows) {
+      at('verify', t.id);
       await item(async () => {
         if (t.state === 'VERIFYING') {
           const after = await this.verify(s, t.id);
@@ -783,6 +820,7 @@ export class TaskEngine {
       });
     }
     // 5. Message TTL.
+    at('message_ttl', null);
     await item(async () => {
       out.expiredMessages = await expireMessages(s, limit);
       return true;
