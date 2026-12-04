@@ -119,7 +119,7 @@ const TERMINAL: ReadonlySet<AgentRunState> = new Set([
   'cancelled',
   'timed_out',
 ]);
-export const SECRET_REF_PURPOSE_PREFIX = 'harness.provider.';
+export const SECRET_REF_PURPOSE_PREFIX = 'harness.provider.'; // secret-scan:allow purpose name prefix, not a credential
 
 /** Argument fragments that would disable a harness's own permission/sandbox model. Never emitted, refused if seen. */
 const FORBIDDEN_ARG_FRAGMENTS = [

@@ -47,7 +47,7 @@ async function run(msg) {
     model: 'mock-model',
     claude_code_version: 'mock-2.1.334',
     cwd: process.cwd(),
-    apiKeySource: 'ANTHROPIC_API_KEY',
+    apiKeySource: 'ANTHROPIC_API_KEY', // secret-scan:allow env variable NAME reported by the CLI, not a value
   });
   const text =
     scenario === 'echo-secret' ? `leak:${process.env.ANTHROPIC_API_KEY}` : 'MOCK claude done';
