@@ -264,6 +264,10 @@ describe('allocateSteps', () => {
     expect(allocateSteps([step('x', { classification: 'confidential' })], c).ok).toBe(false);
     expect(allocateSteps([step('x', { riskClass: 'medium' })], c).ok).toBe(false);
     expect(allocateSteps([step('x')], c).ok).toBe(true);
+    // WP-06: reviewer roles never go to an unverified harness
+    for (const role of ['blind_reviewer', 'adversarial_reviewer', 'security_analyst'] as const) {
+      expect(allocateSteps([step('x', { role })], c).ok).toBe(false);
+    }
     const fixed = ctx({
       assignments: [{ role: 'executor', mode: 'SHARED_TEMPLATE', agent_definition_ref: 'u' }],
       definitions: [def('u', { capability_status: 'unverified' })],

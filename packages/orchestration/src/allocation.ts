@@ -19,7 +19,8 @@ import { TRUST_RANK, type AllocationPolicy, type TrustLevel } from '@jinxed/doma
  * Capability evidence (§5.3 "Capabilities stammen aus dokumentierter Schnittstelle und Contract-Tests, nicht aus
  * Selbsteinschätzung"; §9 "Capability `unverified` nie für sensible Aufgaben"): a definition whose capability status is
  * `unverified` (self-declared, no contract-test evidence) is eligible ONLY for steps that request no capability, are
- * classified public/internal and have risk class low; otherwise CAPABILITY_UNVERIFIED. `fake` (the FakeHarness,
+ * classified public/internal, have risk class low and are not reviewer roles; otherwise CAPABILITY_UNVERIFIED (the
+ * database re-checks the same rule on insert, migration 0018). `fake` (the FakeHarness,
  * covered by the repository's contract tests) counts as evidenced for development.
  */
 export interface AgentDefinitionRow {
@@ -104,7 +105,9 @@ export function definitionProblem(
     d.capability_status !== 'fake' &&
     (caps.length > 0 ||
       !['public', 'internal'].includes(step.classification ?? 'internal') ||
-      (step.riskClass ?? 'low') !== 'low')
+      (step.riskClass ?? 'low') !== 'low' ||
+      // WP-06: reviewer roles are sensitive by themselves (same rule as migration 0018 harness_sensitive_role)
+      (REVIEWER_ROLES as readonly string[]).includes(step.role))
   ) {
     return 'CAPABILITY_UNVERIFIED';
   }
