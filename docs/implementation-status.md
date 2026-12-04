@@ -186,7 +186,9 @@ Not VERIFIED: independent review pending, and live G06 cannot run without operat
 - Accepted gaps: ADR-0022 › Accepted gaps 1–9 (local native mode only, provider key visible to the agent process,
   unmediated native tools / unverified isolation, `setsid` escape, estimated usage, instance-bound checkpoints,
   protocol details to confirm live, self-declared worker harness).
-- ci:check: CI_CHECK_PLACEHOLDER
+- ci:check: `pnpm ci:check` exit 0 at `1d66f94` (clean tree), report `docs/evidence/ci-check-1d66f94f5f9b.json`
+  (test:live NOT_RUN — BLOCKED; live preflight `docs/evidence/live-g06-preflight-1d66f94f5f9b.json`, status BLOCKED).
+  Migrations 0018–0019 applied to the dev DB `jinxed` (no recreate needed).
 
 ## WP-07 evidence (G07) — status VERIFIED (independent review APPROVE, round 2)
 

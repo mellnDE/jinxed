@@ -1,0 +1,29 @@
+{
+  "kind": "live-g06-preflight",
+  "commit": "1d66f94f5f9bfc1269e23a5b94d773c6f7120713",
+  "finishedAt": "2026-12-04T14:28:46.592Z",
+  "status": "BLOCKED",
+  "requires": ["pi", "codex", "claude-code"],
+  "missing": [
+    "JINXED_LIVE=1 (explicit opt-in)",
+    "JINXED_LIVE_ACCOUNT_APPROVAL (reference of the operator approval for the dedicated accounts)",
+    "JINXED_LIVE_CREDENTIALS_FILE (absolute path, mode 0600, JSON {\"<adapter>\": \"<key>\"})"
+  ],
+  "adapters": [
+    {
+      "id": "pi",
+      "ready": false,
+      "missing": ["JINXED_LIVE_PI_BIN (absolute path of the pi CLI)"]
+    },
+    {
+      "id": "codex",
+      "ready": false,
+      "missing": ["JINXED_LIVE_CODEX_BIN (absolute path of the codex CLI)"]
+    },
+    {
+      "id": "claude-code",
+      "ready": false,
+      "missing": ["JINXED_LIVE_CLAUDE_CODE_BIN (absolute path of the claude-code CLI)"]
+    }
+  ]
+}

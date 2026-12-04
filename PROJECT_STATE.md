@@ -39,9 +39,9 @@ Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: 
   session TTL vs long attempts, `hidepid` in the dead-owner proof (ADR-0020 › accepted gaps round 3).
 - WP-06 REVIEW (implementation done, not yet reviewed): `@jinxed/harness-adapters` native Pi/Codex/Claude Code
   adapters (`src/native/`), capability matrix (`unverified`), gate + fail-closed worker selection, migration 0018
-  (dev DB `jinxed` has 0018 applied, file unchanged since), contract suite `tests/support/harness-contract.ts` with
-  MOCK simulators `tests/support/harness-sims/`, live harness `tests/live` + `scripts/live-preflight.mjs`. Gaps:
-  ADR-0022 › Accepted gaps. Next: independent WP-06 review, then WP-08 verification (depends on WP-07).
+  - 0019 (dev DB `jinxed` migrated to 0019; 0018 unchanged since it was applied); ci:check exit 0 at 1d66f94, contract suite `tests/support/harness-contract.ts` with
+    MOCK simulators `tests/support/harness-sims/`, live harness `tests/live` + `scripts/live-preflight.mjs`. Gaps:
+    ADR-0022 › Accepted gaps. Next: independent WP-06 review, then WP-08 verification (depends on WP-07).
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
