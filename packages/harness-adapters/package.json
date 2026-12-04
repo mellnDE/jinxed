@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@jinxed/contracts": "workspace:*",
+    "@jinxed/secret-broker": "workspace:*",
     "@jinxed/worker-runtime": "workspace:*"
   }
 }

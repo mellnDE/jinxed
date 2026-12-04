@@ -1,2 +1,13 @@
 export * from './fake-harness';
 export { FAKE_AGENT_SCRIPT } from './fake-agent-script';
+export * from './capabilities';
+export * from './gate';
+export * from './selection';
+export * from './native/errors';
+export * from './native/jsonl';
+export * from './native/transport';
+export * from './native/session-home';
+export * from './native/base';
+export * from './native/pi';
+export * from './native/codex';
+export * from './native/claude-code';

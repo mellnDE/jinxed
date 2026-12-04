@@ -331,6 +331,9 @@ importers:
       '@jinxed/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@jinxed/secret-broker':
+        specifier: workspace:*
+        version: link:../secret-broker
       '@jinxed/worker-runtime':
         specifier: workspace:*
         version: link:../worker-runtime

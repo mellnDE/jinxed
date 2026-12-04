@@ -46,22 +46,64 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
     }
   });
 
-  it('the git provider contains no implementation yet; harness adapters contain ONLY the FakeHarness (WP-05)', () => {
+  it('the git provider contains no implementation yet; harness adapters hold the fake + the reviewed WP-06 adapters', () => {
     const files = readdirSync(join(root, 'packages', 'git-provider'));
     expect(files.filter((f) => f !== 'README.md')).toEqual([]);
-    // No real harness before G06: the package holds the deterministic fake and nothing else.
+    // WP-06: the deterministic fake plus the native adapters (Pi RPC, Codex exec, Claude Code stream-json). Any new
+    // file here needs a review of this list (no silent additional harness / transport).
     expect(readdirSync(join(root, 'packages', 'harness-adapters', 'src')).sort()).toEqual([
+      'capabilities.ts',
       'fake-agent-script.ts',
       'fake-harness.test.ts',
       'fake-harness.ts',
+      'gate.ts',
       'index.ts',
+      'native',
+      'selection.test.ts',
+      'selection.ts',
     ]);
+    expect(readdirSync(join(root, 'packages', 'harness-adapters', 'src', 'native')).sort()).toEqual(
+      [
+        'base.ts',
+        'claude-code.ts',
+        'codex.ts',
+        'errors.ts',
+        'jsonl.ts',
+        'native.test.ts',
+        'pi.ts',
+        'session-home.ts',
+        'transport.ts',
+      ],
+    );
     const pkg = JSON.parse(
       readFileSync(join(root, 'packages', 'harness-adapters', 'package.json'), 'utf8'),
     ) as { dependencies?: Record<string, string> };
+    // no provider SDK: the adapters speak the CLIs' documented JSONL protocols over stdio
     expect(Object.keys(pkg.dependencies ?? {}).filter((d) => !d.startsWith('@jinxed/'))).toEqual(
       [],
     );
+  });
+
+  it('real harness processes are reachable only through the gated paths (WP-06)', () => {
+    const transport = readFileSync(
+      join(root, 'packages', 'harness-adapters', 'src', 'native', 'transport.ts'),
+      'utf8',
+    );
+    // argv array, no shell, explicit env only (nothing inherited from the worker)
+    expect(transport).toMatch(/shell: false/);
+    expect(transport).toMatch(/env: \{ \.\.\.spec\.env \}/);
+    expect(transport).not.toMatch(/process\.env/);
+    // only the harness-adapters package constructs a native adapter or the local process transport; the worker reaches
+    // them exclusively via selectWorkerHarness (fail closed) — and the live suite via explicit opt-in
+    const users = productSources()
+      .filter((f) =>
+        /\b(createNativeAdapter|LocalProcessTransport|PiAdapter|CodexAdapter|ClaudeCodeAdapter)\b/.test(
+          readFileSync(f, 'utf8'),
+        ),
+      )
+      .map((f) => relative(root, f))
+      .filter((f) => !f.startsWith('packages/harness-adapters/src/'));
+    expect(users).toEqual([]);
   });
 
   it('product code has no process spawning or outbound network client except the reviewed call sites', () => {
@@ -95,6 +137,9 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       // FAKE agent program that runs ONLY inside the sandbox; `node:net` is used by the malicious scenario to PROVE
       // that egress fails there (tests/adversarial/malicious-harness.test.ts) (WP-05)
       'packages/harness-adapters/src/fake-agent-script.ts',
+      // WP-06 local native mode: spawn of the harness CLI with an argv array, shell: false, explicit env, own process
+      // group (the ONLY spawn site of the native adapters; gated by selectWorkerHarness, ADR-0022)
+      'packages/harness-adapters/src/native/transport.ts',
       // isIP only (no connection is opened by the egress policy itself)
       'packages/worker-runtime/src/egress.ts',
       // HTTP client to the configured worker gateway only (the worker's single control-plane channel; WP-05)
