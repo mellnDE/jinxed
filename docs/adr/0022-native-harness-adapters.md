@@ -32,15 +32,29 @@ nothing can be validated live.
    cross-project state.
 4. **Credentials.** Exactly one credential reference per session, resolved with purpose `harness.provider.<adapter>`
    and the session's org/project scope right before a spawn; the handle builds the child's environment once and is
-   revoked immediately. Material is never stored on the session, never in argv, never logged; event and final-message
-   text is scrubbed of it while the process lives.
+   revoked immediately. Material is never in argv and never logged. _(Corrected in review round 1, MAJOR 1: the earlier
+   text "never stored on the session … scrubbed while the process lives" was wrong — clearing the scrub list on process
+   exit let the final-message file be written unscrubbed.)_ The material IS held in memory, inside the session's
+   `Redactor`, from the spawn until the session is disposed (after every output path — events, error/status events,
+   the result, the final-message file — is final; pending workspace writes are settled first). One scrub sink: every
+   event value (deep), every result string and the final-message file pass through it; it matches the raw value and its
+   JSON / URL / hex / base64 / base64url forms (all three base64 alignments), streamed text goes through a rolling-
+   buffer scrubber (a value split across chunks), and a key prefix left at a clip boundary is masked. Defence in depth:
+   the worker takes the adapter's `outputSecretScan` detector before terminating the session and scans every collected
+   `out/` file before upload; a hit (or no detector) quarantines all outputs — nothing is uploaded — and the attempt
+   fails `POLICY_DENIED` / `SECRET_IN_OUTPUT`.
 5. **Native permission modes, no bypass.** Pi: built-in `bash` disabled (`--tools read,grep,find,ls,edit,write`),
    extensions/skills/templates/themes/context files off, extension UI dialogs always answered `cancelled`. Codex:
    `--sandbox workspace-write` (executor) / `read-only`, `approval_policy="never"`, network off, web search disabled;
    a `web_search`/MCP item fails the session. Claude Code: `--permission-mode dontAsk`, explicit `--allowedTools`
    (Read/Grep/Glob/Edit/Write) and `--disallowedTools` (shell, web, Task/Agent subagents); `system/init` must confirm
-   `dontAsk` and no disallowed tool, subagent frames fail the session. Bypass fragments (`dangerously`, `bypass`,
-   `danger-full-access`, `yolo`, `network_access=true`, …) are refused before any process exists.
+   `dontAsk` and no disallowed tool _before_ any `assistant`/`user`/`result` frame (else `PROTOCOL_NO_INIT`, round 1),
+   subagent frames fail the session. Launch argv is checked against a per-adapter ALLOWLIST (exact options, validated
+   values, positional shape; round 1 MINOR 6) and an independent denylist (`dangerously`, `bypass`,
+   `danger-full-access`, `yolo`, `--full-auto`, `--add-dir`, `--mcp-config`, `--agents`, `--settings`, `--continue`,
+   `--api-key`, `--search`, `network_access=true`, …) before any credential is resolved or process exists. Provider
+   session ids are validated per adapter before they can reach argv (UUID for Claude/Codex; for Pi
+   `[A-Za-z0-9_][A-Za-z0-9_-]{0,127}`); Codex resumes with `resume -- <id>`.
 6. **Capability matrix (`capabilities.ts`).** Validation is `fake` (FakeHarness) or `unverified` (all real adapters);
    `validated` is reserved and set nowhere — it requires a reviewed code change citing recorded live G06 evidence.
    Real adapters declare `mediatedTools: false`, `isolationMode: 'unverified'`, `nativeSubagents: false`; usage is
@@ -51,7 +65,11 @@ nothing can be validated live.
    starting a harness (refusal → `POLICY_DENIED HARNESS_LOCKED_<reason>`), the lease brief carries the server-derived
    attributes; (c) the allocator keeps reviewer roles and sensitive steps off unverified definitions; (d) migration
    0018 in the database: no Primary/Co/reviewer instance and no sensitive task on an unverified definition (closes the
-   ADR-0021 gap), and `lease_acquire` hands a worker that did not enroll with the fake harness only non-sensitive tasks.
+   ADR-0021 gap), and `lease_acquire` hands a worker whose operator GRANT is not the fake harness only non-sensitive
+   tasks. Round 1 (MAJOR 3, migration 0020): the operator's grant on the enrollment token (`harness`: fake | pi | codex
+   | claude-code, issued by project owner/admin only, audited) is the single source of truth — copied to
+   `workers.harness`, used by the DB lease gate and for result provenance; the worker's declaration must equal it at
+   enrollment and at every lease (otherwise refused).
 8. **Worker selection.** `JINXED_WORKER_HARNESS` defaults to `fake`. A real adapter requires a non-production profile
    (while `unverified`), `JINXED_WORKER_NATIVE_MODE=dedicated-host`, an absolute binary, a worker Secret Broker and a
    registered ref — the worker has no Secret Broker channel yet, so a real kind refuses to start (all reasons listed).
@@ -59,6 +77,13 @@ nothing can be validated live.
    simulators through the real transport (`tests/contracts/native-harness-contract.test.ts`, plus protocol fault cases)
    and against the real CLIs (`tests/live`, `pnpm test:live`) after a READY preflight. Passing the mock suite is not
    capability evidence.
+
+10. **Agent-writable trees (round 1 MAJOR 2).** The workspace and the session home are writable by the agent. Every
+    adapter write into them (`task.json`, `out/harness-final-message.txt`, the session tree and its owner record) uses
+    `writeFileInRoot` / `openDirInRoot`: descriptor-based walk (O_DIRECTORY|O_NOFOLLOW, same device), a non-regular
+    target refused, O_EXCL|O_NOFOLLOW temp file renamed over the target — a planted symlink or hard link is never
+    written through. Session trees of a crashed worker process are reaped only on proof of a dead owner (boot id, pid
+    namespace, pid start time, host — the sandbox reaper's rule), once per adapter instance before its first session.
 
 ## Accepted gaps (WP-06)
 
@@ -68,9 +93,13 @@ nothing can be validated live.
    jinxed sandbox yet, and the worker has no Secret Broker channel → real adapters are not runnable by the worker
    (fail closed). Running them needs a dedicated host/VM (§8.1) and a provider-egress design (WP-12).
 3. **The provider key is visible to the agent process.** It is in the child's environment, so the agent's own read
-   tools could read it (e.g. `/proc/self/environ`) and could encode it in output; scrubbing matches the exact value
-   only. Mitigation today: dedicated, low-limit keys per adapter (runbook). Proper fix: a credential-injecting provider
-   proxy so no key enters the agent process.
+   tools could read it (e.g. `/proc/self/environ`). Round 1 narrowed what leaks back out: redaction now covers the raw
+   value and its JSON/URL/hex/base64/base64url forms, values split across stream chunks and clip boundaries, and the
+   worker refuses to upload any output carrying them. NOT covered (residual risk): other transformations (compression,
+   encryption, MIME line-wrapped base64, base32, interleaving, a model paraphrasing the key), values < 8 characters, and
+   side channels the agent's own tools may have (Codex/Claude network is off natively, unverified live). Mitigation:
+   dedicated, low-limit, short-lived keys per adapter (runbook). Proper fix: a credential-injecting provider proxy so no
+   key enters the agent process.
 4. **Native tools are not mediated** by the jinxed tool gateway and native isolation is unverified (Pi has no
    permission system; read tools may read outside the workspace on a local host) → `mediatedTools: false`,
    `isolationMode: unverified`, locked for sensitive work by all four gate layers.
@@ -79,7 +108,14 @@ nothing can be validated live.
 6. **Usage is provider/CLI self-reported** (`estimated`), not metered.
 7. **Resume checkpoints** are HMAC-bound to session/org/project/provider session with a per-adapter-instance key
    (in-memory): resume works only within the same adapter instance.
-8. **Unverified protocol details** (to confirm live): Pi `--session <id>` resume form, Codex `exec … resume <id>`
-   argument order and `--experimental-json` stability, Claude `--bare` and the `init.permissionMode` field.
-9. **The lease gate trusts the worker's harness declaration** at enrollment (operator infrastructure, ADR-0020); the
+8. **Unverified protocol details** (to confirm live): Pi `--session <id>` resume form and session id format, Codex
+   `exec … resume -- <id>` (end-of-options before the id) and `--experimental-json` stability, Claude `--bare` and the
+   `init.permissionMode` field.
+9. **Closed in review round 1 (MAJOR 3, migration 0020).** The lease gate no longer trusts the worker's
+   self-declaration: the operator's grant (enrollment token → `workers.harness`) decides gating and provenance, and a
+   declaration that differs from it is refused at enrollment and at lease. Remaining trust: the operator who issues
+   the token, and the worker host process actually running the granted harness (ADR-0020 operator infrastructure); the
    worker re-applies the gate itself.
+10. **Same-uid local mode (round 1).** In local native mode the CLI runs as the worker's user, so the agent could
+    tamper with other session trees or their owner records on that host; the dedicated host/VM per §8.1 (gap 2) is the
+    boundary. Session trees without a provable owner are never reaped (fail closed).

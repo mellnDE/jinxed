@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: WP-06 review, then WP-08).
+Last updated: 2026-12-04 (WP-06 REVIEW after round-1 fixes, G06 live BLOCKED; WP-07 VERIFIED; next: WP-06 re-review, then WP-08).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -25,7 +25,7 @@ Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: 
 | WP-04 Task engine/bus/budget  | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
 | WP-05 Worker + FakeHarness    | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
 | WP-07 Orchestrator/delegation | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
-| WP-06 Native harnesses        | REVIEW; G06 live BLOCKED    | adapters + mock contract suite; migration 0018, ADR-0022; awaiting independent review           |
+| WP-06 Native harnesses        | REVIEW; G06 live BLOCKED    | round 1 CHANGES_REQUIRED fixed (migration 0020); awaiting re-review; ADR-0022                   |
 | WP-08 … WP-14                 | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
@@ -37,11 +37,14 @@ Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: 
   ci:check DB) is left in place.
 - WP-05 VERIFIED (review APPROVE, 3 rounds). Accepted MINOR gaps for WP-12 hardening: `/0` trust-proxy CIDRs, short
   session TTL vs long attempts, `hidepid` in the dead-owner proof (ADR-0020 › accepted gaps round 3).
-- WP-06 REVIEW (implementation done, not yet reviewed): `@jinxed/harness-adapters` native Pi/Codex/Claude Code
-  adapters (`src/native/`), capability matrix (`unverified`), gate + fail-closed worker selection, migration 0018
-  - 0019 (dev DB `jinxed` migrated to 0019; 0018 unchanged since it was applied); ci:check exit 0 at 1d66f94, contract suite `tests/support/harness-contract.ts` with
-    MOCK simulators `tests/support/harness-sims/`, live harness `tests/live` + `scripts/live-preflight.mjs`. Gaps:
-    ADR-0022 › Accepted gaps. Next: independent WP-06 review, then WP-08 verification (depends on WP-07).
+- WP-06 REVIEW, round 1 (CHANGES_REQUIRED: 3 MAJOR + MINOR 4–8) fixed in `69a12f2..` (see
+  `docs/implementation-status.md` › "WP-06 review round 1 fixes"): session Redactor kept until dispose + single scrub
+  sink + encoded/chunk-split redaction + worker `outputSecretScan` quarantine (MAJOR 1/MINOR 7); `writeFileInRoot` /
+  `openDirInRoot` symlink-safe writes (MAJOR 2); migration 0020 makes the operator's token grant the single source of
+  truth for gate + provenance (MAJOR 3); Claude init gating, per-adapter session id patterns, launch allowlists,
+  orphan session-tree reaping, `JINXED_LIVE_PI_KEY_ENV` (MINOR 4–8). Dev DB `jinxed` migrated to 0020 (0018/0019
+  unchanged, no recreate). Live harness `tests/live` + `scripts/live-preflight.mjs` stays BLOCKED. Gaps: ADR-0022 ›
+  Accepted gaps 1–8, 10 (gap 9 closed). Next: independent WP-06 re-review, then WP-08.
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
@@ -70,6 +73,10 @@ Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: 
 
 ## Failed / rejected approaches (do not repeat)
 
+- WP-06 r1: clearing the scrub list on process exit (before fail()/finish() wrote the final-message file) leaked the
+  key; plain `fs.writeFile` into the workspace followed agent-planted symlinks; trusting the worker's harness
+  self-declaration for the lease gate let gate and provenance disagree. `O_DIRECTORY|O_NOFOLLOW` on a symlink returns
+  ENOTDIR (not ELOOP) on Linux — classify with lstat.
 - MinIO images (Docker Hub denied, quay.io blocked). Python string-replace on Prettier-aligned markdown tables silently
   fails → edit table rows by line or regex and verify.
 - `.pnpm` excluded in depcruise made node_modules rules dead; unsafe-regex in depcruise rules is rejected (use simple paths).
@@ -103,7 +110,8 @@ Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: 
 
 - **G06 live: BLOCKED (missing credentials).** Operator must provide (runbook `docs/runbooks/live-harness-g06.md`):
   `JINXED_LIVE=1`, `JINXED_LIVE_ACCOUNT_APPROVAL`, a 0600 `JINXED_LIVE_CREDENTIALS_FILE` with dedicated keys for pi /
-  codex / claude-code, and absolute `JINXED_LIVE_{PI,CODEX,CLAUDE_CODE}_BIN`, on a dedicated host with provider egress.
+  codex / claude-code, and absolute `JINXED_LIVE_{PI,CODEX,CLAUDE_CODE}_BIN`, on a dedicated host with provider egress
+  (optional `JINXED_LIVE_PI_KEY_ENV=OPENAI_API_KEY` for Pi on the OpenAI path).
 - Live Git (G10b): sandbox GitHub repo + App install.
 - Production: OIDC IdP, secret manager/KMS, WORM audit sink, mTLS PKI, host/region. CI on GitHub not yet observed running;
   Actions pinned by tag, not SHA.
@@ -116,4 +124,5 @@ Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: 
 
 ## Next steps (in order)
 
-1. WP-06 independent review (live G06 stays BLOCKED until operator inputs exist) → WP-08 → WP-09 ∥ WP-10 → …
+1. WP-06 independent re-review of the round-1 fixes (live G06 stays BLOCKED until operator inputs exist) → WP-08 →
+   WP-09 ∥ WP-10 → …
