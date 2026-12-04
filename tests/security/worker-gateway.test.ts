@@ -106,7 +106,7 @@ describe('authentication separation (worker gateway vs user API)', () => {
     const res = await raw('/enroll', {
       token: await issueToken(env, P1),
       name: 'sec-sep',
-      capabilities: {},
+      capabilities: { harness: 'fake' }, // WP-06: must equal the token's grant
     });
     const session = ((await res.json()) as { session: { token: string } }).session.token as string;
     const r = await env.api.app.inject({
@@ -134,7 +134,7 @@ describe('enrollment', () => {
       [token],
     );
     expect(plain[0]!.n).toBe(0);
-    const first = await raw('/enroll', { token, name: 'once', capabilities: {} });
+    const first = await raw('/enroll', { token, name: 'once', capabilities: { harness: 'fake' } });
     expect(first.status).toBe(201);
     const session = ((await first.json()) as { session: { token: string } }).session
       .token as string;
@@ -145,12 +145,12 @@ describe('enrollment', () => {
     );
     expect(sess[0]!.n).toBe(0); // the session secret is stored only as its hash
     const before = await denials(GATEWAY, 'ENROLLMENT_REFUSED');
-    const again = await raw('/enroll', { token, name: 'twice', capabilities: {} });
+    const again = await raw('/enroll', { token, name: 'twice', capabilities: { harness: 'fake' } });
     expect(again.status).toBe(403);
     const unknown = await raw('/enroll', {
       token: `jxe_${'B'.repeat(43)}`,
       name: 'unknown',
-      capabilities: {},
+      capabilities: { harness: 'fake' },
     });
     expect(unknown.status).toBe(403);
     expect(((await unknown.json()) as { error: { message: string } }).error.message).toBe(
@@ -166,7 +166,9 @@ describe('enrollment', () => {
       "UPDATE jinxed.worker_enrollment_tokens SET expires_at = now() - interval '1 second', created_at = now() - interval '1 hour' WHERE token_hash = $1",
       [createHash('sha256').update(token).digest('hex')],
     );
-    expect((await raw('/enroll', { token, name: 'late', capabilities: {} })).status).toBe(403);
+    expect(
+      (await raw('/enroll', { token, name: 'late', capabilities: { harness: 'fake' } })).status,
+    ).toBe(403);
   });
 
   it('only project owners/admins issue tokens; other orgs see 404; a replay never repeats the secret', async () => {
@@ -318,7 +320,7 @@ describe('G05 #1: leases only for the enrolled projects of an authenticated work
   it('session rotation revokes the previous secret', async () => {
     const c = new WorkerGatewayClient(env.baseUrl);
     const token = await issueToken(env, P1);
-    const res = await raw('/enroll', { token, name: 'rotator', capabilities: {} });
+    const res = await raw('/enroll', { token, name: 'rotator', capabilities: { harness: 'fake' } });
     const old = ((await res.json()) as { session: { token: string } }).session.token as string;
     c.setSession(old);
     await c.rotateSession();

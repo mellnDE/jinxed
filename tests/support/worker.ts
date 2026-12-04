@@ -82,10 +82,13 @@ export async function issueToken(
   projectId: string,
   sandboxTier: 'fake' | 'process' | 'container' | 'vm' = 'container',
   as: 'alice' | 'bob' = 'alice',
+  /** WP-06: harness grant of the token (default fake). */
+  harness?: 'fake' | 'pi' | 'codex' | 'claude-code',
 ): Promise<string> {
-  const r = await env.api
-    .as(as)
-    .post(`/api/v1/projects/${projectId}/worker-enrollment-tokens`, { sandboxTier });
+  const r = await env.api.as(as).post(`/api/v1/projects/${projectId}/worker-enrollment-tokens`, {
+    sandboxTier,
+    ...(harness ? { harness } : {}),
+  });
   expect(r.statusCode, r.body).toBe(201);
   return r.json().token as string;
 }

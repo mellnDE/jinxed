@@ -240,7 +240,8 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.caller_is_registered_worker()',
         'jinxed.caller_registered_worker_id()',
         'jinxed.worker_session_binding_ok(uuid,uuid)',
-        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text)',
+        // WP-06 round 1 (0020): the 6-argument form carries the harness grant; the 5-argument WP-05 form is revoked
+        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text,text)',
         'jinxed.worker_enroll(text,text,jsonb,text,integer)',
         'jinxed.worker_session_authenticate(text)',
         'jinxed.worker_session_rotate(text,integer)',

@@ -516,6 +516,11 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
                 payload: {
                   projectIds: row.o_project_ids,
                   sandboxTier: row.o_sandbox_tier,
+                  // WP-06: the declared harness (equal to the token's grant, enforced by worker_enroll)
+                  harness:
+                    typeof req.body.capabilities.harness === 'string'
+                      ? req.body.capabilities.harness.slice(0, 40)
+                      : null,
                   name: req.body.name,
                 },
               });

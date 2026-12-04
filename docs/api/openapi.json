@@ -15055,6 +15055,34 @@
                     "minimum": 60,
                     "maximum": 86400,
                     "type": "integer"
+                  },
+                  "harness": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pi"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "codex"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "claude-code"
+                        ]
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -15106,6 +15134,9 @@
                     "sandboxTier": {
                       "type": "string"
                     },
+                    "harness": {
+                      "type": "string"
+                    },
                     "expiresAt": {
                       "format": "date-time",
                       "type": "string"
@@ -15122,6 +15153,7 @@
                     "id",
                     "projectIds",
                     "sandboxTier",
+                    "harness",
                     "expiresAt",
                     "version",
                     "token"

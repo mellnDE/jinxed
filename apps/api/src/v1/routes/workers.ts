@@ -35,6 +35,19 @@ const CreateToken = Type.Object(
   {
     sandboxTier: Tier,
     ttlSeconds: Type.Optional(Type.Integer({ minimum: 60, maximum: 86_400 })),
+    /**
+     * WP-06: the harness this worker is GRANTED (default `fake`). Real adapters (`pi`, `codex`, `claude-code`) are
+     * capability status `unverified`: such a worker receives non-sensitive tasks only and its results carry
+     * provenance `fake: false`. The worker must declare exactly this harness at enrollment.
+     */
+    harness: Type.Optional(
+      Type.Union([
+        Type.Literal('fake'),
+        Type.Literal('pi'),
+        Type.Literal('codex'),
+        Type.Literal('claude-code'),
+      ]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -43,6 +56,7 @@ const TokenView = Type.Object({
   id: Uuid,
   projectIds: Type.Array(Uuid),
   sandboxTier: Type.String(),
+  harness: Type.String(),
   expiresAt: DateTime,
   /** If-Match version for revocation. */
   version: Type.Integer(),
@@ -170,6 +184,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req, reply) => {
       const { projectId } = req.params;
       const token = `jxe_${randomBytes(32).toString('base64url')}`;
+      const harness = req.body.harness ?? 'fake';
       const res = await inProject(
         ctx,
         req,
@@ -179,13 +194,14 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         ({ q, organizationId }) =>
           idempotent(req, q, { organizationId, projectId }, async () => {
             const r = await q.query<{ o_id: string; o_expires_at: Date }>(
-              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5)',
+              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5, $6)',
               [
                 organizationId,
                 [projectId],
                 req.body.sandboxTier,
                 req.body.ttlSeconds ?? 3600,
                 createHash('sha256').update(token, 'utf8').digest('hex'),
+                harness,
               ],
             );
             const row = r.rows[0]!;
@@ -199,6 +215,8 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
               eventType: 'project.worker_enrollment_token_created',
               payload: {
                 sandboxTier: req.body.sandboxTier,
+                // WP-06: the harness grant is audited (a real adapter grant is an operator decision)
+                harness,
                 expiresAt: row.o_expires_at.toISOString(),
               },
             });
@@ -208,6 +226,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 id: row.o_id,
                 projectIds: [projectId],
                 sandboxTier: req.body.sandboxTier,
+                harness,
                 expiresAt: row.o_expires_at.toISOString(),
                 version: 1,
                 token: null,

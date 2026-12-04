@@ -7964,6 +7964,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        harness?: "fake" | "pi" | "codex" | "claude-code";
                         sandboxTier: "fake" | "process" | "container" | "vm";
                         ttlSeconds?: number;
                     };
@@ -7979,6 +7980,7 @@ export interface paths {
                         "application/json": {
                             /** Format: date-time */
                             expiresAt: string;
+                            harness: string;
                             /** Format: uuid */
                             id: string;
                             projectIds: string[];

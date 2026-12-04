@@ -236,23 +236,99 @@ describe('gate 2: tasks bound to an unverified instance must be non-sensitive', 
   });
 });
 
-describe('gate 3: lease_acquire — a non-fake worker leases only non-sensitive tasks', () => {
-  it('worker enrolled with a real harness (or none) never receives a sensitive task; a fake worker does', async () => {
+describe('gate 3: lease_acquire gates on the operator GRANT (round 1 MAJOR 3)', () => {
+  const enroll = async (
+    p: string,
+    grant: 'fake' | 'pi' | 'codex' | 'claude-code',
+    caps: Record<string, unknown>,
+  ) => {
+    const c = new WorkerGatewayClient(env.baseUrl);
+    await c.enroll(
+      await issueToken(env, p, 'container', 'alice', grant),
+      `w-${randomUUID().slice(0, 8)}`,
+      caps,
+    );
+    return c;
+  };
+
+  it('a worker granted a real harness never receives a sensitive task; a fake-granted worker does', async () => {
     const p = await projectWithBudget(env, 'wp06-lease');
     const sensitive = await createTask(env, p, 'wp06 sensitive', { riskClass: 'high' });
     const plain = await createTask(env, p, 'wp06 plain');
-    const enroll = async (caps: Record<string, unknown>) => {
-      const c = new WorkerGatewayClient(env.baseUrl);
-      await c.enroll(await issueToken(env, p), `w-${randomUUID().slice(0, 8)}`, caps);
-      return c;
-    };
-    const real = await enroll({ harness: 'pi' });
-    const undeclared = await enroll({});
+    const real = await enroll(p, 'pi', { harness: 'pi' });
     await tick(env);
     expect((await real.acquire(30, p))?.lease.taskId).toBe(plain);
     expect(await real.acquire(30, p)).toBeNull();
-    expect(await undeclared.acquire(30, p)).toBeNull();
-    const fake = await enroll({ harness: 'fake' });
+    const fake = await enroll(p, 'fake', { harness: 'fake' });
     expect((await fake.acquire(30, p))?.lease.taskId).toBe(sensitive);
+  });
+
+  it('a declaration that differs from the grant is refused at enrollment (403) — also an undeclared one', async () => {
+    const p = await projectWithBudget(env, 'wp06-mismatch');
+    for (const [grant, caps] of [
+      ['fake', { harness: 'pi' }],
+      ['pi', { harness: 'fake' }],
+      ['codex', {}],
+      ['fake', {}],
+    ] as const) {
+      await expect(enroll(p, grant, caps)).rejects.toMatchObject({ status: 403 });
+    }
+  });
+
+  it('a worker whose recorded declaration differs from its grant is refused at lease (42501 → 403)', async () => {
+    const p = await projectWithBudget(env, 'wp06-lease-mismatch');
+    await createTask(env, p, 'wp06 plain');
+    const c = await enroll(p, 'pi', { harness: 'pi' });
+    await tick(env);
+    // simulate a tampered record: the declaration now claims fake while the grant stays pi
+    await adminQuery(
+      env.api.db,
+      `UPDATE jinxed.workers SET capabilities = '{"harness":"fake"}'::jsonb
+        WHERE capabilities ->> 'harness' = 'pi' AND harness = 'pi'`,
+    );
+    await expect(c.acquire(30, p)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('a real-harness worker is kept from the Primary orchestration request (sensitive role)', async () => {
+    const p = await orchestratedProject(env, 'wp06-primary-lease', { profile: fakeProfile });
+    const r = await env.api
+      .as('alice')
+      .post(
+        `/api/v1/projects/${p}/orchestration/requests`,
+        { title: 'plan this', goal: 'plan this', budget: { tokens: 20_000, costMicros: 0 } },
+        { 'idempotency-key': randomUUID() },
+      );
+    expect(r.statusCode, r.body).toBe(201);
+    const real = await enroll(p, 'claude-code', { harness: 'claude-code' });
+    await tick(env);
+    expect(await real.acquire(30, p)).toBeNull();
+    const fake = await enroll(p, 'fake', { harness: 'fake' });
+    expect((await fake.acquire(30, p))?.lease.taskId).toBe(r.json().taskId);
+  });
+
+  it('only fake and the three adapters can be granted; the grant is audited on the token', async () => {
+    const p = await projectWithBudget(env, 'wp06-grant');
+    const bad = await env.api
+      .as('alice')
+      .post(`/api/v1/projects/${p}/worker-enrollment-tokens`, {
+        sandboxTier: 'container',
+        harness: 'gpt',
+      });
+    expect(bad.statusCode).toBe(400);
+    const ok = await env.api
+      .as('alice')
+      .post(`/api/v1/projects/${p}/worker-enrollment-tokens`, {
+        sandboxTier: 'container',
+        harness: 'codex',
+      });
+    expect(ok.statusCode, ok.body).toBe(201);
+    expect(ok.json().harness).toBe('codex');
+    const audit = await adminQuery<{ details: { harness?: string } }>(
+      env.api.db,
+      `SELECT details FROM jinxed.project_audit_events
+        WHERE action = 'project.workers.enrollment_token_create' AND resource_id = $1`,
+      [ok.json().id],
+    );
+    expect(audit[0]?.details.harness).toBe('codex');
   });
 });
