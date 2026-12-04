@@ -209,6 +209,13 @@ Commits `69a12f2`, `5cec64a`, `cf588a3`, `39f9250`, `b444e77` and the docs/evide
 | MINOR 7 — encodings and chunk-split values                                                               | `Redactor`: raw, JSON, URL (both cases), hex (both cases), base64 (3 alignments), base64url; `StreamScrubber` rolling buffer for streamed text; key prefix at clip boundary masked. Residual risk documented (ADR-0022 gap 3)                                                                                                                                                                                                                             | contract suite › `leak-encoded`, `leak-split`; `native.test.ts` › Redactor / StreamScrubber                                                                                                                                           |
 | MINOR 8 — orphaned session trees; Pi key name in the live suite                                          | owner record per session tree; `reapOrphans` removes only provably dead owners (`ownerLiveness`), once per adapter before its first session; `JINXED_LIVE_PI_KEY_ENV` (ANTHROPIC_API_KEY default / OPENAI_API_KEY), validated by the preflight, runbook updated                                                                                                                                                                                           | `native.test.ts` › orphan reaping; contract suite (pi) › configurable key variable; `live-harness-preflight.test.ts`                                                                                                                  |
 
+ci:check after round 1: `pnpm ci:check` **exit 0** at `03e29e2` (clean tree, dev DB `jinxed` migrated to 0020), report
+`docs/evidence/ci-check-03e29e2813d0.json` (+ `smoke-dist-03e29e2813d0.json`, `audit-verify-03e29e2813d0.json`; unit
+789, contracts 171, integration 115, isolation 65, security 166, adversarial 29, chaos 8; load/e2e/live NOT_RUN).
+Live preflight at the same commit: BLOCKED (`docs/evidence/live-g06-preflight-03e29e2813d0.json`). A first run at
+`a836502` failed one security invariant (`no-real-integrations`: the reviewed adapter file list lacked the new
+`redact.ts`); fixed in `03e29e2`.
+
 Not done / limits (honest): the live suite still cannot run (G06 BLOCKED); redaction does not detect compression,
 line-wrapped base64, base32 or paraphrase; reaping applies only to trees created by this code (older trees have no
 owner record and are kept); no production worker wiring of a native adapter exists yet (gap 2), so the worker-side

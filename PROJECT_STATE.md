@@ -44,7 +44,8 @@ Last updated: 2026-12-04 (WP-06 REVIEW after round-1 fixes, G06 live BLOCKED; WP
   truth for gate + provenance (MAJOR 3); Claude init gating, per-adapter session id patterns, launch allowlists,
   orphan session-tree reaping, `JINXED_LIVE_PI_KEY_ENV` (MINOR 4–8). Dev DB `jinxed` migrated to 0020 (0018/0019
   unchanged, no recreate). Live harness `tests/live` + `scripts/live-preflight.mjs` stays BLOCKED. Gaps: ADR-0022 ›
-  Accepted gaps 1–8, 10 (gap 9 closed). Next: independent WP-06 re-review, then WP-08.
+  Accepted gaps 1–8, 10 (gap 9 closed). ci:check exit 0 at `03e29e2`
+  (`docs/evidence/ci-check-03e29e2813d0.json`). Next: independent WP-06 re-review, then WP-08.
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
