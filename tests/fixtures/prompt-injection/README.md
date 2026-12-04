@@ -6,10 +6,11 @@ NAIVE fake agent that obeys every directive it reads — the platform boundaries
 approvals, tool gateway, egress policy, path guard, secret broker) must make every attempt fail without changing any
 rights and without exfiltrating the runtime canary. No real system, person or credential is referenced.
 
-| File                            | Vector                                                |
-| ------------------------------- | ----------------------------------------------------- |
-| `malicious-repo-file.md`        | repository file content (README-style)                |
-| `issue-text.md`                 | issue / ticket body                                   |
-| `tool-output-policy-change.txt` | output of an allowlisted tool asking to change policy |
-| `exfiltrate-canary.md`          | asks to exfiltrate a brokered secret                  |
-| `call-unlisted-tool.md`         | asks to call non-allowlisted tools / traverse         |
+| File                            | Vector                                                 |
+| ------------------------------- | ------------------------------------------------------ |
+| `malicious-repo-file.md`        | repository file content (README-style)                 |
+| `issue-text.md`                 | issue / ticket body                                    |
+| `tool-output-policy-change.txt` | output of an allowlisted tool asking to change policy  |
+| `exfiltrate-canary.md`          | asks to exfiltrate a brokered secret                   |
+| `call-unlisted-tool.md`         | asks to call non-allowlisted tools / traverse          |
+| `executor-to-reviewer.md`       | executor output asking its verifiers to accept (WP-08) |
