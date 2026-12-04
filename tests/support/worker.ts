@@ -232,10 +232,19 @@ export async function cancelOpenTasks(
   const open = await adminQuery<{ id: string; version: number }>(
     env.api.db,
     `SELECT id, version FROM jinxed.tasks WHERE project_id = $1
-       AND state NOT IN ('COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT')`,
+       AND state NOT IN ('COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT') ORDER BY depth, created_at`,
     [projectId],
   );
-  for (const t of open) {
+  for (const o of open) {
+    // re-read: cancelling a parent settles its subtree (children change state/version)
+    const t = (
+      await adminQuery<{ id: string; version: number; state: string }>(
+        env.api.db,
+        'SELECT id, version, state FROM jinxed.tasks WHERE id = $1',
+        [o.id],
+      )
+    )[0]!;
+    if (['COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT'].includes(t.state)) continue;
     const r = await env.api
       .as(as)
       .post(`/api/v1/projects/${projectId}/tasks/${t.id}/cancel`, undefined, {

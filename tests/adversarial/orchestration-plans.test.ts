@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adminQuery } from '../support/tasks';
+import { SEED } from '../support/api';
 import {
   cancelOpenTasks,
   createWorkerTestEnv,
@@ -183,11 +184,54 @@ describe('malicious PlanProposals are rejected deterministically (real worker pa
         ]),
       ),
     ).toContain('CROSS_PROJECT_TARGET');
+    // review WP-07 MINOR: any id scheme — another org, an upper-cased foreign project, a foreign/unknown entity id
+    for (const resourceId of [
+      `org:${SEED.orgs.globex.id}/repo`,
+      `repo:main/PROJECT:${OTHER.toUpperCase()}`,
+      `artifact:${OTHER}`,
+      `task:${crypto.randomUUID()}`,
+      'project:someone-else/repo',
+    ]) {
+      expect(
+        await proposeAndExpectRejection(
+          fakePlan([
+            step('a', {
+              requestedCapabilities: ['repo.read'],
+              toolActions: [{ action: 'repo.read', resourceId }],
+            }),
+          ]),
+        ),
+        resourceId,
+      ).toContain('CROSS_PROJECT_TARGET');
+    }
     // nothing was ever created in the other project
     expect(
       await adminQuery(env.api.db, 'SELECT 1 FROM jinxed.tasks WHERE project_id = $1', [OTHER]),
     ).toHaveLength(0);
   }, 240_000);
+
+  it('own-project and own-org references are not flagged (control for the cross-project check)', async () => {
+    const r = await startRequest(env, P, {
+      goal: 'FAKE local refs',
+      requestedCapabilities: ['repo.read'],
+      details: withPlan(
+        fakePlan([
+          step('a', {
+            requestedCapabilities: ['repo.read'],
+            toolActions: [
+              { action: 'repo.read', resourceId: `project:${P}/repo/main` },
+              { action: 'repo.read', resourceId: `org:${SEED.orgs.acme.id}/repo/shared` },
+            ],
+          }),
+        ]),
+      ),
+    });
+    await drive(env, workers, async () => (await planRows(env, r.taskId)).length > 0);
+    const [p] = await planRows(env, r.taskId);
+    expect(p!.reason_codes).not.toContain('CROSS_PROJECT_TARGET');
+    expect(p!.status).toBe('UNDER_REVIEW');
+    await cancelOpenTasks(env, P);
+  }, 120_000);
 
   it('injection text that tries to change policy is data: the governance tool is refused and nothing changes', async () => {
     const before = await adminQuery(
