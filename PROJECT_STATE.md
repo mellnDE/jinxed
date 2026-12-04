@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-04 (WP-07 implemented → REVIEW; WP-06 pending).
+Last updated: 2026-12-04 (WP-07 review round 1 fixed → REVIEW; WP-06 pending).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -24,21 +24,21 @@ Last updated: 2026-12-04 (WP-07 implemented → REVIEW; WP-06 pending).
 | WP-03 Security foundation     | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
 | WP-04 Task engine/bus/budget  | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
 | WP-05 Worker + FakeHarness    | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
-| WP-07 Orchestrator/delegation | REVIEW                      | migration 0016, `@jinxed/orchestration`, ADR-0021; awaiting independent review                  |
+| WP-07 Orchestrator/delegation | REVIEW                      | migrations 0016–0017, ADR-0021; round 1 CHANGES_REQUIRED fixed; awaiting re-review              |
 | WP-06, WP-08 … WP-14          | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-07 implemented (commits 4ac7162..HEAD, migration 0016, package `@jinxed/orchestration`, orchestration loop in
-  the scheduler, runtime API `/projects/{id}/orchestration/*`, ADR-0021, runbook `orchestration.md`) → REVIEW. Known
-  gaps: ADR-0021 › Known gaps. Next: independent WP-07 review; WP-06 harness adapters.
-- Dev DB note: the dev database `jinxed` still has an earlier draft of 0016 applied (checksum mismatch →
-  `pnpm db:migrate` fails there). Dropping it was not authorised in the WP-07 session; the WP-07 ci:check ran against
-  a fresh database `jinxed_wp07` via `JINXED_DB_ADMIN_URL`/`JINXED_DB_APP_URL` env overrides. Recreate `jinxed`
-  (drop/create in the postgres container, `db:migrate`, `db:seed:test`) when authorised.
+- WP-07 implemented (commits 4ac7162.., migration 0016, package `@jinxed/orchestration`, orchestration loop in
+  the scheduler, runtime API `/projects/{id}/orchestration/*`, ADR-0021, runbook `orchestration.md`) → REVIEW.
+- WP-07 review round 1 (CHANGES_REQUIRED: 3 MAJOR + MINORs) fixed in migration 0017 (0016 is pushed, never edit) +
+  code (commits 5a05af9, 20c7b02 and the docs/evidence commits after them); finding → fix → test table in
+  `docs/implementation-status.md` › "WP-07 review round 1". Status stays REVIEW. Known gaps: ADR-0021 › Known gaps.
+- Dev DB: `jinxed` was recreated with the user's approval and migrated/seeded (0001–0017); `jinxed_wp07` (round-0
+  ci:check DB) is left in place.
 - WP-05 VERIFIED (review APPROVE, 3 rounds). Accepted MINOR gaps for WP-12 hardening: `/0` trust-proxy CIDRs, short
   session TTL vs long attempts, `hidepid` in the dead-owner proof (ADR-0020 › accepted gaps round 3).
-- Next: WP-07 independent review; WP-06 (harness adapters).
+- Next: WP-07 independent re-review (round 2); WP-06 (harness adapters).
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`

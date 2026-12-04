@@ -1,6 +1,6 @@
 # ADR-0021 — Project orchestration: Primary/Co instances, validated plans, Co review, delegation
 
-- Status: Accepted (WP-07, REVIEW) · Date: 2026-12-04 · Spec refs: §3, §5, §7, §8.4, §18 WP-07 (G07)
+- Status: Accepted (WP-07, REVIEW; amended by review round 1, migration 0017) · Date: 2026-12-04 · Spec refs: §3, §5, §7, §8.4, §18 WP-07 (G07)
 - Related: ADR-0013 (independent review), ADR-0016 (policy engine), ADR-0018 (zones), ADR-0019 (task engine, budgets),
   ADR-0020 (worker runtime, FakeHarness)
 
@@ -67,15 +67,47 @@ that sees metadata only, and recovery from the database after a crash.
 2. Leases are not routed to the allocated instance: any worker enrolled in the project can lease a materialised
    step (the instance/definition is recorded on the task); only the FakeHarness exists (real harnesses WP-06). The
    instance principal is used for policy evaluation and identity, but the harness runs under the worker's session.
-3. Co review needs at least two enrolled workers per project (zone exclusivity); with one, the plan stays
-   UNDER_REVIEW until `R`'s deadline times it out (tested: the single worker never gets the review).
-4. `capability_status` is always `fake`; no capability test harness (WP-06).
+3. Co review needs an enrolled worker principal that never held a planning attempt of the request (zone
+   exclusivity): at least two workers per project, and one more than the number of distinct workers that planned
+   the request when it was re-planned (questions/rework). Otherwise the plan stays UNDER_REVIEW until `R`'s deadline
+   (tested: the single worker never gets the review).
+4. `capability_status` is `fake` (FakeHarness) or `unverified` (anything else); there is no `tested` status and no
+   capability test harness before WP-06. Rule (round 1): an `unverified` definition only serves steps without
+   requested capabilities, classified public/internal and of risk class low (CAPABILITY_UNVERIFIED otherwise); the
+   DB-side instance creation does not re-check this rule (it does not know the step) — the allocator is the gate.
 5. No human-facing global overview endpoint; the supervisor overview is system-only.
-6. A profile revision change while a request is in flight rejects the proposal (`PROFILE_REVISION_CHANGED`); the
-   request must be re-submitted.
-7. An ESCALATED request can still time out at its deadline before a human decides.
-8. The DB-side quota/DEDICATED re-checks in `agent_instance_allocate` are covered by unit tests of the allocator and
-   the security test's role checks, not by a dedicated concurrent negative test.
+6. (corrected in round 1) A profile revision change while a request is in flight is never "approved through": any
+   open plan of the outdated revision (UNDER_REVIEW, ESCALATED, APPROVED, NEEDS_INPUT) is CANCELLED by the next tick,
+   its Co task cancelled and the request FAILED with `PROFILE_REVISION_CHANGED`; the DB refuses to bind a Co verdict
+   or to move a plan to APPROVED/MATERIALIZED unless its revision is the current valid one and the Co instance is
+   ACTIVE on it (migration 0017). The request must be re-submitted; it is not re-planned automatically, because the
+   request task is bound to the Primary instance of its revision.
+7. An ESCALATED request can still time out at its deadline before a human decides (the sweep then cancels the plan).
+8. (corrected in round 1) Instance quota and DEDICATED exclusivity are enforced on INSERT by the
+   `agent_instances_guard` trigger (per-definition advisory lock, counts after the lock) plus the exclusion
+   constraint `agent_instances_dedicated_one_project` (btree_gist; DEDICATED-vs-DEDICATED across projects, a
+   DEDICATED definition may still serve several roles of one project). Tested with two concurrent transactions
+   (`tests/security/orchestration-review-fixes-db.test.ts`). The quota is a count, not a reservation: a RETIRED
+   instance frees its slot.
+9. (round 1) The cross-project check of resource ids is a plan-validation heuristic: `project:`/`org:` prefixes and
+   every UUID must belong to the own project/org (UUIDs resolved against tasks, attempts, artifacts, artifact
+   versions, contexts and plans of the project). Resource ids are canonical identifiers (no percent-encoding); ids
+   without a UUID or scope prefix (e.g. `repo:main`) are not attributable here. The Action Broker (lease, grants,
+   RLS) remains the authority at execution time.
+10. (round 1) Waiting requests are excluded from the work selection; fairness is per project (round robin by last
+    tick) and per request (least recently processed first). A failing reconciliation backs off exponentially
+    (5 s · 2^(n-1), max 5 min) and fails the request after 5 consecutive failures (`INTERNAL`,
+    `ORCHESTRATION_ITEM_FAILED`, audited). The work state lives in `orchestration_work` (system-only RLS).
+
+## Round 1 amendments (review CHANGES_REQUIRED → fixed)
+
+- Effective classification / risk class = max(request, parent step, step, action) for allocation (trust floor),
+  the policy check and the persisted child; the task engine additionally never lowers a delegated child's risk class.
+- Task guard: only the Primary request may be created outside the system path; its profile revision must equal its
+  instance's; routed roles exist only as plan steps.
+- `orchestration_instances_ensure` cross-checks the binding harness with the assigned definition's harness and
+  replaces an orchestrator instance whose definition was RETIRED; definitions are retired through
+  `agent_definition_retire` (org owner/admin, If-Match, audited `organization.agents.retire`).
 
 ## Consequences
 
