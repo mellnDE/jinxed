@@ -22,6 +22,7 @@ import {
   newTask,
   setBudget,
 } from '../support/tasks';
+import { driveVerification, executeWithOutput } from '../support/verification';
 
 // WP-04 / G04 on the real Postgres: deterministic lifecycle, DAG, retries, failure taxonomy, delegation quotas,
 // deadlines, lease expiry + fencing, cancellation. (Bus/relay/consumer: tests/integration/bus.test.ts and chaos.)
@@ -29,11 +30,14 @@ let api: TestApi;
 let pool: pg.Pool;
 let agent: string;
 let agent2: string;
+/** WP-08: independent in-process reviewers (blind; adversarial + arbiter) — never the executor. */
+let reviewers: string[];
 beforeAll(async () => {
   api = await createTestApi();
   pool = api.db.appPool;
   agent = await createAgent(api.db, 'exec');
   agent2 = await createAgent(api.db, 'exec2');
+  reviewers = [await createAgent(api.db, 'blind'), await createAgent(api.db, 'adversarial')];
 });
 afterAll(async () => {
   await api?.close();
@@ -59,16 +63,14 @@ describe('G04: a deterministic task runs end-to-end without any LLM', () => {
     const lease = (await acquire(pid, agent))!;
     expect(lease.taskId).toBe(t.id);
     expect(lease.fencingToken).toBe('1');
-    await inScope(pool, agent, pid, (s) => engine.start(s, lease));
-    await inScope(pool, agent, pid, (s) => engine.heartbeat(s, lease, 60));
-    const rep = await inScope(pool, agent, pid, (s) =>
-      engine.reportSuccess(s, lease, { output: { summary: 'done' }, criteria: [true, true] }),
-    );
-    expect(rep.status).toBe('applied');
+    await executeWithOutput(api, engine, agent, pid, lease);
+    expect(await state(pid, t.id)).toBe('VERIFYING');
+    // WP-08: the executor's self-report never completes the task; the engine tick leaves it VERIFYING
     const r = await tick(pid);
-    expect(r.verified).toBe(1);
-    expect(r.completed).toBe(1);
-    expect(await state(pid, t.id)).toBe('COMPLETED');
+    expect([r.verified, r.completed]).toEqual([0, 0]);
+    expect(await state(pid, t.id)).toBe('VERIFYING');
+    // independent verification (blind → lock → adversarial → Co arbitration) accepts it
+    expect(await driveVerification(api, engine, pid, t.id, reviewers)).toBe('COMPLETED');
 
     const hist = await adminQuery<{ from_state: string | null; to_state: string }>(
       api.db,
@@ -281,9 +283,14 @@ describe('G04: retry limit, backoff and failure taxonomy', () => {
     for (let round = 1; round <= 2; round++) {
       const l = await runAttempt(pid, t.id);
       await inScope(pool, agent, pid, (s) =>
-        engine.reportSuccess(s, l, { output: {}, criteria: [true, false] }),
+        engine.reportSuccess(s, l, { output: {}, criteria: [true, true] }),
       );
-      await tick(pid);
+      // the self-report claims every criterion; the independent review finds no evidence (no candidate artifact)
+      // → claims unsupported → gates fail → CHANGES_REQUESTED, then FAILED after the round limit
+      const st = await driveVerification(api, engine, pid, t.id, reviewers);
+      if (round === 1)
+        expect(['READY', 'QUEUED']).toContain(st); // rework (promoted by the next tick)
+      else expect(st).toBe('FAILED');
     }
     const ft = await inScope(pool, ALICE, pid, (s) => requireTask(s, t.id));
     expect([ft.state, ft.failure_kind]).toEqual(['FAILED', 'VERIFICATION_FAILED']);

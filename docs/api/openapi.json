@@ -15083,6 +15083,10 @@
                         ]
                       }
                     ]
+                  },
+                  "modelFamily": {
+                    "pattern": "^[a-z0-9][a-z0-9:._-]{0,62}$",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -18053,6 +18057,2464 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/verification/runs": {
+      "get": {
+        "summary": "Verification runs of the project (newest first, at most 200), optionally of one subject task. A pending blind reviewer sees nothing of its subject.",
+        "tags": [
+          "verification"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "taskId",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "subjectTaskId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "round": {
+                            "type": "integer"
+                          },
+                          "profile": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "anyOf": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ACCEPTED"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "CHANGES_REQUESTED"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "REJECTED"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "BLOCKED"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "HUMAN_ESCALATION"
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                  null
+                                ]
+                              }
+                            ]
+                          },
+                          "reasonCodes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "inputHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "criteriaHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "snapshotHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "policyRevision": {
+                            "type": "string"
+                          },
+                          "requiresRunner": {
+                            "type": "boolean"
+                          },
+                          "requiresFamilySeparation": {
+                            "type": "boolean"
+                          },
+                          "requiresHuman": {
+                            "type": "boolean"
+                          },
+                          "testBaselineId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "testBaselineHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "candidateDigest": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "candidateFake": {
+                            "type": "boolean",
+                            "nullable": true
+                          },
+                          "bundleHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "gates": {
+                            "type": "object",
+                            "properties": {
+                              "blindLocked": {
+                                "type": "boolean"
+                              },
+                              "adversarialReviewed": {
+                                "type": "boolean"
+                              },
+                              "runnerPassed": {
+                                "type": "boolean"
+                              },
+                              "claimsSupported": {
+                                "type": "boolean"
+                              },
+                              "familySeparated": {
+                                "type": "boolean"
+                              },
+                              "policyCurrent": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "blindLocked",
+                              "adversarialReviewed",
+                              "runnerPassed",
+                              "claimsSupported",
+                              "familySeparated",
+                              "policyCurrent"
+                            ],
+                            "nullable": true
+                          },
+                          "gatesPassed": {
+                            "type": "boolean",
+                            "nullable": true
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "subjectTaskId",
+                          "round",
+                          "profile",
+                          "status",
+                          "outcome",
+                          "reasonCodes",
+                          "inputHash",
+                          "criteriaHash",
+                          "snapshotHash",
+                          "policyRevision",
+                          "requiresRunner",
+                          "requiresFamilySeparation",
+                          "requiresHuman",
+                          "testBaselineId",
+                          "testBaselineHash",
+                          "candidateDigest",
+                          "candidateFake",
+                          "bundleHash",
+                          "gates",
+                          "gatesPassed",
+                          "version",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/runs/{runId}": {
+      "get": {
+        "summary": "One verification run with its reviews (no report bodies) and arbitration decisions",
+        "tags": [
+          "verification"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "runId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "subjectTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "round": {
+                      "type": "integer"
+                    },
+                    "profile": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ACCEPTED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "CHANGES_REQUESTED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "REJECTED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "BLOCKED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "HUMAN_ESCALATION"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    },
+                    "reasonCodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "inputHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "criteriaHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "snapshotHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "policyRevision": {
+                      "type": "string"
+                    },
+                    "requiresRunner": {
+                      "type": "boolean"
+                    },
+                    "requiresFamilySeparation": {
+                      "type": "boolean"
+                    },
+                    "requiresHuman": {
+                      "type": "boolean"
+                    },
+                    "testBaselineId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "testBaselineHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "candidateDigest": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "candidateFake": {
+                      "type": "boolean",
+                      "nullable": true
+                    },
+                    "bundleHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "gates": {
+                      "type": "object",
+                      "properties": {
+                        "blindLocked": {
+                          "type": "boolean"
+                        },
+                        "adversarialReviewed": {
+                          "type": "boolean"
+                        },
+                        "runnerPassed": {
+                          "type": "boolean"
+                        },
+                        "claimsSupported": {
+                          "type": "boolean"
+                        },
+                        "familySeparated": {
+                          "type": "boolean"
+                        },
+                        "policyCurrent": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "blindLocked",
+                        "adversarialReviewed",
+                        "runnerPassed",
+                        "claimsSupported",
+                        "familySeparated",
+                        "policyCurrent"
+                      ],
+                      "nullable": true
+                    },
+                    "gatesPassed": {
+                      "type": "boolean",
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "lockHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reviews": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "reviewerPrincipalId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "taskId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "reportHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "fake": {
+                            "type": "boolean",
+                            "nullable": true
+                          },
+                          "reasonCodes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "status",
+                          "reviewerPrincipalId",
+                          "taskId",
+                          "reportHash",
+                          "fake",
+                          "reasonCodes",
+                          "version",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "decision": {
+                            "type": "string"
+                          },
+                          "bundleHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "reasonCodes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "comment": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "decidedBy": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "source",
+                          "decision",
+                          "bundleHash",
+                          "reasonCodes",
+                          "comment",
+                          "decidedBy",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "subjectTaskId",
+                    "round",
+                    "profile",
+                    "status",
+                    "outcome",
+                    "reasonCodes",
+                    "inputHash",
+                    "criteriaHash",
+                    "snapshotHash",
+                    "policyRevision",
+                    "requiresRunner",
+                    "requiresFamilySeparation",
+                    "requiresHuman",
+                    "testBaselineId",
+                    "testBaselineHash",
+                    "candidateDigest",
+                    "candidateFake",
+                    "bundleHash",
+                    "gates",
+                    "gatesPassed",
+                    "version",
+                    "createdAt",
+                    "lockHash",
+                    "reviews",
+                    "decisions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/runs/{runId}/claims": {
+      "get": {
+        "summary": "Claims of a run (one per acceptance criterion; status derived from evidence only)",
+        "tags": [
+          "verification"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "runId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "runId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "candidateDigest": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "criterion": {
+                            "type": "integer"
+                          },
+                          "statement": {
+                            "type": "string"
+                          },
+                          "claimType": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "proposed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "supported"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "contradicted"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "insufficient"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "verified"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "superseded"
+                                ]
+                              }
+                            ]
+                          },
+                          "evidenceIds": {
+                            "type": "array",
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            }
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "runId",
+                          "candidateDigest",
+                          "criterion",
+                          "statement",
+                          "claimType",
+                          "source",
+                          "status",
+                          "evidenceIds",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/runs/{runId}/evidence": {
+      "get": {
+        "summary": "Evidence of a run (runner reports and hash-checked candidate artifacts; fake marked)",
+        "tags": [
+          "verification"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "runId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "runId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "source"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "code_reference"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "test_result"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "build_artifact"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "scan_result"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "runtime_observation"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "human_confirmation"
+                                ]
+                              }
+                            ]
+                          },
+                          "candidateDigest": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "runnerReportId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "artifactVersionId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "contentHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "retrievalMethod": {
+                            "type": "string"
+                          },
+                          "producer": {
+                            "type": "string"
+                          },
+                          "fake": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "runId",
+                          "type",
+                          "candidateDigest",
+                          "runnerReportId",
+                          "artifactVersionId",
+                          "contentHash",
+                          "retrievalMethod",
+                          "producer",
+                          "fake",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/runs/{runId}/reviewers": {
+      "post": {
+        "summary": "Assign a HUMAN blind reviewer (owner/admin). Refused when the blind phase is closed or the reviewer is contaminated (saw the execution, executed, or reviewed it in another zone).",
+        "tags": [
+          "verification"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "reviewerId": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reviewerId"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "runId",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reviewId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "runId": {
+                      "format": "uuid",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reviewId",
+                    "runId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/reviews/{reviewId}/brief": {
+      "get": {
+        "summary": "The blind brief of a review assigned to the caller: the frozen snapshot only (input, criteria, baseline checks). Anyone else: 404.",
+        "tags": [
+          "verification"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "reviewId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reviewId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "runId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "snapshot": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "snapshotHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "reviewId",
+                    "runId",
+                    "status",
+                    "snapshot",
+                    "snapshotHash",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/reviews/{reviewId}/report": {
+      "post": {
+        "summary": "Submit the blind report of a review assigned to the caller (If-Match: review version). It is bound to the snapshot hash; the platform locks it before any execution output is reviewed and re-checks contamination at the lock.",
+        "tags": [
+          "verification"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "schemaVersion": {
+                    "type": "number",
+                    "enum": [
+                      1
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "blind_review"
+                    ]
+                  },
+                  "runId": {
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                    "type": "string"
+                  },
+                  "snapshotHash": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "criteriaChecks": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "criterion": {
+                          "minimum": 0,
+                          "maximum": 49,
+                          "type": "integer"
+                        },
+                        "check": {
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "criterion",
+                        "check"
+                      ]
+                    }
+                  },
+                  "counterexamples": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "maxLength": 2000,
+                      "type": "string"
+                    }
+                  },
+                  "testPlan": {
+                    "maxLength": 4000,
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "CHECKS_READY"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "CANNOT_VERIFY"
+                        ]
+                      }
+                    ]
+                  },
+                  "reasonCodes": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "schemaVersion",
+                  "kind",
+                  "runId",
+                  "snapshotHash",
+                  "criteriaChecks",
+                  "counterexamples",
+                  "testPlan",
+                  "verdict",
+                  "reasonCodes"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "reviewId",
+            "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reviewId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "reviewId",
+                    "status",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/runs/{runId}/decision": {
+      "post": {
+        "summary": "Decide an ESCALATED run (human project owner/admin, If-Match: run version, bound to the bundle hash). ACCEPT needs passed gates; a reviewer of the run can never decide it (no self-approval).",
+        "tags": [
+          "verification"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ACCEPT"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "CHANGES_REQUESTED"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "REJECT"
+                        ]
+                      }
+                    ]
+                  },
+                  "bundleHash": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "comment": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "bundleHash"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "runId",
+            "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "subjectTaskId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "round": {
+                      "type": "integer"
+                    },
+                    "profile": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ACCEPTED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "CHANGES_REQUESTED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "REJECTED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "BLOCKED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "HUMAN_ESCALATION"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    },
+                    "reasonCodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "inputHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "criteriaHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "snapshotHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "policyRevision": {
+                      "type": "string"
+                    },
+                    "requiresRunner": {
+                      "type": "boolean"
+                    },
+                    "requiresFamilySeparation": {
+                      "type": "boolean"
+                    },
+                    "requiresHuman": {
+                      "type": "boolean"
+                    },
+                    "testBaselineId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "testBaselineHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "candidateDigest": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "candidateFake": {
+                      "type": "boolean",
+                      "nullable": true
+                    },
+                    "bundleHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "gates": {
+                      "type": "object",
+                      "properties": {
+                        "blindLocked": {
+                          "type": "boolean"
+                        },
+                        "adversarialReviewed": {
+                          "type": "boolean"
+                        },
+                        "runnerPassed": {
+                          "type": "boolean"
+                        },
+                        "claimsSupported": {
+                          "type": "boolean"
+                        },
+                        "familySeparated": {
+                          "type": "boolean"
+                        },
+                        "policyCurrent": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "blindLocked",
+                        "adversarialReviewed",
+                        "runnerPassed",
+                        "claimsSupported",
+                        "familySeparated",
+                        "policyCurrent"
+                      ],
+                      "nullable": true
+                    },
+                    "gatesPassed": {
+                      "type": "boolean",
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "subjectTaskId",
+                    "round",
+                    "profile",
+                    "status",
+                    "outcome",
+                    "reasonCodes",
+                    "inputHash",
+                    "criteriaHash",
+                    "snapshotHash",
+                    "policyRevision",
+                    "requiresRunner",
+                    "requiresFamilySeparation",
+                    "requiresHuman",
+                    "testBaselineId",
+                    "testBaselineHash",
+                    "candidateDigest",
+                    "candidateFake",
+                    "bundleHash",
+                    "gates",
+                    "gatesPassed",
+                    "version",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/verification/test-baselines": {
+      "post": {
+        "summary": "Register a new immutable test baseline version (owner/admin): deterministic checks (argv, no shell), protected files and a digest-pinned runner image. Runs freeze the latest version at creation.",
+        "tags": [
+          "verification"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "checks": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "build"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "lint"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "test"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "security"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "license"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "policy"
+                              ]
+                            }
+                          ]
+                        },
+                        "argv": {
+                          "minItems": 1,
+                          "maxItems": 32,
+                          "type": "array",
+                          "items": {
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "kind",
+                        "argv"
+                      ]
+                    }
+                  },
+                  "files": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63}){0,3}$",
+                          "maxLength": 260,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "contentBase64": {
+                          "maxLength": 700000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "sha256",
+                        "contentBase64"
+                      ]
+                    }
+                  },
+                  "runnerImage": {
+                    "pattern": "^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$",
+                    "maxLength": 300,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "checks",
+                  "files",
+                  "runnerImage"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "baselineHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "runnerImage": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "argv": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "kind",
+                          "argv"
+                        ]
+                      }
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256"
+                        ]
+                      }
+                    },
+                    "createdBy": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "baselineHash",
+                    "runnerImage",
+                    "checks",
+                    "files",
+                    "createdBy",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Test baseline versions of the project (newest first, at most 50; file contents omitted)",
+        "tags": [
+          "verification"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "baselineHash": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "runnerImage": {
+                            "type": "string"
+                          },
+                          "checks": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "argv": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "kind",
+                                "argv"
+                              ]
+                            }
+                          },
+                          "files": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "pattern": "^[0-9a-f]{64}$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "path",
+                                "sha256"
+                              ]
+                            }
+                          },
+                          "createdBy": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "baselineHash",
+                          "runnerImage",
+                          "checks",
+                          "files",
+                          "createdBy",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/worker/enroll": {
       "post": {
         "summary": "Redeem a one-time enrollment token (issued by a project owner/admin) for a worker identity + short-lived session. Every refusal is the same 403.",
@@ -18554,6 +21016,18 @@
                               "enum": [
                                 "B_BLIND"
                               ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "C_ADVERSARIAL"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "D_ARBITRATION"
+                              ]
                             }
                           ]
                         },
@@ -19030,6 +21504,155 @@
                     "ref",
                     "state",
                     "sha256"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/leases/artifacts/read": {
+      "post": {
+        "summary": "WP-08: read ONE candidate artifact of the attempt's verification run — zone C/D attempts after the blind lock only. Anything else (zone A/B, before the lock, foreign or guessed refs) is an identical 404.",
+        "tags": [
+          "worker-protocol"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "lease": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "attemptId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "fencingToken": {
+                        "pattern": "^[1-9][0-9]{0,17}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "taskId",
+                      "attemptId",
+                      "fencingToken"
+                    ]
+                  },
+                  "ref": {
+                    "pattern": "^artifact:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "lease",
+                  "ref"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "ref": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "mimeType": {
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "contentBase64": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref",
+                    "name",
+                    "mimeType",
+                    "sha256",
+                    "contentBase64"
                   ]
                 }
               }

@@ -45,6 +45,8 @@ beforeAll(async () => {
   workers = [
     await startWorker(env, await issueToken(env, P), { name: 'chaos-1' }),
     await startWorker(env, await issueToken(env, P), { name: 'chaos-2' }),
+    // WP-08: every child is independently verified (blind ≠ executor ≠ adversarial/arbiter) — three principals
+    await startWorker(env, await issueToken(env, P), { name: 'chaos-3' }),
   ];
   childEnv = { PATH: process.env.PATH, NODE_OPTIONS: '', JX_CHAOS_DB_URL: env.api.db.appUrl };
 }, 180_000);

@@ -117,6 +117,7 @@ export class TrustedRunner {
     return withScope(this.o.pool, this.#scope(organizationId, projectId), async (q) => {
       const r = await q.query<{
         candidate_digest: string | null;
+        candidate_attempt_id: string | null;
         test_baseline_hash: string | null;
         candidate: {
           artifacts?: { ref: string; versionId: string; sha256: string; name: string }[];
@@ -127,7 +128,7 @@ export class TrustedRunner {
         runner_image: string;
         recomputed: string;
       }>(
-        `SELECT v.candidate_digest, v.test_baseline_hash, v.candidate, v.status, b.checks, b.files, b.runner_image,
+        `SELECT v.candidate_digest, v.candidate_attempt_id, v.test_baseline_hash, v.candidate, v.status, b.checks, b.files, b.runner_image,
            jinxed.test_baseline_digest(b.checks, b.files, b.runner_image) AS recomputed
          FROM jinxed.verification_runs v JOIN jinxed.test_baselines b ON b.id = v.test_baseline_id
          WHERE v.organization_id = $1 AND v.project_id = $2 AND v.id = $3`,
@@ -148,8 +149,8 @@ export class TrustedRunner {
         o_state: string;
       }>(
         `SELECT o_version_id, o_sha256, o_object_key, o_state
-         FROM jinxed.verification_artifact_objects($1, $2, $3::uuid[])`,
-        [organizationId, projectId, arts.map((a) => a.versionId)],
+         FROM jinxed.verification_artifact_objects($1, $2, $3, $4::uuid[])`,
+        [organizationId, projectId, row.candidate_attempt_id, arts.map((a) => a.versionId)],
       );
       const byId = new Map(objs.rows.map((o) => [o.o_version_id, o]));
       const done = await q.query<{ check_name: string }>(

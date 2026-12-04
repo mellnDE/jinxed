@@ -11,6 +11,8 @@ import {
   issueToken,
   projectWithBudget,
   runningSandboxes,
+  settleVerification,
+  startReviewers,
   startWorker,
   taskRow,
   tick,
@@ -376,6 +378,12 @@ describe('cancellation propagation and stale fencing', () => {
     const old = (await a.client.acquire(5, P1))!;
     expect(old.lease.taskId).toBe(id);
     await a.client.start(old.lease);
+    // WP-08: an independent reviewer takes the subject's blind review (frozen snapshot only) meanwhile
+    const [rev, rev2] = await startReviewers(env, P1);
+    await tick(env);
+    const blind = await rev!.agent.runOnce();
+    expect(blind?.taskId).toBeDefined();
+    expect(blind!.taskId).not.toBe(id);
     await new Promise((r) => setTimeout(r, 5_500)); // lease expires
     await tick(env); // LEASE_LOST → fenced (epoch bump) → retry
     const fresh = await waitFor(async () => b.client.acquire(30, P1), 20_000, 250);
@@ -419,8 +427,7 @@ describe('cancellation propagation and stale fencing', () => {
     ).toBeGreaterThanOrEqual(4);
     const done = await b.agent.process(fresh);
     expect(done).toMatchObject({ status: 'reported', reportedOutcome: 'succeeded' });
-    await tick(env);
-    expect((await taskRow(env, id)).state).toBe('COMPLETED');
+    expect((await settleVerification(env, id, [rev!, rev2!])).state).toBe('COMPLETED');
   }, 90_000);
 });
 

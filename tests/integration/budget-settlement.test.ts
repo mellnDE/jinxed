@@ -28,6 +28,7 @@ import {
   newTask,
   testBus,
 } from '../support/tasks';
+import { driveVerification, driveVerificationAll, uploadOutput } from '../support/verification';
 
 // WP-04 review round 1: BLOCKER 1 (root budget overspent through an optional child), MINOR 3 (cost limit), MINOR 4
 // (concurrent ticks), MINOR 5 (FAILED/TIMED_OUT settle their budget), MAJOR 2c resilience (one bad task never blocks
@@ -36,12 +37,22 @@ let api: TestApi;
 let pool: pg.Pool;
 let agent: string;
 let agent2: string;
+/** WP-08: independent in-process reviewers (completion needs an accepted verification run). */
+let reviewers: string[];
 beforeAll(async () => {
   api = await createTestApi();
   pool = api.db.appPool;
   agent = await createAgent(api.db, 'settle');
   agent2 = await createAgent(api.db, 'settle2');
+  reviewers = [await createAgent(api.db, 'blind'), await createAgent(api.db, 'adversarial')];
 }, 60_000);
+/** Reports success with one real output artifact of the attempt (the evidence an adversarial reviewer can cite). */
+const succeed = async (pid: string, who: string, l: Lease) => {
+  const ref = await uploadOutput(api, who, pid, l);
+  return inScope(pool, who, pid, (s) =>
+    engine.reportSuccess(s, l, { output: { artifacts: [ref] }, criteria: [true, true] }),
+  );
+};
 afterAll(async () => {
   await api?.close();
 });
@@ -133,15 +144,14 @@ describe('BLOCKER 1: completing a parent settles its optional children before it
         attemptId: cl.attemptId,
       }),
     );
-    // the parent runs, spends 100 and succeeds; the tick verifies and completes it
+    // the parent runs, spends 100 and succeeds; independent verification accepts it and the tick completes it (the
+    // review tasks get small budgets from the root's free 400 and return them unspent)
     const pl = await lease(pid, agent, parent.id);
     await spend(pid, agent, pl, parent, 100);
-    await inScope(pool, agent, pid, (s) =>
-      engine.reportSuccess(s, pl, { output: {}, criteria: [true, true] }),
-    );
-    const r = await tick(pid);
-    expect(r.completed).toBe(1);
-    expect((await task(pid, parent.id)).state).toBe('COMPLETED');
+    await succeed(pid, agent, pl);
+    expect(
+      await driveVerification(api, engine, pid, parent.id, reviewers, { reviewBudgetTokens: 100 }),
+    ).toBe('COMPLETED');
     // the optional child was cancelled and fenced, its reservation released, its budget closed …
     const c = await task(pid, child.id);
     expect(c.state).toBe('CANCELLED');
@@ -489,21 +499,28 @@ describe('MINOR 4 + MAJOR 2c: concurrent ticks and a poisoned task never break t
       exp.push((await inScope(pool, ALICE, pid, (s) => engine.createTask(s, newTask(`e${i}`)))).id);
     }
     await tick(pid); // all QUEUED
-    // 2 leases that will expire (step 1), 8 reported results (step 4), then 4 READY tasks (step 3)
+    // 2 leases that will expire (step 1), 8 accepted results (step 4), then 4 READY tasks (step 3)
+    for (const id of ids) await succeed(pid, agent, await lease(pid, agent, id));
+    // WP-08: all 8 are independently verified to ACCEPTED (lockstep), completion is the tick's job
+    expect(
+      await driveVerificationAll(api, engine, pid, ids, reviewers, {
+        until: (st) => st === 'ACCEPTED',
+      }),
+    ).toEqual(ids.map(() => 'ACCEPTED'));
+    const accepted = await adminQuery<{ n: number }>(
+      api.db,
+      `SELECT count(*)::int AS n FROM jinxed.tasks WHERE project_id = $1 AND state = 'ACCEPTED'`,
+      [pid],
+    );
     for (const id of exp) await lease(pid, agent2, id, 1);
-    for (const id of ids) {
-      const l = await lease(pid, agent, id);
-      await inScope(pool, agent, pid, (s) =>
-        engine.reportSuccess(s, l, { output: {}, criteria: [true, true] }),
-      );
-    }
     for (let i = 0; i < 4; i++) {
       await inScope(pool, ALICE, pid, (s) => engine.createTask(s, newTask(`r${i}`)));
     }
     await new Promise((r) => setTimeout(r, 1200));
     const [a, b] = await Promise.all([tick(pid), tick(pid)]);
     expect(a.skipped + b.skipped).toBe(0);
-    expect(a.completed + b.completed).toBe(8);
+    // the 8 subjects + their accepted verification tasks, each exactly once
+    expect(a.completed + b.completed).toBe(accepted[0]!.n);
     expect(a.expiredLeases + b.expiredLeases).toBe(2);
     expect(a.promoted + b.promoted).toBe(4);
     for (const id of ids) expect((await task(pid, id)).state).toBe('COMPLETED');
@@ -516,8 +533,9 @@ describe('MINOR 4 + MAJOR 2c: concurrent ticks and a poisoned task never break t
     expect(dup).toEqual([]);
     const done = await adminQuery<{ n: number }>(
       api.db,
-      `SELECT count(*)::int AS n FROM jinxed.task_transitions WHERE project_id = $1 AND to_state = 'COMPLETED'`,
-      [pid],
+      `SELECT count(*)::int AS n FROM jinxed.task_transitions WHERE project_id = $1 AND to_state = 'COMPLETED'
+         AND task_id = ANY ($2::uuid[])`,
+      [pid, ids],
     );
     expect(done[0]!.n).toBe(8);
   });

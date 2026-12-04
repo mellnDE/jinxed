@@ -222,6 +222,26 @@ export const ACTION_MATRIX = {
     projectRoles: PROJECT_WRITERS,
     blockedWhenReadOnly: true,
   },
+  // WP-08: verification (DB re-checks, migration 0021: reads → RLS project scope + RESTRICTIVE blind isolation;
+  // reviewer assignment / human decisions → jinxed.verification_review_assign / verification_human_decide, human
+  // project_owner/project_admin, no self-approval; blind report submission → jinxed.verification_review_submit, the
+  // assigned human reviewer only; test baselines → insert policy, human project_owner/project_admin).
+  'project.verification.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.verification.manage': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.reviews.submit': {
+    scope: 'project',
+    projectRoles: ALL_PROJECT,
+    blockedWhenReadOnly: true,
+  },
+  'project.test_baselines.write': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
   'organization.agents.read': { scope: 'org', orgRoles: ALL_ORG },
   'organization.agents.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
 } as const satisfies Record<string, Rule>;

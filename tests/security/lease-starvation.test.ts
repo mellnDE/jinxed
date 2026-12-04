@@ -168,7 +168,7 @@ describe('MAJOR 1 repro A: a holder cannot keep its attempt alive on a task it m
 });
 
 describe('MAJOR 1 repro B: RUNNING -> VERIFYING without finishing the attempt frees the max_parallel slot', () => {
-  it('the attempt ends SUCCEEDED with the result; the completed task holds no slot; the next task is leased', async () => {
+  it('the attempt ends SUCCEEDED with the result; the verifying task holds no slot; the next task is leased', async () => {
     const P = await project('Starvation B', 1);
     const holder = await createAgent(api.db, 'verifier');
     const other = await createAgent(api.db, 'next');
@@ -190,7 +190,9 @@ describe('MAJOR 1 repro B: RUNNING -> VERIFYING without finishing the attempt fr
     expect(att).toMatchObject({ status: 'SUCCEEDED', failure_kind: null });
     expect(att!.result).toEqual({ output: {}, criteria: [true, true] });
     await asSystem(pool, P, (s) => engine.tick(s));
-    expect((await inScope(pool, ALICE, P, (s) => requireTask(s, a.id))).state).toBe('COMPLETED');
+    // WP-08: the self-report never completes the task (it awaits independent verification) — but the VERIFYING task
+    // holds no max_parallel slot
+    expect((await inScope(pool, ALICE, P, (s) => requireTask(s, a.id))).state).toBe('VERIFYING');
     expect(await activeCount(P)).toBe(0);
     expect((await acquire(other, P))?.taskId).toBe(b.id);
   });

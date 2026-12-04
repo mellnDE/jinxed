@@ -83,6 +83,10 @@ const PROJECT_EXPECTED: Record<string, ProjectRole[]> = {
   'project.orchestration.request': ['project_owner', 'project_admin', 'operator', 'contributor'],
   'project.orchestration.decide': ['project_owner', 'project_admin'],
   'project.orchestration.answer': ['project_owner', 'project_admin', 'operator', 'contributor'],
+  'project.verification.read': [...PROJECT_ROLES],
+  'project.verification.manage': ['project_owner', 'project_admin'],
+  'project.reviews.submit': [...PROJECT_ROLES],
+  'project.test_baselines.write': ['project_owner', 'project_admin'],
 };
 const ORG_EXPECTED: Record<string, OrgRole[]> = {
   'organization.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],

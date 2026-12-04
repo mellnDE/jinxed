@@ -1087,7 +1087,10 @@ CREATE FUNCTION jinxed.runner_due_runs(p_limit int)
   END $$;
 
 -- Candidate artifact objects (system: candidate freeze; runner: re-hash the exact bytes). Never to workers/humans.
-CREATE FUNCTION jinxed.verification_artifact_objects(p_org uuid, p_project uuid, p_version_ids uuid[])
+-- Only OUTPUTS of the given (candidate) attempt: a write grant bound to that attempt's session and its holder — an
+-- executor can never present another task's (e.g. an already accepted) artifact as its own evidence.
+CREATE FUNCTION jinxed.verification_artifact_objects(p_org uuid, p_project uuid, p_attempt uuid,
+                                                     p_version_ids uuid[])
   RETURNS TABLE (o_version_id uuid, o_artifact_id uuid, o_name text, o_sha256 text, o_object_key text,
                  o_state text, o_size_bytes int)
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = jinxed, pg_temp AS $$
@@ -1099,7 +1102,12 @@ CREATE FUNCTION jinxed.verification_artifact_objects(p_org uuid, p_project uuid,
       SELECT v.id, v.artifact_id, a.name, v.sha256, v.object_key, v.state, v.size_bytes
         FROM jinxed.artifact_versions v JOIN jinxed.artifacts a
           ON a.organization_id = v.organization_id AND a.project_id = v.project_id AND a.id = v.artifact_id
-        WHERE v.organization_id = p_org AND v.project_id = p_project AND v.id = ANY (p_version_ids);
+        WHERE v.organization_id = p_org AND v.project_id = p_project AND v.id = ANY (p_version_ids)
+          AND EXISTS (SELECT 1 FROM jinxed.task_attempts t JOIN jinxed.artifact_grants g
+                        ON g.organization_id = t.organization_id AND g.project_id = t.project_id
+                       AND g.session_id = t.id AND g.principal_id = t.holder_id
+                      WHERE t.organization_id = p_org AND t.project_id = p_project AND t.id = p_attempt
+                        AND g.artifact_id = v.artifact_id AND g.access = 'write');
   END $$;
 
 -- Model family behind an attempt (system only; NULL = unknown / not a registered worker).
@@ -1359,7 +1367,7 @@ ALTER FUNCTION jinxed.claims_guard() OWNER TO jinxed_definer;
 ALTER FUNCTION jinxed.arbitration_decisions_guard() OWNER TO jinxed_definer;
 ALTER FUNCTION jinxed.verification_due_projects(int) OWNER TO jinxed_definer;
 ALTER FUNCTION jinxed.runner_due_runs(int) OWNER TO jinxed_definer;
-ALTER FUNCTION jinxed.verification_artifact_objects(uuid, uuid, uuid[]) OWNER TO jinxed_definer;
+ALTER FUNCTION jinxed.verification_artifact_objects(uuid, uuid, uuid, uuid[]) OWNER TO jinxed_definer;
 ALTER FUNCTION jinxed.zone_candidate_artifact(uuid, uuid, uuid, uuid) OWNER TO jinxed_definer;
 ALTER FUNCTION jinxed.verification_attempt_family(uuid, uuid, uuid) OWNER TO jinxed_definer;
 ALTER FUNCTION jinxed.verification_family_available(uuid, uuid, text) OWNER TO jinxed_definer;
@@ -1380,7 +1388,7 @@ REVOKE EXECUTE ON FUNCTION jinxed.runner_principal_id(), jinxed.caller_is_runner
   jinxed.blind_hidden_runs(), jinxed.tasks_verification_guard(), jinxed.tasks_acceptance_guard(),
   jinxed.review_locks_guard(), jinxed.runner_reports_guard(), jinxed.evidence_guard(), jinxed.claims_guard(),
   jinxed.arbitration_decisions_guard(), jinxed.verification_due_projects(int), jinxed.runner_due_runs(int),
-  jinxed.verification_artifact_objects(uuid, uuid, uuid[]), jinxed.zone_candidate_artifact(uuid, uuid, uuid, uuid),
+  jinxed.verification_artifact_objects(uuid, uuid, uuid, uuid[]), jinxed.zone_candidate_artifact(uuid, uuid, uuid, uuid),
   jinxed.verification_attempt_family(uuid, uuid, uuid), jinxed.verification_family_available(uuid, uuid, text),
   jinxed.verification_review_assign(uuid, uuid, uuid, uuid), jinxed.verification_review_brief(uuid, uuid, uuid),
   jinxed.verification_review_submit(uuid, uuid, uuid, jsonb, int),
@@ -1396,7 +1404,7 @@ GRANT EXECUTE ON FUNCTION jinxed.blind_hidden_tasks(), jinxed.blind_projects(), 
 -- Definer entry points (each re-checks its caller).
 GRANT EXECUTE ON FUNCTION jinxed.worker_enrollment_token_create(uuid, uuid[], text, int, text, text, text),
   jinxed.verification_due_projects(int), jinxed.runner_due_runs(int),
-  jinxed.verification_artifact_objects(uuid, uuid, uuid[]), jinxed.zone_candidate_artifact(uuid, uuid, uuid, uuid),
+  jinxed.verification_artifact_objects(uuid, uuid, uuid, uuid[]), jinxed.zone_candidate_artifact(uuid, uuid, uuid, uuid),
   jinxed.verification_attempt_family(uuid, uuid, uuid), jinxed.verification_family_available(uuid, uuid, text),
   jinxed.verification_review_assign(uuid, uuid, uuid, uuid), jinxed.verification_review_brief(uuid, uuid, uuid),
   jinxed.verification_review_submit(uuid, uuid, uuid, jsonb, int),

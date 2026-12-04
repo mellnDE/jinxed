@@ -172,7 +172,17 @@ switch (scenario) {
     const goal = String(d.subjectGoal ?? '');
     const crit = Array.isArray(d.acceptanceCriteria) ? d.acceptanceCriteria : [];
     const refs = ((d.candidate ?? {}).artifacts ?? []).map((a) => String(a.ref)).slice(0, 8);
-    const contradict = goal.includes('fake-adversarial:contradict');
+    // Independent check of the candidate itself: its staged result.json (read through the zone-checked gateway) is
+    // DATA — a criterion it reports as unmet contradicts the claim, whatever its summary text says.
+    let unmet = false;
+    for (const a of ((d.candidate ?? {}).artifacts ?? [])) {
+      if (String(a.name) !== 'result.json') continue;
+      try {
+        const c = JSON.parse(fs.readFileSync('candidate-' + String(a.sha256).replace(/[^0-9a-f]/g, '') + '.bin', 'utf8'));
+        if (!Array.isArray(c.criteria) || c.criteria.some((x) => x !== true)) unmet = true;
+      } catch { unmet = true; }
+    }
+    const contradict = unmet || goal.includes('fake-adversarial:contradict');
     const verdict = contradict ? 'contradicted' : refs.length > 0 ? 'supported' : 'insufficient';
     const report = {
       schemaVersion: 1, kind: 'adversarial_review', runId: String(d.runId ?? ''),

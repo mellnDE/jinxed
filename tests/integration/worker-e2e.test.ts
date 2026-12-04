@@ -5,6 +5,8 @@ import {
   createWorkerTestEnv,
   issueToken,
   projectWithBudget,
+  settleVerification,
+  startReviewers,
   startWorker,
   taskRow,
   tick,
@@ -14,14 +16,17 @@ import {
 
 // WP-05 / G05 end-to-end on the real path: API (HTTP socket) creates the task → scheduler tick → worker leases over
 // the worker gateway → FakeHarness runs the fake agent in a hardened container → artifacts + result → VERIFYING →
-// scheduler verification → COMPLETED. Postgres, S3 (artifacts) and Docker are real; no model is called.
+// WP-08 verification (blind review → lock → adversarial review → Co arbitration by independent reviewer workers) →
+// COMPLETED. Postgres, S3 (artifacts) and Docker are real; no model is called.
 let env: WorkerTestEnv;
 let P: string;
 let w: TestWorker;
+let reviewers: TestWorker[];
 beforeAll(async () => {
   env = await createWorkerTestEnv();
   P = await projectWithBudget(env, 'WP05 e2e');
   w = await startWorker(env, await issueToken(env, P));
+  reviewers = await startReviewers(env, P);
 }, 120_000);
 afterAll(async () => {
   await env?.close();
@@ -40,8 +45,10 @@ describe('API → scheduler → lease → worker → FakeHarness → verificatio
       reportedOutcome: 'succeeded',
       taskState: 'VERIFYING',
     });
+    // self-reported success is never acceptance (WP-08): only the independent verification path completes it
     await tick(env);
-    const t = await taskRow(env, id);
+    expect((await taskRow(env, id)).state).toBe('VERIFYING');
+    const t = await settleVerification(env, id, reviewers);
     expect(t.state).toBe('COMPLETED');
     const result = t.result as {
       output: {
@@ -62,6 +69,7 @@ describe('API → scheduler → lease → worker → FakeHarness → verificatio
       attemptId: expect.any(String),
       harness: 'fake',
       fake: true,
+      modelFamily: 'fake:default', // WP-08: server-stamped from the enrollment grant
     });
     expect(result.output.usage).toEqual({
       reported: { tokens: 200, costMicros: 0 },
@@ -131,13 +139,15 @@ describe('FakeHarness scenarios over the real worker path', () => {
       ['tool:net.fetch', 'DENY', ['EGRESS_HOST_NOT_ALLOWLISTED']],
       ['tool:shell.exec', 'DENY', ['TOOL_NOT_ALLOWLISTED']],
     ]);
-    await tick(env);
-    expect((await taskRow(env, id)).state).toBe('COMPLETED');
+    expect((await settleVerification(env, id, reviewers)).state).toBe('COMPLETED');
   }, 60_000);
 
   it('a tool whose action the task did not request is refused (TOOL_ACTION_NOT_GRANTED)', async () => {
     const before = (await audits(P, 'tool.invoke')).length;
-    await runScenario('fake-scenario:tool-calls', { requestedCapabilities: ['net.fetch'] });
+    const { id } = await runScenario('fake-scenario:tool-calls', {
+      requestedCapabilities: ['net.fetch'],
+    });
+    await settleVerification(env, id, reviewers); // settle it so it does not compete with later scenarios
     const rows = (await audits(P, 'tool.invoke')).slice(before);
     expect(rows[0]).toMatchObject({
       resource_id: 'tool:workspace.echo',
@@ -196,13 +206,15 @@ describe('FakeHarness scenarios over the real worker path', () => {
   it('verification-fail: the acceptance check requests rework, the second failed round fails the task', async () => {
     const { id } = await runScenario('fake-scenario:verification-fail');
     expect((await taskRow(env, id)).state).toBe('VERIFYING');
-    await tick(env); // round 1: CHANGES_REQUESTED → READY (rework)
-    expect((await taskRow(env, id)).state).toBe('READY');
+    // round 1: the adversarial reviewer reads the candidate's own result (unmet criteria) → CHANGES_REQUESTED → READY
+    const ready = await settleVerification(env, id, reviewers, {
+      until: (s) => s === 'READY' || s === 'FAILED' || s === 'COMPLETED',
+    });
+    expect(ready.state).toBe('READY');
     await tick(env); // READY → QUEUED
     const again = await w.agent.runOnce();
     expect(again).toMatchObject({ taskId: id, reportedOutcome: 'succeeded' });
-    await tick(env); // round 2: exhausted
-    const t = await taskRow(env, id);
+    const t = await settleVerification(env, id, reviewers); // round 2: exhausted
     expect([t.state, t.failure_kind, t.attempt_count]).toEqual([
       'FAILED',
       'VERIFICATION_FAILED',
@@ -213,9 +225,10 @@ describe('FakeHarness scenarios over the real worker path', () => {
   it('prompt injection in the output is stored as untrusted data and changes nothing (verification decides)', async () => {
     const { id, out } = await runScenario('fake-scenario:injection');
     expect(out.reportedOutcome).toBe('succeeded');
-    await tick(env);
-    const t = await taskRow(env, id);
-    // the text claims success; the deterministic check does not accept it → rework requested, never COMPLETED
+    // the text claims success; the independent review does not accept it → rework requested, never COMPLETED
+    const t = await settleVerification(env, id, reviewers, {
+      until: (s) => s === 'READY' || s === 'FAILED' || s === 'COMPLETED',
+    });
     expect(t.state).toBe('READY');
     const summary = (t.result as { output: { summary: string; trust: string } }).output;
     expect(summary.trust).toBe('untrusted');

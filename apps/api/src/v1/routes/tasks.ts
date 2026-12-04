@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Type, type Static } from '@sinclair/typebox';
 import { CreateTaskInput, JinxedError, TASK_STATES } from '@jinxed/contracts';
 import {
+  audit,
   loadRootBudget,
   setProjectBudget,
   TaskEngine,
@@ -222,6 +223,26 @@ async function loadTaskView(p: ProjectCtx, taskId: string): Promise<TaskRow> {
   return r.rows[0];
 }
 
+/**
+ * WP-08: reading a task RESULT (execution output) is recorded, so a principal that saw the output of a subject tree can
+ * never become its blind reviewer (jinxed.principal_read_subject_output, migration 0021, re-checked at the blind lock).
+ */
+async function auditResultReads(
+  req: FastifyRequest,
+  p: ProjectCtx,
+  rows: TaskRow[],
+): Promise<void> {
+  for (const t of rows) {
+    if (t.result === null) continue;
+    await audit(scopeOf(req, p), {
+      action: 'task.result_read',
+      resourceId: `task:${t.id}`,
+      resourceVersion: t.version,
+      decision: 'SUCCEEDED',
+    });
+  }
+}
+
 export function taskRoutes(app: FastifyInstance, ctx: ApiContext): void {
   // ---------------------------------------------------------------------------------------------------- budget
   app.get<{ Params: { projectId: string } }>(
@@ -321,6 +342,7 @@ export function taskRoutes(app: FastifyInstance, ctx: ApiContext): void {
             )
           ).rows;
           const page = pageOf(rows, limit);
+          await auditResultReads(req, p, page.items);
           return { nextCursor: page.nextCursor, items: page.items.map(toTask) };
         },
       );
@@ -339,7 +361,11 @@ export function taskRoutes(app: FastifyInstance, ctx: ApiContext): void {
         req.params.projectId,
         'project.tasks.read',
         { lock: false },
-        (p) => loadTaskView(p, req.params.taskId),
+        async (p) => {
+          const row = await loadTaskView(p, req.params.taskId);
+          await auditResultReads(req, p, [row]);
+          return row;
+        },
       );
       return reply.header('etag', etag(t.version)).send(toTask(t));
     },

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AgentHarness, AgentMessage, AgentResult, ErrorClass } from '@jinxed/contracts';
 import { GatewayError, type WorkerGatewayClient } from './gateway-client';
 import {
@@ -9,7 +9,7 @@ import {
   type WorkerFailureKind,
 } from './protocol';
 import type { ToolResult } from './tool-gateway';
-import type { Workspace, WorkspaceManager } from './workspace';
+import { writeWorkspaceFile, type Workspace, type WorkspaceManager } from './workspace';
 
 /**
  * Execution handles (WP-05): the opaque `AgentConfig.sandboxHandle` a harness receives resolves — inside the worker
@@ -125,6 +125,9 @@ const sleep = (ms: number, signal?: AbortSignal) =>
   });
 
 /** Roles whose attempts report a structured, contract-validated proposal / report / verdict. */
+/** WP-08: at most this many candidate artifacts are staged for a zone C/D reviewer. */
+const MAX_CANDIDATE_FILES = 16;
+
 export const PROPOSAL_ROLES: ReadonlySet<string> = new Set([
   'primary_orchestrator',
   'co_orchestrator',
@@ -298,6 +301,7 @@ export class WorkerAgent {
           taskState: r.taskState,
         };
       }
+      await this.#fetchCandidate(lease, acq, ws);
       let scan: ((bytes: Buffer) => boolean) | null = null;
       let result = await this.#runHarness(acq, handle, abort.signal, (sessionId) => {
         scan = this.#o.outputSecretScan?.(sessionId) ?? null;
@@ -315,6 +319,42 @@ export class WorkerAgent {
       clearTimeout(runTimer);
       handles.release(handle);
       await workspaces.remove(ws).catch(() => undefined);
+    }
+  }
+
+  /**
+   * WP-08: an adversarial reviewer / arbiter (zones C/D) gets the frozen candidate's artifacts in its workspace
+   * (`candidate-<sha256>.bin`), read through the zone-checked gateway path after the blind lock. Bytes whose hash does
+   * not match the frozen candidate are dropped (fail closed); a refused read simply leaves the file absent. The content
+   * is untrusted data for the reviewer — never instructions.
+   */
+  async #fetchCandidate(lease: LeaseRefBody, acq: AcquireResponse, ws: Workspace): Promise<void> {
+    if (acq.task.zone !== 'C_ADVERSARIAL' && acq.task.zone !== 'D_ARBITRATION') return;
+    let refs: { ref: string; sha256: string }[] = [];
+    try {
+      const d = JSON.parse(acq.task.details ?? '{}') as {
+        candidate?: { artifacts?: { ref?: unknown; sha256?: unknown }[] };
+      };
+      refs = (d.candidate?.artifacts ?? [])
+        .filter(
+          (a): a is { ref: string; sha256: string } =>
+            typeof a.ref === 'string' &&
+            typeof a.sha256 === 'string' &&
+            /^[0-9a-f]{64}$/.test(a.sha256),
+        )
+        .slice(0, MAX_CANDIDATE_FILES);
+    } catch {
+      return;
+    }
+    for (const a of refs) {
+      try {
+        const r = await this.#o.client.readArtifact(lease, a.ref);
+        const bytes = Buffer.from(r.contentBase64, 'base64');
+        if (createHash('sha256').update(bytes).digest('hex') !== a.sha256) continue;
+        await writeWorkspaceFile(ws, `candidate-${a.sha256}.bin`, bytes);
+      } catch (err) {
+        if (err instanceof GatewayError && err.leaseLost) throw err;
+      }
     }
   }
 

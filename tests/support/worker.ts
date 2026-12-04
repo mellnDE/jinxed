@@ -289,3 +289,51 @@ export async function cancelOpenTasks(
     expect(r.statusCode, r.body).toBe(200);
   }
 }
+
+export const SETTLED_STATES = ['COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT', 'BLOCKED'] as const;
+
+/**
+ * WP-08: the independent reviewers a subject needs (spec §9). A blind reviewer (zone B) can never also hold the
+ * adversarial / arbiter work (zones C/D) of the same subject, and the executor can hold neither — so a project needs
+ * at least two reviewer workers besides its executor. `families` sets their model-family grants (fake profiles).
+ */
+export async function startReviewers(
+  env: WorkerTestEnv,
+  projectId: string,
+  opts: { as?: 'alice' | 'bob'; families?: string[]; count?: number } = {},
+): Promise<TestWorker[]> {
+  const n = opts.count ?? opts.families?.length ?? 2;
+  const out: TestWorker[] = [];
+  for (let i = 0; i < n; i++) {
+    const token = await issueToken(
+      env,
+      projectId,
+      'container',
+      opts.as ?? 'alice',
+      undefined,
+      opts.families?.[i],
+    );
+    out.push(await startWorker(env, token, { name: `reviewer-${i}` }));
+  }
+  return out;
+}
+
+/**
+ * Drives the real verification path for `subjectId` (scheduler + verification ticks, every given worker leasing in
+ * turn) until the subject leaves VERIFYING for a settled state or `until` holds. Returns the final subject row.
+ */
+export async function settleVerification(
+  env: WorkerTestEnv,
+  subjectId: string,
+  workers: TestWorker[],
+  opts: { until?: (state: string) => boolean; maxSteps?: number } = {},
+) {
+  const done = opts.until ?? ((s: string) => (SETTLED_STATES as readonly string[]).includes(s));
+  for (let step = 0; step < (opts.maxSteps ?? 30); step++) {
+    await tick(env);
+    const t = await taskRow(env, subjectId);
+    if (done(t.state)) return t;
+    for (const w of workers) await w.agent.runOnce();
+  }
+  return taskRow(env, subjectId);
+}

@@ -32,6 +32,7 @@ import {
   setBudget,
   testBus,
 } from '../support/tasks';
+import { driveVerification, executeWithOutput } from '../support/verification';
 
 // WP-04 chaos (G04 "crash after DB commit before publish is recovered", "kill/restart loses nothing and duplicates no
 // side effect"): a REAL child process runs the control-plane step and is killed with SIGKILL at the fault point; the
@@ -257,18 +258,22 @@ describe('G04 chaos: a lease holder process dies mid-task', () => {
     expect(r.expiredLeases).toBe(1);
     await new Promise((r2) => setTimeout(r2, 20)); // backoff (test policy: ≤ 5 ms)
     const next = await createAgent(api.db, 'survivor');
-    const lease = (await inScope(pool, next, pid, (s) => engine.acquire(s, { ttlSeconds: 60 })))!;
+    const lease = (await inScope(pool, next, pid, (s) =>
+      engine.acquire(s, { ttlSeconds: 60, taskId: t.id }),
+    ))!;
     expect(lease.taskId).toBe(t.id);
     expect(BigInt(lease.fencingToken)).toBeGreaterThan(BigInt(lost.fencingToken));
     const old = await inScope(pool, dead, pid, (s) =>
       checkLease(s.q, ACME, pid, dead, lost, { lock: false }),
     );
     expect(old.status).toBe('stale');
-    await inScope(pool, next, pid, (s) => engine.start(s, lease));
-    await inScope(pool, next, pid, (s) =>
-      engine.reportSuccess(s, lease, { output: {}, criteria: [true, true] }),
-    );
-    await asSystem(pool, pid, (s) => engine.tick(s));
+    await executeWithOutput(api, engine, next, pid, lease);
+    // WP-08: completion only through independent verification (in-process reviewers, never the executors)
+    const reviewers = [
+      await createAgent(api.db, 'blind'),
+      await createAgent(api.db, 'adversarial'),
+    ];
+    expect(await driveVerification(api, engine, pid, t.id, reviewers)).toBe('COMPLETED');
     const done = await inScope(pool, ALICE, pid, (s) => requireTask(s, t.id));
     expect(done.state).toBe('COMPLETED');
     expect(done.attempt_count).toBe(2);

@@ -527,16 +527,27 @@ export class VerificationService {
     const ids = refs
       .map((r) => r.slice('artifact:'.length))
       .filter((x) => /^[0-9a-f-]{36}$/.test(x));
+    const att = await s.q.query<{ id: string }>(
+      `SELECT id FROM jinxed.task_attempts WHERE task_id = $1 AND status = 'SUCCEEDED'
+       ORDER BY attempt_no DESC LIMIT 1`,
+      [subject.id],
+    );
+    const attemptId = att.rows[0]?.id ?? null;
     const objs = await s.q.query<{
       o_version_id: string;
       o_name: string;
       o_sha256: string;
       o_state: string;
     }>(
-      'SELECT o_version_id, o_name, o_sha256, o_state FROM jinxed.verification_artifact_objects($1, $2, $3::uuid[])',
-      [s.organizationId, s.projectId, ids],
+      'SELECT o_version_id, o_name, o_sha256, o_state FROM jinxed.verification_artifact_objects($1, $2, $3, $4::uuid[])',
+      [s.organizationId, s.projectId, attemptId, ids],
     );
     const byId = new Map(objs.rows.map((o) => [o.o_version_id, o]));
+    if (ids.length !== refs.length) {
+      // a malformed artifact ref is never silently dropped from the candidate (fail closed)
+      await this.#block(s, run, ['CANDIDATE_ARTIFACT_UNAVAILABLE'], out);
+      return null;
+    }
     const artifacts: CandidateArtifact[] = [];
     for (const id of ids) {
       const o = byId.get(id);
@@ -550,12 +561,6 @@ export class VerificationService {
       output.provenance && typeof output.provenance === 'object'
         ? (output.provenance as Record<string, unknown>)
         : null;
-    const att = await s.q.query<{ id: string }>(
-      `SELECT id FROM jinxed.task_attempts WHERE task_id = $1 AND status = 'SUCCEEDED'
-       ORDER BY attempt_no DESC LIMIT 1`,
-      [subject.id],
-    );
-    const attemptId = att.rows[0]?.id ?? null;
     const family = attemptId
       ? ((
           await s.q.query<{ f: string | null }>(
@@ -783,7 +788,7 @@ export class VerificationService {
     Object.assign(run, next);
     if (kind === 'BLIND') await this.#createBlindReview(s, run);
     out.reviewTasks++;
-    return kind === 'BLIND' ? true : true;
+    return true;
   }
 
   /** Verification task done: accepted + completed by the system (only after its output was bound). */

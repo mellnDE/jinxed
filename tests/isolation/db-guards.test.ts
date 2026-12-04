@@ -262,7 +262,7 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.task_is_verification(uuid,uuid,uuid)',
         'jinxed.verification_due_projects(integer)',
         'jinxed.runner_due_runs(integer)',
-        'jinxed.verification_artifact_objects(uuid,uuid,uuid[])',
+        'jinxed.verification_artifact_objects(uuid,uuid,uuid,uuid[])',
         'jinxed.zone_candidate_artifact(uuid,uuid,uuid,uuid)',
         'jinxed.verification_attempt_family(uuid,uuid,uuid)',
         'jinxed.verification_family_available(uuid,uuid,text)',

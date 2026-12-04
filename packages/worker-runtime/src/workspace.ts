@@ -242,7 +242,7 @@ export class WorkspaceManager {
 export async function writeWorkspaceFile(
   ws: Workspace,
   relative: string,
-  content: string,
+  content: string | Buffer,
 ): Promise<void> {
   await writeFileInRoot(ws.dir, relative, content, {
     mode: 0o644,

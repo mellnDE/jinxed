@@ -186,6 +186,7 @@ describe('MAJOR 2: the stored result is built by the gateway; worker claims are 
       attemptId: acq.lease.attemptId,
       harness: 'fake',
       fake: true,
+      modelFamily: 'fake:default',
     });
     expect(out.usage).toEqual({
       reported: { tokens: 0, costMicros: 0 },

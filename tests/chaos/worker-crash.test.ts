@@ -12,6 +12,7 @@ import {
   createWorkerTestEnv,
   issueToken,
   projectWithBudget,
+  startReviewers,
   taskRow,
   tick,
   waitFor,
@@ -113,6 +114,13 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
     await waitFor(async () => (await taskRow(env, taskId)).state === 'RUNNING', 60_000);
     // The FakeHarness `slow` run is now inside a container sandbox of this worker.
     await waitFor(async () => sandboxesOf(NAME).length > 0, 10_000);
+    // WP-08: independent in-process reviewers; the blind one takes the subject's blind review (frozen snapshot only)
+    // while the executor runs — the only QUEUED work then.
+    const [rev, rev2] = await startReviewers(env, P);
+    await tick(env);
+    const blind = await rev!.agent.runOnce();
+    expect(blind?.taskId).toBeDefined();
+    expect(blind!.taskId).not.toBe(taskId);
     w1.child.kill('SIGKILL');
     await new Promise<void>((r) =>
       w1.child.exitCode !== null ? r() : w1.child.once('exit', () => r()),
@@ -142,15 +150,19 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
     );
     expect(noEffects[0]!.n).toBe('0');
 
-    // A replacement worker process (same host name) reaps the orphaned sandbox and finishes the task.
+    // A replacement worker process (same host name) reaps the orphaned sandbox and finishes the task; the reviewers
+    // verify it (blind lock → adversarial → Co arbitration) until it completes.
     const w2 = startWorkerProcess(await issueToken(env, P));
     await tick(env);
     await waitFor(
       async () => {
         await tick(env);
+        if ((await taskRow(env, taskId)).state === 'VERIFYING') {
+          for (const r of [rev!, rev2!]) await r.agent.runOnce();
+        }
         return (await taskRow(env, taskId)).state === 'COMPLETED';
       },
-      60_000,
+      90_000,
       500,
     );
     expect(w2.out()).toMatch(/worker enrolled/);
@@ -165,8 +177,10 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
       env.api.db,
       `SELECT g.session_id::text, count(*)::text AS n FROM jinxed.artifact_grants g
          JOIN jinxed.artifacts a ON a.id = g.artifact_id
-        WHERE g.project_id = $1 AND g.session_id IS NOT NULL GROUP BY g.session_id`,
-      [P],
+        WHERE g.project_id = $1 AND g.session_id IS NOT NULL
+          AND g.session_id IN (SELECT id FROM jinxed.task_attempts WHERE task_id = $2)
+        GROUP BY g.session_id`,
+      [P, taskId],
     );
     expect(effects.map((e) => e.session_id)).toEqual([all[1]!.id]);
     const usage = await adminQuery<{ attempt_id: string; charged_tokens: string }>(

@@ -11,6 +11,7 @@ import { governanceRoutes } from './routes/governance';
 import { memberRoutes } from './routes/members';
 import { orchestrationRoutes } from './routes/orchestration';
 import { orchestrationRuntimeRoutes } from './routes/orchestration-runtime';
+import { verificationRoutes } from './routes/verification';
 import { orgRoutes } from './routes/orgs';
 import { projectRoutes } from './routes/projects';
 import { taskRoutes } from './routes/tasks';
@@ -62,5 +63,6 @@ export function v1Plugin(ctx: ApiContext) {
     taskRoutes(app, ctx);
     workerRoutes(app, ctx);
     orchestrationRuntimeRoutes(app, ctx);
+    verificationRoutes(app, ctx);
   };
 }
