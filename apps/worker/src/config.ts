@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { selectWorkerHarness, type WorkerHarnessKind } from '@jinxed/harness-adapters';
 
 /**
  * Worker configuration. The execution plane MUST NOT hold database or broker admin credentials
@@ -19,6 +20,12 @@ export interface WorkerConfig {
   leaseTtlSeconds: number;
   maxRunMs: number;
   pollMs: number;
+  /**
+   * WP-06: harness the worker runs and declares at enrollment. `fake` (default) is the only one that can start
+   * today: a real adapter additionally needs a Secret Broker channel in the worker, which does not exist yet
+   * (ADR-0022), so selecting one makes startup fail closed with every missing precondition listed.
+   */
+  harness: WorkerHarnessKind;
 }
 
 export const FORBIDDEN_WORKER_ENV = [
@@ -114,6 +121,15 @@ export function loadWorkerConfig(env: Record<string, string | undefined>): Worke
     throw new Error('JINXED_WORKER_WORKSPACE_ROOT must be absolute');
   if (SHARED_TMP.test(workspaceRoot) && profile !== 'test')
     throw new Error('JINXED_WORKER_WORKSPACE_ROOT must not be a shared temp directory');
+  // WP-06: fail closed — a real harness is refused unless every precondition holds (the worker has no secret broker).
+  const harness = selectWorkerHarness({
+    kind: env.JINXED_WORKER_HARNESS ?? 'fake',
+    profile,
+    nativeModeAck: env.JINXED_WORKER_NATIVE_MODE,
+    executable: env.JINXED_WORKER_HARNESS_BIN,
+    credentialRef: env.JINXED_WORKER_HARNESS_CREDENTIAL_REF,
+    secrets: undefined,
+  }).kind;
   const name = env.JINXED_WORKER_NAME ?? 'local-dev-worker';
   if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(name)) throw new Error('invalid JINXED_WORKER_NAME');
   return {
@@ -128,5 +144,6 @@ export function loadWorkerConfig(env: Record<string, string | undefined>): Worke
     leaseTtlSeconds: int('JINXED_WORKER_LEASE_TTL_S', '30', 5, 3600),
     maxRunMs: int('JINXED_WORKER_MAX_RUN_MS', '600000', 1000, 3_600_000),
     pollMs: int('JINXED_WORKER_POLL_MS', '1000', 50, 60_000),
+    harness,
   };
 }

@@ -18552,6 +18552,22 @@
                               "answer"
                             ]
                           }
+                        },
+                        "classification": {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        "riskClass": {
+                          "maxLength": 20,
+                          "type": "string"
+                        },
+                        "requestedCapabilities": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "maxLength": 100,
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [

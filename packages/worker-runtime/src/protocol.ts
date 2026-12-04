@@ -113,6 +113,15 @@ export const TaskBrief = Type.Object(
         { maxItems: 5 },
       ),
     ),
+    /**
+     * WP-06 (additive, optional): the task's sensitivity attributes, server-derived from the task row. The worker's
+     * harness gate refuses a sensitive task for a harness whose capabilities are unverified (missing = sensitive).
+     */
+    classification: Type.Optional(Type.String({ maxLength: 40 })),
+    riskClass: Type.Optional(Type.String({ maxLength: 20 })),
+    requestedCapabilities: Type.Optional(
+      Type.Array(Type.String({ maxLength: 100 }), { maxItems: 64 }),
+    ),
   },
   { additionalProperties: false },
 );

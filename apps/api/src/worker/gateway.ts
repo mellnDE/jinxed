@@ -675,6 +675,10 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
                 zone: t.zone,
                 ...(t.orchestration_role ? { role: t.orchestration_role } : {}),
                 ...(answers.length > 0 ? { answers } : {}),
+                // WP-06: sensitivity attributes for the worker's harness gate (server-derived)
+                classification: t.classification,
+                riskClass: t.risk_class,
+                requestedCapabilities: t.requested_capabilities,
               },
             };
           });

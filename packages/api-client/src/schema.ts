@@ -8471,10 +8471,13 @@ export interface paths {
                                     key: string;
                                     question: string;
                                 }[];
+                                classification?: string;
                                 deadlineAt: string;
                                 details: string | null;
                                 goal: string;
                                 kind: string;
+                                requestedCapabilities?: string[];
+                                riskClass?: string;
                                 role?: string;
                                 timeoutSeconds: number;
                                 title: string;

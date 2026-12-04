@@ -72,7 +72,9 @@ if (!cfg.enrollmentToken) {
   const client = new WorkerGatewayClient(cfg.gatewayUrl);
   const enrolled = await client.enroll(cfg.enrollmentToken, cfg.workerName, {
     sandbox: sandbox.kind,
-    harness: 'fake',
+    // WP-06: the selected harness (config: only `fake` passes selection today) — the gateway leases sensitive tasks
+    // to fake-harness workers only (migration 0018)
+    harness: cfg.harness,
   });
   // Never run tasks with weaker isolation than the tier the platform enrolled us for.
   if (TIER_RANK[sandbox.kind as 'process' | 'container'] < TIER_RANK[enrolled.sandboxTier]) {

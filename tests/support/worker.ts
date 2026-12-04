@@ -12,6 +12,7 @@ import {
   WorkerGatewayClient,
   WorkspaceManager,
   type Sandbox,
+  type WorkerAgentOptions,
 } from '@jinxed/worker-runtime';
 import { createTestApi, newKey, SEED, type TestApi } from './api';
 import { activeProject } from './governance';
@@ -153,10 +154,15 @@ export async function startWorker(
     maxRunMs?: number;
     limits?: { wallMs?: number };
     client?: WorkerGatewayClient;
+    /** WP-06: per-task harness gate + harness id declared at enrollment (default fake). */
+    taskGate?: WorkerAgentOptions['taskGate'];
+    enrollHarness?: string;
   } = {},
 ): Promise<TestWorker> {
   const client = opts.client ?? new WorkerGatewayClient(env.baseUrl);
-  const e = await client.enroll(token, opts.name ?? 'test-worker', { harness: 'fake' });
+  const e = await client.enroll(token, opts.name ?? 'test-worker', {
+    harness: opts.enrollHarness ?? 'fake',
+  });
   const handles = new HandleRegistry();
   const workspaces = new WorkspaceManager(join(env.root, `ws-${e.workerId}`), {
     quotaBytes: 64 * 1024 * 1024,
@@ -179,6 +185,7 @@ export async function startWorker(
     leaseTtlSeconds: opts.leaseTtlSeconds ?? 30,
     maxRunMs: opts.maxRunMs ?? 60_000,
     pollMs: 100,
+    ...(opts.taskGate ? { taskGate: opts.taskGate } : {}),
   });
   return {
     client,

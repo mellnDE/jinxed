@@ -105,3 +105,35 @@ describe('worker config: review round 1 (MINOR 5 env deny patterns, MINOR 8 work
     ).toBe('/tmp/ws');
   });
 });
+
+describe('worker config: harness selection (WP-06, fail closed)', () => {
+  it('defaults to the fake harness; unknown kinds are refused', () => {
+    expect(loadWorkerConfig({ JINXED_PROFILE: 'development' }).harness).toBe('fake');
+    expect(() =>
+      loadWorkerConfig({ JINXED_PROFILE: 'development', JINXED_WORKER_HARNESS: 'gpt' }),
+    ).toThrow(/UNKNOWN_HARNESS/);
+  });
+  it('a real adapter cannot start: the worker has no secret broker channel (all reasons listed)', () => {
+    for (const kind of ['pi', 'codex', 'claude-code']) {
+      expect(() =>
+        loadWorkerConfig({
+          JINXED_PROFILE: 'development',
+          JINXED_WORKER_HARNESS: kind,
+          JINXED_WORKER_NATIVE_MODE: 'dedicated-host',
+          JINXED_WORKER_HARNESS_BIN: '/usr/local/bin/x',
+          JINXED_WORKER_HARNESS_CREDENTIAL_REF: 'vault://jinxed/harness',
+        }),
+      ).toThrow(/NO_WORKER_SECRET_BROKER/);
+      expect(() => loadWorkerConfig({ JINXED_WORKER_HARNESS: kind })).toThrow(
+        /UNVERIFIED_ADAPTER_IN_PRODUCTION.*NATIVE_MODE_NOT_ACKNOWLEDGED/,
+      );
+    }
+  });
+  it('the credential reference variable is not credential-shaped (no material, a broker ref)', () => {
+    expect(forbiddenWorkerEnvKeys({ JINXED_WORKER_HARNESS_CREDENTIAL_REF: 'vault://x' })).toEqual(
+      [],
+    );
+    // a provider key in the worker env is still refused outright
+    expect(forbiddenWorkerEnvKeys({ ANTHROPIC_API_KEY: 'x', CODEX_API_KEY: 'x' })).toHaveLength(2);
+  });
+});

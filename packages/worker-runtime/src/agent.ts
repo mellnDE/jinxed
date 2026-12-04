@@ -60,6 +60,25 @@ export interface WorkerAgentOptions {
   /** Output collection limits. */
   maxOutputFiles?: number;
   maxOutputBytes?: number;
+  /**
+   * WP-06: per-task harness gate, applied BEFORE a harness session is started. A refusal is reported as a
+   * POLICY_DENIED failure (`HARNESS_LOCKED_<reason>`) without running the harness. Real (unverified) harnesses get
+   * `gateForKind` from @jinxed/harness-adapters; the fake harness needs none.
+   */
+  taskGate?: (
+    task: HarnessTaskAttributes,
+  ) => { allowed: true } | { allowed: false; reason: string };
+  /** WP-06: scoped credential references handed to the harness (Secret Broker refs, never material). */
+  credentialRefs?: readonly string[];
+}
+
+/** Server-derived task attributes the harness gate decides on (missing values count as sensitive). */
+export interface HarnessTaskAttributes {
+  classification?: string | undefined;
+  riskClass?: string | undefined;
+  requestedCapabilities?: readonly string[] | undefined;
+  zone?: string | undefined;
+  role?: string | undefined;
 }
 
 export interface AttemptOutcome {
@@ -240,6 +259,29 @@ export class WorkerAgent {
         if (err instanceof GatewayError && err.leaseLost) return { ...base, status: 'lease_lost' };
         throw err;
       }
+      const gate = this.#o.taskGate?.({
+        classification: acq.task.classification,
+        riskClass: acq.task.riskClass,
+        requestedCapabilities: acq.task.requestedCapabilities,
+        zone: acq.task.zone,
+        role: acq.task.role ?? (acq.task.zone === 'B_BLIND' ? 'verifier' : undefined),
+      });
+      if (gate && !gate.allowed) {
+        // fail closed: the harness is never started for a task it may not run
+        const r = await client.report({
+          lease,
+          outcome: 'failed',
+          failureKind: 'POLICY_DENIED',
+          detail: `HARNESS_LOCKED_${gate.reason}`.slice(0, 200),
+          usage: null,
+        });
+        return {
+          ...base,
+          status: r.status === 'applied' ? 'reported' : 'quarantined',
+          reportedOutcome: 'failed',
+          taskState: r.taskState,
+        };
+      }
       let result = await this.#runHarness(acq, handle, abort.signal);
       if (leaseLost) return { ...base, status: 'lease_lost' };
       if (abort.signal.reason === 'TIMEOUT' && result.status !== 'succeeded') {
@@ -276,7 +318,7 @@ export class WorkerAgent {
       inputArtifactRefs: [],
       budget: { maxTokens: null, maxCostMicros: null },
       deadline: acq.task.deadlineAt,
-      credentialRefs: [],
+      credentialRefs: [...(this.#o.credentialRefs ?? [])],
     });
     const msg: AgentMessage<{
       goal: string;
@@ -315,7 +357,13 @@ export class WorkerAgent {
       }
       await sleep(this.#o.pollMs ? Math.min(this.#o.pollMs, 100) : 100, signal);
     }
-    return harness.getResult(session.sessionId);
+    try {
+      return await harness.getResult(session.sessionId);
+    } finally {
+      // WP-06: always release the session (process group, per-session home/state); a failure here never masks
+      // the result
+      await harness.terminate(session.sessionId).catch(() => undefined);
+    }
   }
 
   async #submit(
