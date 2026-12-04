@@ -88,7 +88,13 @@ export const asSystem = <T>(
 export async function createAgent(
   db: TestDatabase,
   label = 'agent',
-  opts: { worker?: boolean; org?: string; tier?: 'fake' | 'process' | 'container' | 'vm' } = {},
+  opts: {
+    worker?: boolean;
+    org?: string;
+    tier?: 'fake' | 'process' | 'container' | 'vm';
+    /** WP-06 (migration 0018): the harness the test worker declares; default `fake` like the real fake worker. */
+    harness?: string;
+  } = {},
 ): Promise<string> {
   const id = randomUUID();
   const org = opts.org ?? ACME;
@@ -102,8 +108,8 @@ export async function createAgent(
     );
     if (opts.worker !== false) {
       const w = await c.query<{ id: string }>(
-        `INSERT INTO jinxed.workers (organization_id, principal_id, name, sandbox_tier, enrolled_by)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        `INSERT INTO jinxed.workers (organization_id, principal_id, name, sandbox_tier, enrolled_by, capabilities)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING id`,
         [
           org,
           id,
@@ -113,6 +119,7 @@ export async function createAgent(
             .slice(0, 60),
           opts.tier ?? 'container',
           ALICE,
+          JSON.stringify({ harness: opts.harness ?? 'fake' }),
         ],
       );
       const workerId = w.rows[0]!.id;
