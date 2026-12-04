@@ -46,6 +46,8 @@ export interface ContractTarget {
   faults: boolean;
   /** Live runs are slow: per-case timeout and run deadline. */
   timeoutMs: number;
+  /** Variable the provider key is delivered in (adapter allowlist; e.g. Pi on the OpenAI path). */
+  credentialEnv?: string;
 }
 
 export const SIM_DIR = fileURLToPath(new URL('./harness-sims/', import.meta.url));
@@ -147,6 +149,7 @@ export async function harness(
     homes,
     secrets: broker,
     limits: { graceMs: 1000 },
+    ...(t.credentialEnv ? { credentialEnv: t.credentialEnv } : {}),
     ...extra,
   });
   return {
@@ -600,7 +603,7 @@ export function defineHarnessContract(t: ContractTarget): void {
             'TMPDIR',
             'LANG',
             'NO_COLOR',
-            CREDENTIAL_ENV[t.id],
+            t.credentialEnv ?? CREDENTIAL_ENV[t.id],
             ...CONFIG_ENV[t.id],
             'PI_OFFLINE',
             'PI_SKIP_VERSION_CHECK',

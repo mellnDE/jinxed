@@ -51,6 +51,16 @@ describe('live G06 preflight', () => {
     ]);
     expect(JSON.stringify(r)).not.toContain(material);
   });
+  it('the Pi key variable is configurable (Anthropic default, OpenAI path), anything else is refused (round 1 MINOR 8)', () => {
+    expect((preflight({}) as Pre & { piKeyEnv: string }).piKeyEnv).toBe('ANTHROPIC_API_KEY');
+    const openai = preflight({ JINXED_LIVE_PI_KEY_ENV: 'OPENAI_API_KEY' }) as Pre & {
+      piKeyEnv: string;
+    };
+    expect(openai.piKeyEnv).toBe('OPENAI_API_KEY');
+    expect(openai.missing.join('\n')).not.toMatch(/JINXED_LIVE_PI_KEY_ENV/);
+    const bad = preflight({ JINXED_LIVE_PI_KEY_ENV: 'PATH' }) as Pre;
+    expect(bad.missing.join('\n')).toMatch(/JINXED_LIVE_PI_KEY_ENV must be one of/);
+  });
   it('a group/world-readable credentials file is refused', async () => {
     await chmod(creds, 0o644);
     const r = preflight({ JINXED_LIVE: '1', JINXED_LIVE_CREDENTIALS_FILE: creds }) as Pre;

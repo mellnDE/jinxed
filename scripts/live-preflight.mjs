@@ -11,8 +11,18 @@ export const LIVE_ADAPTERS = [
   { id: 'claude-code', bin: 'JINXED_LIVE_CLAUDE_CODE_BIN' },
 ];
 
+/** Variable the Pi CLI reads its provider key from (round 1 MINOR 8): Anthropic (default) or OpenAI path. */
+export const PI_KEY_ENVS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY']; // secret-scan:allow env variable NAMES, not values
+
+export function piKeyEnv(env = process.env) {
+  return env.JINXED_LIVE_PI_KEY_ENV ?? PI_KEY_ENVS[0];
+}
+
 export function preflight(env = process.env) {
   const missing = [];
+  if (!PI_KEY_ENVS.includes(piKeyEnv(env))) {
+    missing.push(`JINXED_LIVE_PI_KEY_ENV must be one of ${PI_KEY_ENVS.join(', ')}`);
+  }
   if (env.JINXED_LIVE !== '1') missing.push('JINXED_LIVE=1 (explicit opt-in)');
   if (!env.JINXED_LIVE_ACCOUNT_APPROVAL) {
     missing.push(
@@ -64,6 +74,8 @@ export function preflight(env = process.env) {
     requires: LIVE_ADAPTERS.map((a) => a.id),
     missing,
     adapters,
+    // the NAME of the variable the Pi key is delivered in (never a value)
+    piKeyEnv: piKeyEnv(env),
   };
 }
 

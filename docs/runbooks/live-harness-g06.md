@@ -19,9 +19,11 @@ that an authorized operator explicitly approved for automated use (spec §21). A
 | `JINXED_LIVE_CLAUDE_CODE_BIN`                      | absolute path of the pinned `claude` CLI (must support `--bare` and stream-json I/O)                                          |
 | `JINXED_LIVE_CREDENTIALS_FILE`                     | absolute path of a JSON file, mode `0600`, owner = the test user: `{"pi": "<key>", "codex": "<key>", "claude-code": "<key>"}` |
 | `JINXED_LIVE_MODEL_PI` / `_CODEX` / `_CLAUDE_CODE` | optional model ids (default: the CLI's default)                                                                               |
+| `JINXED_LIVE_PI_KEY_ENV`                           | optional: variable the Pi key is delivered in, `ANTHROPIC_API_KEY` (default) or `OPENAI_API_KEY` (OpenAI path; set a model)   |
 
-Key requirements: one **dedicated** API key per adapter (Pi: an Anthropic or OpenAI key, delivered as
-`ANTHROPIC_API_KEY`; Codex: `CODEX_API_KEY`; Claude Code: `ANTHROPIC_API_KEY` — API keys only, never a claude.ai/ChatGPT
+Key requirements: one **dedicated** API key per adapter (Pi: an Anthropic key delivered as `ANTHROPIC_API_KEY`, or an
+OpenAI key delivered as `OPENAI_API_KEY` with `JINXED_LIVE_PI_KEY_ENV=OPENAI_API_KEY` — the preflight refuses any other
+name; Codex: `CODEX_API_KEY`; Claude Code: `ANTHROPIC_API_KEY` — API keys only, never a claude.ai/ChatGPT
 login [S7]); a low spend limit and a short expiry; no access to anything but the model API. The key is placed in the
 harness process's environment and the agent can read it (ADR-0022 gap 3) — a key that would hurt if leaked must not
 be used.

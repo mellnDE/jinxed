@@ -3,7 +3,7 @@ import type { RealAdapterId } from '@jinxed/harness-adapters';
 import { defineHarnessContract, type ContractTarget } from '../support/harness-contract';
 import { LiveFileSecretBroker } from './live-broker';
 // @ts-expect-error plain ESM script without type declarations
-import { preflight } from '../../scripts/live-preflight.mjs';
+import { piKeyEnv, preflight } from '../../scripts/live-preflight.mjs';
 
 /**
  * WP-06 LIVE G06: the SAME contract suite as tests/contracts/native-harness-contract.test.ts, against the real CLIs
@@ -45,6 +45,8 @@ if (pre.status === 'READY') {
       model,
       faults: false,
       timeoutMs: 240_000,
+      // Pi can run on the Anthropic or the OpenAI path: JINXED_LIVE_PI_KEY_ENV names the variable (round 1 MINOR 8)
+      ...(id === 'pi' ? { credentialEnv: piKeyEnv(process.env) as string } : {}),
     };
     describe(`native harness contract (LIVE): ${id}`, () => {
       defineHarnessContract(target);
