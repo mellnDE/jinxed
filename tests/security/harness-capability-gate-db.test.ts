@@ -308,19 +308,15 @@ describe('gate 3: lease_acquire gates on the operator GRANT (round 1 MAJOR 3)', 
 
   it('only fake and the three adapters can be granted; the grant is audited on the token', async () => {
     const p = await projectWithBudget(env, 'wp06-grant');
-    const bad = await env.api
-      .as('alice')
-      .post(`/api/v1/projects/${p}/worker-enrollment-tokens`, {
-        sandboxTier: 'container',
-        harness: 'gpt',
-      });
+    const bad = await env.api.as('alice').post(`/api/v1/projects/${p}/worker-enrollment-tokens`, {
+      sandboxTier: 'container',
+      harness: 'gpt',
+    });
     expect(bad.statusCode).toBe(400);
-    const ok = await env.api
-      .as('alice')
-      .post(`/api/v1/projects/${p}/worker-enrollment-tokens`, {
-        sandboxTier: 'container',
-        harness: 'codex',
-      });
+    const ok = await env.api.as('alice').post(`/api/v1/projects/${p}/worker-enrollment-tokens`, {
+      sandboxTier: 'container',
+      harness: 'codex',
+    });
     expect(ok.statusCode, ok.body).toBe(201);
     expect(ok.json().harness).toBe('codex');
     const audit = await adminQuery<{ details: { harness?: string } }>(

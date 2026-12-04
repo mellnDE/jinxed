@@ -76,7 +76,8 @@ describe('worker harness gate (WP-06)', () => {
     expect(out).toMatchObject({ taskId: id, status: 'reported', reportedOutcome: 'succeeded' });
     // provenance is stamped from the GRANT: harness pi, not fake (round 1 MAJOR 3)
     const t = await taskRow(env, id);
-    const prov = (t.result as { output: { provenance: Record<string, unknown> } }).output.provenance;
+    const prov = (t.result as { output: { provenance: Record<string, unknown> } }).output
+      .provenance;
     expect(prov).toMatchObject({ harness: 'pi', fake: false });
   });
 });
