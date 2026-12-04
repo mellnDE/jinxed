@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, promises as fs, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PathGuardError, resolveInRoot, validateRelativePath } from './path-guard';
+import { PathGuardError, writeFileInRoot } from './path-guard';
 
 /**
  * Per-task workspaces (WP-05, spec §9). Every attempt gets a fresh directory below the worker's workspace root, named
@@ -234,24 +234,20 @@ export class WorkspaceManager {
     await fs.rm(ws.dir, { recursive: true, force: true });
   }
 }
-/** Path-guarded write of a runtime-provided file into a workspace (no symlink following, sandbox-user owned). */
+/**
+ * Path-guarded write of a runtime-provided file into a workspace (sandbox-user owned). Symlink-safe (WP-06 review
+ * round 1, MAJOR 2): no symlinked parent, a non-regular target is refused, temp file + rename (never writes through
+ * a link planted by the agent) — see `writeFileInRoot`.
+ */
 export async function writeWorkspaceFile(
   ws: Workspace,
   relative: string,
   content: string,
 ): Promise<void> {
-  const p = await resolveInRoot(ws.dir, validateRelativePath(relative));
-  const fh = await fs.open(
-    p,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
-    0o644,
-  );
-  try {
-    await fh.writeFile(content, 'utf8');
-  } finally {
-    await fh.close();
-  }
-  if (process.getuid?.() === 0) await fs.chown(p, UNPRIVILEGED, UNPRIVILEGED);
+  await writeFileInRoot(ws.dir, relative, content, {
+    mode: 0o644,
+    ...(process.getuid?.() === 0 ? { owner: { uid: UNPRIVILEGED, gid: UNPRIVILEGED } } : {}),
+  });
 }
 
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 100) || '_';

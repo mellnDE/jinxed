@@ -1,11 +1,18 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Type } from '@sinclair/typebox';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EgressDenied, EgressPolicy, isBlockedAddress, type Resolver } from './egress';
 import type { PathGuardError } from './path-guard';
-import { openInRoot, resolveInRoot, validateRelativePath } from './path-guard';
+import {
+  openDirInRoot,
+  openInRoot,
+  resolveInRoot,
+  validateRelativePath,
+  writeFileInRoot,
+} from './path-guard';
 import {
   RecordingSandbox,
   SandboxSpecError,
@@ -81,6 +88,75 @@ describe('path guard (real filesystem)', () => {
     await fh.close();
     // in-root symlinks are resolved to their real in-root target first; O_NOFOLLOW guards that resolved path
     expect(await reasonOf(openInRoot(root, 'ok-link'))).toBe('NO_ERROR');
+  });
+});
+
+describe('symlink-safe runtime writes into agent-writable trees (WP-06 round 1, MAJOR 2)', () => {
+  let base: string;
+  let ws: string;
+  let outsideFile: string;
+  let outsideDir: string;
+  beforeAll(async () => {
+    base = await mkdtemp(join(tmpdir(), 'jinxed-safewrite-'));
+    ws = join(base, 'ws');
+    outsideDir = join(base, 'outside');
+    outsideFile = join(base, 'outside.txt');
+    await mkdir(ws);
+    await mkdir(outsideDir);
+    await writeFile(outsideFile, 'ORIGINAL');
+  });
+  afterAll(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  it('writes a regular file (creating parents with mkdirs) and replaces an existing regular file', async () => {
+    await writeFileInRoot(ws, 'out/a.txt', 'one', { mkdirs: true });
+    expect(await readFile(join(ws, 'out', 'a.txt'), 'utf8')).toBe('one');
+    await writeFileInRoot(ws, 'out/a.txt', 'two');
+    expect(await readFile(join(ws, 'out', 'a.txt'), 'utf8')).toBe('two');
+    // no temp file is left behind
+    expect((await readdir(join(ws, 'out'))).filter((n) => n.includes('jinxed-write'))).toEqual([]);
+  });
+
+  it('a symlink at the target file is refused, never followed (the outside file is untouched)', async () => {
+    await symlink(outsideFile, join(ws, 'task.json'));
+    expect(await reasonOf(writeFileInRoot(ws, 'task.json', 'ATTACK'))).toBe('SYMLINK_REFUSED');
+    expect(await readFile(outsideFile, 'utf8')).toBe('ORIGINAL');
+    // a dangling link too
+    await symlink(join(base, 'nowhere.txt'), join(ws, 'dangling.txt'));
+    expect(await reasonOf(writeFileInRoot(ws, 'dangling.txt', 'x'))).toBe('SYMLINK_REFUSED');
+    expect(await readdir(base)).not.toContain('nowhere.txt');
+  });
+
+  it('a symlinked parent directory (in or out of the root) is refused at any depth, also with mkdirs', async () => {
+    await symlink(outsideDir, join(ws, 'linkdir'));
+    expect(await reasonOf(writeFileInRoot(ws, 'linkdir/x.txt', 'ATTACK', { mkdirs: true }))).toBe(
+      'SYMLINK_REFUSED',
+    );
+    await mkdir(join(ws, 'real'));
+    await symlink(join(ws, 'real'), join(ws, 'inroot'));
+    expect(await reasonOf(writeFileInRoot(ws, 'inroot/x.txt', 'x'))).toBe('SYMLINK_REFUSED');
+    expect(await readdir(outsideDir)).toEqual([]);
+    // the root itself being a symlink is refused as well
+    await symlink(ws, join(base, 'ws-link'));
+    expect(await reasonOf(writeFileInRoot(join(base, 'ws-link'), 'y.txt', 'x'))).toBe(
+      'SYMLINK_REFUSED',
+    );
+    expect(await reasonOf(openDirInRoot(ws, 'linkdir'))).toBe('SYMLINK_REFUSED');
+  });
+
+  it('a hard link at the target is replaced, not written through; FIFOs and directories are refused', async () => {
+    const victim = join(base, 'victim.txt');
+    await writeFile(victim, 'ORIGINAL');
+    await link(victim, join(ws, 'hard.txt'));
+    await writeFileInRoot(ws, 'hard.txt', 'NEW');
+    expect(await readFile(victim, 'utf8')).toBe('ORIGINAL');
+    expect(await readFile(join(ws, 'hard.txt'), 'utf8')).toBe('NEW');
+    execFileSync('mkfifo', [join(ws, 'fifo')]);
+    expect(await reasonOf(writeFileInRoot(ws, 'fifo', 'x'))).toBe('NOT_A_REGULAR_FILE');
+    await mkdir(join(ws, 'adir'));
+    expect(await reasonOf(writeFileInRoot(ws, 'adir', 'x'))).toBe('NOT_A_REGULAR_FILE');
+    expect(await reasonOf(writeFileInRoot(ws, '../escape.txt', 'x'))).toBe('TRAVERSAL');
   });
 });
 
