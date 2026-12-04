@@ -324,6 +324,8 @@ const DB_REFUSALS: Record<
   JX404: { code: 'NOT_FOUND', reason: 'NOT_FOUND' },
   JX403: { code: 'FORBIDDEN', reason: 'FORBIDDEN' },
   '42501': { code: 'FORBIDDEN', reason: 'FORBIDDEN' },
+  // exclusion constraint agent_instances_dedicated_one_project (0017)
+  '23P01': { code: 'CONFLICT', reason: 'ORCHESTRATION_CONFLICT' },
 };
 const DENIAL_CODES = new Set(['FORBIDDEN', 'CONFLICT', 'BUDGET_EXCEEDED', 'POLICY_DENIED']);
 
@@ -767,6 +769,57 @@ export function orchestrationRuntimeRoutes(app: FastifyInstance, ctx: ApiContext
           ),
         ),
       );
+    },
+  );
+
+  app.post<{ Params: { orgId: string; definitionId: string } }>(
+    '/orgs/:orgId/agent-definitions/:definitionId/retire',
+    {
+      schema: {
+        tags: ['agent-registry'],
+        summary:
+          'Retire an agent definition (org owner/admin, If-Match: definition version). Running instances keep their tasks; no new instance is created from it and orchestrator instances bound to it are replaced on the next request (or fail when the assignment still names it).',
+        params: Type.Object({ orgId: Uuid, definitionId: Uuid }),
+        headers: updateHeaders,
+        response: withErrors({ 200: AgentDefinitionView }),
+      },
+    },
+    async (req, reply) => {
+      const { orgId, definitionId } = req.params;
+      check(ctx, req, 'organization.agents.manage', { organizationId: orgId });
+      const expected = requireIfMatch(req);
+      const row = await denied(
+        req,
+        'organization.agents.manage',
+        orgId,
+        undefined,
+        `agent_definition:${definitionId}`,
+        () =>
+          withScope(ctx.pool, orgScope(req, orgId), async (q) => {
+            const v = (
+              await q.query<{ v: number }>(
+                'SELECT jinxed.agent_definition_retire($1, $2, $3) AS v',
+                [orgId, definitionId, expected],
+              )
+            ).rows[0]!.v;
+            const d = (
+              await q.query<DefinitionRow>(
+                `SELECT ${DEF_COLS} FROM jinxed.agent_definitions WHERE organization_id = $1 AND id = $2`,
+                [orgId, definitionId],
+              )
+            ).rows[0]!;
+            await recordOrgMutation(q, req, {
+              organizationId: orgId,
+              action: 'organization.agents.retire',
+              resourceType: 'agent_definition',
+              resourceId: definitionId,
+              resourceVersion: v,
+              details: { ref: d.ref },
+            });
+            return d;
+          }),
+      );
+      return reply.header('etag', etag(row.version)).send(toDefinition(row));
     },
   );
 }

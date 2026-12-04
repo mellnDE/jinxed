@@ -3,7 +3,7 @@ import { withScope } from '@jinxed/persistence';
 import type { Logger } from '@jinxed/observability';
 import { SYSTEM_PRINCIPAL_ID } from '@jinxed/task-engine';
 import type { OrchestrationService } from './service';
-import { type OrchestrationTickResult } from './service';
+import { emptyTick, type OrchestrationTickResult } from './service';
 
 /**
  * Global Supervisor (REQ-020, WP-07). It sees ONLY authorised metadata: per-project counts, lifecycle and kill-switch
@@ -66,7 +66,10 @@ export class GlobalSupervisor {
     );
   }
 
-  /** Projects with orchestration work (ids only; ACTIVE, kill switch released). */
+  /**
+   * Projects with orchestration work (ids only; ACTIVE, kill switch released), least recently ticked first (round
+   * robin; review WP-07 MINOR starvation). Waiting requests and requests in backoff are not work.
+   */
   async dueProjects(limit = 200): Promise<{ organizationId: string; projectId: string }[]> {
     return withScope(this.pool, { principalId: SYSTEM_PRINCIPAL_ID }, async (q) =>
       (
@@ -104,18 +107,7 @@ export class OrchestrationLoop {
   }
 
   async tickOnce(): Promise<OrchestrationLoopReport> {
-    const totals: OrchestrationTickResult = {
-      requests: 0,
-      rejected: 0,
-      questions: 0,
-      underReview: 0,
-      approved: 0,
-      vetoed: 0,
-      escalated: 0,
-      materialized: 0,
-      resumed: 0,
-      skipped: 0,
-    };
+    const totals: OrchestrationTickResult = emptyTick();
     const projects = await this.supervisor.dueProjects(this.opts.projectLimit ?? 200);
     let failedProjects = 0;
     for (const p of projects) {

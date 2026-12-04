@@ -30,7 +30,13 @@ import {
   type AllocationContext,
   type AssignmentRow,
 } from './allocation';
-import { parseProposal, proposalDigest, validatePlan, type PolicyVerdict } from './plan';
+import {
+  parseProposal,
+  proposalDigest,
+  resourceUuids,
+  validatePlan,
+  type PolicyVerdict,
+} from './plan';
 
 /**
  * Project orchestration service (WP-07). Runs in the CALLER's scoped transaction (`EngineScope`):
@@ -55,6 +61,10 @@ export interface OrchestrationOptions {
   /** Planning rounds (proposals) per request, questions included (default 3). */
   maxRounds?: number;
   logger?: Logger;
+  /** Consecutive failures of one request's reconciliation before the request fails (default 5). */
+  maxItemFailures?: number;
+  /** Backoff after the n-th consecutive failure in ms (default min(5 s · 2^(n-1), 5 min)). */
+  itemBackoffMs?: (failures: number) => number;
   /** TEST-ONLY fault injection (chaos tests): called at named points inside the transaction. */
   faultHook?: (point: string) => void | Promise<void>;
   now?: () => Date;
@@ -83,6 +93,10 @@ export interface OrchestrationTickResult {
   materialized: number;
   resumed: number;
   skipped: number;
+  /** Obsolete plans / Co-review tasks settled by the sweep. */
+  cancelled: number;
+  /** Requests failed after `maxItemFailures` consecutive reconciliation failures. */
+  failedItems: number;
 }
 
 interface PlanRow {
@@ -107,7 +121,7 @@ interface PlanRow {
 const PLAN_COLUMNS = `id, request_task_id, round, source_attempt_id, primary_instance_id, primary_session_id,
   profile_revision, kind, status, plan, plan_hash, reason_codes, co_task_id, co_instance_id, co_session_id, version`;
 
-const emptyTick = (): OrchestrationTickResult => ({
+export const emptyTick = (): OrchestrationTickResult => ({
   requests: 0,
   rejected: 0,
   questions: 0,
@@ -118,7 +132,15 @@ const emptyTick = (): OrchestrationTickResult => ({
   materialized: 0,
   resumed: 0,
   skipped: 0,
+  cancelled: 0,
+  failedItems: 0,
 });
+
+const TERMINAL_TASK_STATES = ['COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT'];
+const errCode = (err: unknown): string => {
+  const c = (err as { code?: unknown }).code;
+  return typeof c === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(c) ? c : 'UNKNOWN';
+};
 
 export class OrchestrationService {
   readonly #o: OrchestrationOptions;
@@ -220,33 +242,201 @@ export class OrchestrationService {
   // ------------------------------------------------------------------------------------------------------------
   // Reconciliation (system principal)
 
+  /**
+   * One reconciliation pass over the project (system principal, one project scope):
+   *  1. sweep: open plans of requests that left VERIFYING or whose profile revision is outdated are CANCELLED (the
+   *     request fails PROFILE_REVISION_CHANGED), and open Co-review tasks whose plan is no longer under review are
+   *     cancelled;
+   *  2. actionable requests (VERIFYING, not waiting for a human / the Co, not in backoff), least recently processed
+   *     first — waiting requests never occupy the batch (review WP-07 MINOR starvation);
+   *  3. each item in its own savepoint; a failing item backs off exponentially and fails the request after
+   *     `maxItemFailures` consecutive failures (audited).
+   */
   async tickProject(s: EngineScope, limit = 20): Promise<OrchestrationTickResult> {
     const out = emptyTick();
-    const reqs = await s.q.query<TaskRow>(
-      `SELECT ${TASK_COLUMNS} FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2
-         AND orchestration_role = 'primary_orchestrator' AND state = 'VERIFYING'
-         ORDER BY created_at LIMIT $3 FOR UPDATE SKIP LOCKED`,
+    await s.q.query(
+      `INSERT INTO jinxed.orchestration_project_ticks (organization_id, project_id, last_tick_at)
+       VALUES ($1, $2, now()) ON CONFLICT (project_id) DO UPDATE SET last_tick_at = now()`,
+      [s.organizationId, s.projectId],
+    );
+    await this.#sweep(s, out);
+    const ids = await s.q.query<{ id: string }>(
+      `SELECT t.id FROM jinxed.tasks t
+         LEFT JOIN jinxed.orchestration_work w ON w.request_task_id = t.id
+       WHERE t.organization_id = $1 AND t.project_id = $2 AND t.orchestration_role = 'primary_orchestrator'
+         AND t.state = 'VERIFYING' AND (w.next_attempt_at IS NULL OR w.next_attempt_at <= now())
+         AND NOT jinxed.orchestration_request_waiting($1, $2, t.id)
+       ORDER BY w.last_processed_at ASC NULLS FIRST, t.created_at, t.id
+       LIMIT $3`,
       [s.organizationId, s.projectId, limit],
     );
-    for (const r of reqs.rows) {
+    for (const { id } of ids.rows) {
+      const r = (
+        await s.q.query<TaskRow>(
+          `SELECT ${TASK_COLUMNS} FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND id = $3
+             AND state = 'VERIFYING' FOR UPDATE SKIP LOCKED`,
+          [s.organizationId, s.projectId, id],
+        )
+      ).rows[0];
+      if (!r) continue; // another loop holds it, or it moved on
       out.requests++;
       await s.q.query('SAVEPOINT jx_orch');
       try {
         await this.#reconcile(s, r, out);
         await s.q.query('RELEASE SAVEPOINT jx_orch');
+        await this.#workDone(s, r.id);
       } catch (err) {
         await s.q.query('ROLLBACK TO SAVEPOINT jx_orch');
         out.skipped++;
-        this.#o.logger?.warn('orchestration.item_failed', {
-          taskId: r.id,
-          code: (err as { code?: string }).code ?? 'UNKNOWN',
-        });
+        const code = errCode(err);
+        this.#o.logger?.warn('orchestration.item_failed', { taskId: r.id, code });
+        await this.#workFailed(s, r.id, code, out);
       }
     }
     return out;
   }
 
+  async #workDone(s: EngineScope, requestId: string): Promise<void> {
+    await s.q.query(
+      `INSERT INTO jinxed.orchestration_work (request_task_id, organization_id, project_id, last_processed_at)
+       VALUES ($3, $1, $2, now())
+       ON CONFLICT (request_task_id) DO UPDATE SET failures = 0, last_error = NULL, next_attempt_at = NULL,
+         last_processed_at = now(), updated_at = now()`,
+      [s.organizationId, s.projectId, requestId],
+    );
+  }
+
+  async #workFailed(
+    s: EngineScope,
+    requestId: string,
+    code: string,
+    out: OrchestrationTickResult,
+  ): Promise<void> {
+    const failures = (
+      await s.q.query<{ failures: number }>(
+        `INSERT INTO jinxed.orchestration_work (request_task_id, organization_id, project_id, failures, last_error,
+           last_processed_at)
+         VALUES ($3, $1, $2, 1, $4, now())
+         ON CONFLICT (request_task_id) DO UPDATE SET failures = jinxed.orchestration_work.failures + 1,
+           last_error = $4, last_processed_at = now(), updated_at = now()
+         RETURNING failures`,
+        [s.organizationId, s.projectId, requestId, code],
+      )
+    ).rows[0]!.failures;
+    const max = this.#o.maxItemFailures ?? 5;
+    if (failures < max) {
+      const ms = this.#o.itemBackoffMs?.(failures) ?? Math.min(5000 * 2 ** (failures - 1), 300_000);
+      await s.q.query(
+        `UPDATE jinxed.orchestration_work SET next_attempt_at = now() + ($2::int * interval '1 millisecond')
+         WHERE request_task_id = $1`,
+        [requestId, Math.max(0, Math.floor(ms))],
+      );
+      return;
+    }
+    // Give up: the request fails (audited); nothing of the failing reconciliation was committed.
+    await s.q.query('SAVEPOINT jx_orch_fail');
+    try {
+      const r = await requireTask(s, requestId, 'update');
+      if (r.state === 'VERIFYING') {
+        await transition(s, r, 'FAILED', 'ORCHESTRATION_ITEM_FAILED', {
+          failureKind: 'INTERNAL',
+          failureDetail: `orchestration reconciliation failed ${failures} times (${code})`,
+        });
+      }
+      await audit(s, {
+        action: 'orchestration.request_failed',
+        resourceId: `task:${requestId}`,
+        decision: 'FAILED',
+        reasonCodes: ['ORCHESTRATION_ITEM_FAILED'],
+        payload: { failures, lastError: code },
+      });
+      await s.q.query('RELEASE SAVEPOINT jx_orch_fail');
+      out.failedItems++;
+    } catch (err) {
+      await s.q.query('ROLLBACK TO SAVEPOINT jx_orch_fail');
+      this.#o.logger?.error('orchestration.item_fail_failed', {
+        taskId: requestId,
+        code: errCode(err),
+      });
+    }
+  }
+
+  async #currentRevision(s: EngineScope): Promise<number | null> {
+    const r = await s.q.query<{ rev: number | null }>(
+      'SELECT jinxed.orchestration_current_revision($1, $2) AS rev',
+      [s.organizationId, s.projectId],
+    );
+    return r.rows[0]?.rev ?? null;
+  }
+
+  /** Settles obsolete orchestration state (review WP-07 MAJOR 2 / MINOR Co task left VERIFYING). */
+  async #sweep(s: EngineScope, out: OrchestrationTickResult): Promise<void> {
+    const current = await this.#currentRevision(s);
+    const stale = await s.q.query<PlanRow & { req_state: string }>(
+      `SELECT ${PLAN_COLUMNS.replace(/(^|,\s*)/g, '$1p.')}, t.state AS req_state
+       FROM jinxed.orchestration_plans p JOIN jinxed.tasks t
+         ON t.organization_id = p.organization_id AND t.project_id = p.project_id AND t.id = p.request_task_id
+       WHERE p.organization_id = $1 AND p.project_id = $2
+         AND p.status IN ('UNDER_REVIEW', 'ESCALATED', 'APPROVED', 'NEEDS_INPUT')
+         AND (t.state <> 'VERIFYING' OR p.profile_revision IS DISTINCT FROM $3::int)
+       ORDER BY p.created_at LIMIT 50 FOR UPDATE OF p SKIP LOCKED`,
+      [s.organizationId, s.projectId, current],
+    );
+    for (const plan of stale.rows) {
+      await s.q.query('SAVEPOINT jx_sweep');
+      try {
+        const outdated = plan.req_state === 'VERIFYING';
+        const reason = outdated ? 'PROFILE_REVISION_CHANGED' : 'REQUEST_SETTLED';
+        await this.#setPlanStatus(s, plan, 'CANCELLED', [reason]);
+        await s.q.query(
+          `UPDATE jinxed.orchestration_questions SET status = 'CANCELLED', version = version + 1
+           WHERE organization_id = $1 AND project_id = $2 AND plan_id = $3 AND status = 'OPEN'`,
+          [s.organizationId, s.projectId, plan.id],
+        );
+        if (outdated) {
+          const r = await requireTask(s, plan.request_task_id, 'update');
+          await transition(s, r, 'FAILED', 'PROFILE_REVISION_CHANGED', {
+            failureKind: 'VERIFICATION_FAILED',
+            failureDetail: `plan ${plan.id} was proposed under profile revision ${plan.profile_revision}`,
+          });
+        }
+        await audit(s, {
+          action: 'orchestration.plan_cancelled',
+          resourceId: `orchestration_plan:${plan.id}`,
+          decision: 'RECORDED',
+          reasonCodes: [reason],
+          payload: { requestTaskId: plan.request_task_id, profileRevision: plan.profile_revision },
+        });
+        await s.q.query('RELEASE SAVEPOINT jx_sweep');
+        out.cancelled++;
+      } catch (err) {
+        await s.q.query('ROLLBACK TO SAVEPOINT jx_sweep');
+        this.#o.logger?.warn('orchestration.sweep_failed', { planId: plan.id, code: errCode(err) });
+      }
+    }
+    const coTasks = await s.q.query<{ id: string }>(
+      `SELECT c.id FROM jinxed.tasks c JOIN jinxed.orchestration_plans p
+         ON p.organization_id = c.organization_id AND p.project_id = c.project_id AND p.co_task_id = c.id
+       WHERE c.organization_id = $1 AND c.project_id = $2 AND c.orchestration_role = 'co_orchestrator'
+         AND p.status <> 'UNDER_REVIEW' AND c.state <> ALL($3::text[])
+       ORDER BY c.created_at LIMIT 50`,
+      [s.organizationId, s.projectId, TERMINAL_TASK_STATES],
+    );
+    for (const c of coTasks.rows) {
+      await s.q.query('SAVEPOINT jx_sweep');
+      try {
+        await this.#o.engine.cancel(s, c.id, null, 'PLAN_NO_LONGER_UNDER_REVIEW');
+        await s.q.query('RELEASE SAVEPOINT jx_sweep');
+        out.cancelled++;
+      } catch (err) {
+        await s.q.query('ROLLBACK TO SAVEPOINT jx_sweep');
+        this.#o.logger?.warn('orchestration.sweep_failed', { taskId: c.id, code: errCode(err) });
+      }
+    }
+  }
+
   async #reconcile(s: EngineScope, r: TaskRow, out: OrchestrationTickResult): Promise<void> {
+    await this.#fault(`reconcile:${r.id}`);
     const att = (
       await s.q.query<{ id: string }>(
         `SELECT id FROM jinxed.task_attempts WHERE organization_id = $1 AND project_id = $2 AND task_id = $3
@@ -375,7 +565,7 @@ export class OrchestrationService {
         r,
         { ...base, kind: 'plan', plan: parsed.plan, hash: v.hash },
         v.reasons,
-        false,
+        v.reasons.includes('PROFILE_REVISION_CHANGED'), // re-planning cannot help: the request is bound to it
       );
       out.rejected++;
       return;
@@ -460,8 +650,15 @@ export class OrchestrationService {
          AND root_task_id = $3`,
       [s.organizationId, s.projectId, r.root_task_id],
     );
-    const profile = await this.#profile(s, r.profile_revision!);
+    // Always the CURRENT valid profile revision (review WP-07 MAJOR 2): a plan of an older revision is refused.
+    const current = await this.#currentRevision(s);
+    if (current === null) return { ok: false, hash: null, reasons: ['PROFILE_UNAVAILABLE'] };
+    if (current !== r.profile_revision) {
+      return { ok: false, hash: null, reasons: ['PROFILE_REVISION_CHANGED'] };
+    }
+    const profile = await this.#profile(s, current);
     if (!profile) return { ok: false, hash: null, reasons: ['PROFILE_UNAVAILABLE'] };
+    const localIds = await this.#localIds(s, resourceUuids(plan));
     const policyState = await loadProjectPolicyState(s.q, s.organizationId, s.projectId).catch(
       () => null,
     );
@@ -478,8 +675,13 @@ export class OrchestrationService {
         action: a.action,
         resourceId: a.resourceId,
         payloadHash: payloadDigest({ step: step.key, action: a }),
-        riskClass: a.riskClass ?? step.riskClass ?? 'low',
-        classification: a.classification ?? step.classification ?? r.classification,
+        // effective values from validatePlan: never below the request's (review WP-07 MAJOR 1)
+        riskClass:
+          a.riskClass ?? step.riskClass ?? (r.risk_class as PlanToolAction['riskClass'] & string),
+        classification:
+          a.classification ??
+          step.classification ??
+          (r.classification as PlanStep['classification'] & string),
         idempotencyKey: `plan-check:${step.key}`,
       };
       const ctx = buildPolicyContext(
@@ -505,13 +707,34 @@ export class OrchestrationService {
         remainingBudget: own.remaining,
         requestCapabilities: r.requested_capabilities,
         projectId: s.projectId,
+        organizationId: s.organizationId,
+        localIds,
+        baseClassification: r.classification as PlanStep['classification'] & string,
+        baseRiskClass: r.risk_class as PlanStep['riskClass'] & string,
       },
       check,
     );
     if (!v.ok) return { ok: false, hash: v.hash, reasons: v.reasons };
-    const alloc = allocateSteps(plan.steps, await this.#allocationContext(s, profile));
+    const alloc = allocateSteps(v.order, await this.#allocationContext(s, profile));
     if (!alloc.ok) return { ok: false, hash: v.hash, reasons: alloc.reasons };
     return { ok: true, hash: v.hash, order: v.order };
+  }
+
+  /** UUIDs (from plan resource ids) that name an entity of THIS project (RLS + explicit project filter). */
+  async #localIds(s: EngineScope, ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const r = await s.q.query<{ id: string }>(
+      `SELECT id::text AS id FROM (
+         SELECT id FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND id = ANY($3::uuid[])
+         UNION ALL SELECT id FROM jinxed.task_attempts WHERE organization_id = $1 AND project_id = $2 AND id = ANY($3::uuid[])
+         UNION ALL SELECT id FROM jinxed.artifacts WHERE organization_id = $1 AND project_id = $2 AND id = ANY($3::uuid[])
+         UNION ALL SELECT id FROM jinxed.artifact_versions WHERE organization_id = $1 AND project_id = $2 AND id = ANY($3::uuid[])
+         UNION ALL SELECT id FROM jinxed.contexts WHERE organization_id = $1 AND project_id = $2 AND id = ANY($3::uuid[])
+         UNION ALL SELECT id FROM jinxed.orchestration_plans WHERE organization_id = $1 AND project_id = $2 AND id = ANY($3::uuid[])
+       ) x`,
+      [s.organizationId, s.projectId, ids],
+    );
+    return new Set(r.rows.map((x) => x.id.toLowerCase()));
   }
 
   async #profile(
@@ -548,7 +771,7 @@ export class OrchestrationService {
     ).rows;
     const definitions = (
       await s.q.query<AgentDefinitionRow>(
-        `SELECT id, ref, harness, model_family, capabilities, trust_level, regions, max_instances
+        `SELECT id, ref, harness, model_family, capabilities, capability_status, trust_level, regions, max_instances
          FROM jinxed.agent_definitions WHERE organization_id = $1 AND status = 'ACTIVE' ORDER BY ref`,
         [s.organizationId],
       )
@@ -846,7 +1069,7 @@ export class OrchestrationService {
       return;
     }
     const profile = (await this.#profile(s, r.profile_revision!))!;
-    const alloc = allocateSteps(parsed.plan.steps, await this.#allocationContext(s, profile));
+    const alloc = allocateSteps(v.order, await this.#allocationContext(s, profile));
     if (!alloc.ok) throw new JinxedError('CONFLICT', 'allocation changed');
     const byStep = new Map(alloc.allocations.map((a) => [a.stepKey, a]));
     const taskOf = new Map<string, string>();
@@ -874,6 +1097,7 @@ export class OrchestrationService {
         origin: 'scheduler',
         ...(step.required !== undefined ? { required: step.required } : {}),
         ...(step.priority !== undefined ? { priority: step.priority } : {}),
+        // effective (floored) values — never below the request's / parent step's
         ...(step.riskClass !== undefined ? { riskClass: step.riskClass } : {}),
         ...(step.classification !== undefined ? { classification: step.classification } : {}),
         ...(step.timeoutSeconds !== undefined ? { timeoutSeconds: step.timeoutSeconds } : {}),

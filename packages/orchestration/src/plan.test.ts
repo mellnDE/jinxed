@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanProposalPlan, PlanStep } from '@jinxed/contracts';
-import { parseProposal, planHash, validatePlan, type PlanLimits } from './plan';
+import { foreignResource, parseProposal, planHash, validatePlan, type PlanLimits } from './plan';
 import { allocateSteps, requiredTrust, type AllocationContext } from './allocation';
 
 const step = (key: string, extra: Partial<PlanStep> = {}): PlanStep => ({
@@ -182,6 +182,7 @@ describe('allocateSteps', () => {
     harness: 'fake',
     model_family: 'fake-family-c',
     capabilities: ['repo.read'],
+    capability_status: 'fake' as 'fake' | 'unverified',
     trust_level: 'standard' as const,
     regions: ['eu'],
     max_instances: 2,
@@ -250,5 +251,97 @@ describe('allocateSteps', () => {
       ok: false,
       reasons: ['REVIEWER_NOT_INDEPENDENT'],
     });
+  });
+
+  it('review WP-07 MINOR: unverified capabilities serve only capability-free, non-sensitive, low-risk steps', () => {
+    const c = ctx({
+      definitions: [def('u', { capability_status: 'unverified', trust_level: 'high' })],
+    });
+    expect(allocateSteps([step('x', { requestedCapabilities: ['repo.read'] })], c)).toEqual({
+      ok: false,
+      reasons: ['NO_ELIGIBLE_AGENT'],
+    });
+    expect(allocateSteps([step('x', { classification: 'confidential' })], c).ok).toBe(false);
+    expect(allocateSteps([step('x', { riskClass: 'medium' })], c).ok).toBe(false);
+    expect(allocateSteps([step('x')], c).ok).toBe(true);
+    const fixed = ctx({
+      assignments: [{ role: 'executor', mode: 'SHARED_TEMPLATE', agent_definition_ref: 'u' }],
+      definitions: [def('u', { capability_status: 'unverified' })],
+    });
+    expect(allocateSteps([step('x', { requestedCapabilities: ['repo.read'] })], fixed)).toEqual({
+      ok: false,
+      reasons: ['CAPABILITY_UNVERIFIED'],
+    });
+  });
+});
+
+describe('review WP-07 MAJOR 1: classification / risk floors', () => {
+  it('a step without (or with a lower) classification inherits the request floor everywhere', () => {
+    const seen: string[] = [];
+    const v = validatePlan(
+      plan([
+        step('a', {
+          classification: 'public',
+          requestedCapabilities: ['repo.read'],
+          toolActions: [{ action: 'repo.read', resourceId: 'repo:main', classification: 'public' }],
+        }),
+        step('b', { parent: 'a', riskClass: 'low', budget: { tokens: 10, costMicros: 0 } }),
+      ]),
+      { ...limits, baseClassification: 'restricted', baseRiskClass: 'high' },
+      (st, a) => {
+        seen.push(`${st.classification}/${a.classification}/${a.riskClass}`);
+        return 'ALLOW';
+      },
+    );
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect(seen).toEqual(['restricted/restricted/high']);
+    expect(v.order.map((x) => [x.key, x.classification, x.riskClass])).toEqual([
+      ['a', 'restricted', 'high'],
+      ['b', 'restricted', 'high'],
+    ]);
+    // the allocation sees the effective classification: restricted needs a high-trust definition
+    const std = {
+      assignments: [{ role: 'executor', mode: 'DYNAMIC' as const, agent_definition_ref: null }],
+      definitions: [
+        {
+          id: 'id-std',
+          ref: 'std',
+          harness: 'fake',
+          model_family: 'f',
+          capabilities: ['repo.read'],
+          capability_status: 'fake' as const,
+          trust_level: 'standard' as const,
+          regions: [],
+          max_instances: 5,
+        },
+      ],
+      usage: new Map(),
+      existing: new Map(),
+      policy: {},
+      independentReviewers: false,
+      primaryModelFamily: 'x',
+    };
+    expect(allocateSteps(v.order, std)).toEqual({ ok: false, reasons: ['NO_ELIGIBLE_AGENT'] });
+    // the declared (lower) plan step alone would have passed — the floor is what refuses it
+    expect(allocateSteps([step('a', { classification: 'public' })], std).ok).toBe(true);
+  });
+
+  it('cross-project references: scope prefixes and foreign UUIDs are refused, local ids pass', () => {
+    const own = '11111111-1111-4111-8111-111111111111';
+    const org = '22222222-2222-4222-8222-222222222222';
+    const other = '33333333-3333-4333-8333-333333333333';
+    const local = '44444444-4444-4444-8444-444444444444';
+    const scope = { projectId: own, organizationId: org, localIds: new Set([local]) };
+    expect(foreignResource(`project:${own}/repo/main`, scope)).toBe(false);
+    expect(foreignResource(`task:${local}`, scope)).toBe(false);
+    expect(foreignResource('repo:main', scope)).toBe(false);
+    expect(foreignResource(`project:${other}/repo`, scope)).toBe(true);
+    expect(foreignResource(`PROJECT:${other.toUpperCase()}`, scope)).toBe(true);
+    expect(foreignResource('project:someone-else', scope)).toBe(true);
+    expect(foreignResource(`org:${other}`, scope)).toBe(true);
+    expect(foreignResource(`organization:${org}`, scope)).toBe(false);
+    expect(foreignResource(`artifact:${other}`, scope)).toBe(true);
+    expect(foreignResource(`repo:x/task:${other}`, scope)).toBe(true);
   });
 });

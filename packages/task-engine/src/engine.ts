@@ -312,9 +312,20 @@ export class TaskEngine {
       rank.indexOf(parent.classification)
         ? parent.classification
         : (input.classification ?? parent.classification);
+    // Risk class is never lowered by a delegation either (review WP-07 MINOR).
+    const riskRank = ['low', 'medium', 'high', 'critical'];
+    const risk =
+      riskRank.indexOf(input.riskClass ?? parent.risk_class) < riskRank.indexOf(parent.risk_class)
+        ? parent.risk_class
+        : (input.riskClass ?? parent.risk_class);
     const child = await this.#insertTask(
       s,
-      { ...input, classification: cls as NewTask['classification'], requestedCapabilities: caps },
+      {
+        ...input,
+        classification: cls as NewTask['classification'],
+        riskClass: risk as NewTask['riskClass'],
+        requestedCapabilities: caps,
+      },
       {
         parent,
         fundingBudgetId: parent.budget_id,

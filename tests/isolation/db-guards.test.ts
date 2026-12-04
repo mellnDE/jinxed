@@ -266,6 +266,11 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.orchestration_plan_decide(uuid,uuid,uuid,boolean,integer)',
         'jinxed.supervisor_project_overview()',
         'jinxed.orchestration_due_projects(integer)',
+        // WP-07 review round 1 (0017): current valid profile revision and the "request waits for a human / the Co"
+        // predicate (invoker, read-only, RLS-scoped) and the definition retirement (org owner/admin, If-Match)
+        'jinxed.orchestration_current_revision(uuid,uuid)',
+        'jinxed.orchestration_request_waiting(uuid,uuid,uuid)',
+        'jinxed.agent_definition_retire(uuid,uuid,integer)',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',

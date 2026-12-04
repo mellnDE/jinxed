@@ -14,6 +14,13 @@ import { TRUST_RANK, type AllocationPolicy, type TrustLevel } from '@jinxed/doma
  * residency (profile regions ∩ definition regions ≠ ∅ when the profile restricts regions); reviewer roles use a model
  * family different from the Primary's when the profile requires independence; instance quota; a definition
  * DEDICATED to another project is never used.
+ * Steps are the EFFECTIVE steps from validatePlan (classification/risk never below the request's), so the trust floor
+ * cannot be lowered by the plan (review WP-07 MAJOR 1).
+ * Capability evidence (§5.3 "Capabilities stammen aus dokumentierter Schnittstelle und Contract-Tests, nicht aus
+ * Selbsteinschätzung"; §9 "Capability `unverified` nie für sensible Aufgaben"): a definition whose capability status is
+ * `unverified` (self-declared, no contract-test evidence) is eligible ONLY for steps that request no capability, are
+ * classified public/internal and have risk class low; otherwise CAPABILITY_UNVERIFIED. `fake` (the FakeHarness,
+ * covered by the repository's contract tests) counts as evidenced for development.
  */
 export interface AgentDefinitionRow {
   id: string;
@@ -21,6 +28,7 @@ export interface AgentDefinitionRow {
   harness: string;
   model_family: string;
   capabilities: string[];
+  capability_status: 'fake' | 'unverified';
   trust_level: TrustLevel;
   regions: string[];
   max_instances: number;
@@ -92,6 +100,14 @@ export function definitionProblem(
 ): string | null {
   const caps = step.requestedCapabilities ?? [];
   if (caps.some((c) => !d.capabilities.includes(c))) return 'CAPABILITY_UNSUPPORTED';
+  if (
+    d.capability_status !== 'fake' &&
+    (caps.length > 0 ||
+      !['public', 'internal'].includes(step.classification ?? 'internal') ||
+      (step.riskClass ?? 'low') !== 'low')
+  ) {
+    return 'CAPABILITY_UNVERIFIED';
+  }
   const need = requiredTrust(ctx.policy, step.classification);
   if (TRUST_RANK[d.trust_level] < TRUST_RANK[need]) return 'TRUST_INSUFFICIENT';
   const residency = ctx.policy.residency ?? [];

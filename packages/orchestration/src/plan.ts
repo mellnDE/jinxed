@@ -2,11 +2,14 @@ import { canonicalJson, payloadDigest } from '@jinxed/audit';
 import { createHash } from 'node:crypto';
 import { lookupAction } from '@jinxed/policy-engine';
 import {
+  CLASSIFICATION_RANK,
   isValid,
   PlanProposal,
+  type Classification,
   type PlanProposalPlan,
   type PlanStep,
   type PlanToolAction,
+  type RiskClass,
 } from '@jinxed/contracts';
 
 /**
@@ -24,6 +27,12 @@ import {
  *      tool action is one of the step's requested capabilities;
  *   6. policy: every intended tool action is evaluated by the policy engine AS THE AGENT (no lease, the step's
  *      capabilities) — a DENY rejects the plan (approvals stay due at execution time).
+ * Classification and risk class are never lowered by the plan (review WP-07 MAJOR 1): every step and tool action is
+ * evaluated, allocated and materialised with the EFFECTIVE value max(request, parent step, step, action) — a step
+ * that omits or under-declares its classification inherits the request's (trust floor, region/classification rules).
+ * Resource ids (review WP-07 MINOR): `project:`/`org:`/`organization:` references must name the own project/org, and
+ * every UUID in a resource id must be the own project/org or an entity of the own project (`localIds`, resolved by
+ * the caller under RLS) — otherwise CROSS_PROJECT_TARGET. The Action Broker stays the authority at execution time.
  * Allocation of the routed roles (assignments, capabilities, trust, residency, model family, quotas) is checked
  * separately (allocation.ts) because it needs the registry.
  */
@@ -37,9 +46,54 @@ export interface PlanLimits {
   requestCapabilities: readonly string[];
   /** The request's own project: a tool action may not name another project's resources. */
   projectId?: string | undefined;
+  /** The request's own organization. */
+  organizationId?: string | undefined;
+  /** UUIDs referenced by resource ids that belong to the own project (resolved by the caller under RLS). */
+  localIds?: ReadonlySet<string> | undefined;
+  /** Floors from the request task (defaults: internal / low). */
+  baseClassification?: Classification | undefined;
+  baseRiskClass?: RiskClass | undefined;
 }
 
-const PROJECT_REF_RE = /(?:^|\/)project:([0-9a-fA-F-]{36})(?:\/|$)/g;
+const SCOPE_REF_RE = /(?:^|[/:@])(project|projects|org|orgs|organization|organizations):([^/:@]+)/g;
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+export const RISK_RANK: Record<RiskClass, number> = { low: 0, medium: 1, high: 2, critical: 3 };
+const maxCls = (a: Classification, b: Classification | undefined): Classification =>
+  b !== undefined && CLASSIFICATION_RANK[b] > CLASSIFICATION_RANK[a] ? b : a;
+const maxRisk = (a: RiskClass, b: RiskClass | undefined): RiskClass =>
+  b !== undefined && RISK_RANK[b] > RISK_RANK[a] ? b : a;
+
+/** Every UUID mentioned in the plan's tool-action resource ids (lower case). */
+export function resourceUuids(plan: PlanProposalPlan): string[] {
+  const out = new Set<string>();
+  for (const s of plan.steps)
+    for (const a of s.toolActions ?? [])
+      for (const m of a.resourceId.toLowerCase().matchAll(UUID_RE)) out.add(m[0]);
+  return [...out];
+}
+
+/** Reason when a resource id leaves the own project/org (null = local). */
+export function foreignResource(
+  resourceId: string,
+  scope: {
+    projectId: string;
+    organizationId?: string | undefined;
+    localIds?: ReadonlySet<string> | undefined;
+  },
+): boolean {
+  const id = resourceId.toLowerCase();
+  const project = scope.projectId.toLowerCase();
+  const org = scope.organizationId?.toLowerCase();
+  for (const m of id.matchAll(SCOPE_REF_RE)) {
+    const isProject = m[1]!.startsWith('project');
+    if (isProject ? m[2] !== project : m[2] !== org) return true;
+  }
+  for (const m of id.matchAll(UUID_RE)) {
+    if (m[0] !== project && m[0] !== org && !(scope.localIds?.has(m[0]) ?? false)) return true;
+  }
+  return false;
+}
 /** Governance/protected actions (§8.3, ADR-0010) are never part of an agent plan, whatever the policy says. */
 export function isPlanForbiddenAction(action: string): boolean {
   const spec = lookupAction(action);
@@ -54,6 +108,7 @@ export type PlanValidation =
       ok: true;
       plan: PlanProposalPlan;
       hash: string;
+      /** Topological order of the EFFECTIVE steps (classification/risk floors applied). */
       order: PlanStep[];
       depths: Map<string, number>;
     }
@@ -153,6 +208,30 @@ export function validatePlan(
     }
   }
   if (order.length !== steps.length) return { ok: false, plan, hash, reasons: ['DAG_CYCLE'] };
+  // Effective classification / risk class (never below the request's or the parent step's).
+  const baseCls = limits.baseClassification ?? 'internal';
+  const baseRisk = limits.baseRiskClass ?? 'low';
+  const eff = new Map<string, PlanStep>();
+  for (const s of order) {
+    const p = s.parent !== undefined ? eff.get(s.parent)! : undefined;
+    const cls = maxCls(p?.classification ?? baseCls, s.classification);
+    const risk = maxRisk(p?.riskClass ?? baseRisk, s.riskClass);
+    eff.set(s.key, {
+      ...s,
+      classification: cls,
+      riskClass: risk,
+      ...(s.toolActions !== undefined
+        ? {
+            toolActions: s.toolActions.map((a) => ({
+              ...a,
+              classification: maxCls(cls, a.classification),
+              riskClass: maxRisk(risk, a.riskClass),
+            })),
+          }
+        : {}),
+    });
+  }
+  const effOrder = order.map((s) => eff.get(s.key)!);
   // Depth (plan nesting) and ancestry.
   const depths = new Map<string, number>();
   const ancestors = new Map<string, Set<string>>();
@@ -204,16 +283,19 @@ export function validatePlan(
   for (const s of steps) {
     for (const a of s.toolActions ?? []) {
       if (isPlanForbiddenAction(a.action)) reasons.add('FORBIDDEN_TOOL_ACTION');
-      if (limits.projectId !== undefined) {
-        for (const m of a.resourceId.matchAll(PROJECT_REF_RE)) {
-          if (m[1]!.toLowerCase() !== limits.projectId.toLowerCase())
-            reasons.add('CROSS_PROJECT_TARGET');
-        }
-      }
+      if (
+        limits.projectId !== undefined &&
+        foreignResource(a.resourceId, {
+          projectId: limits.projectId,
+          organizationId: limits.organizationId,
+          localIds: limits.localIds,
+        })
+      )
+        reasons.add('CROSS_PROJECT_TARGET');
     }
   }
-  // --- 6. policy (only for otherwise well-formed tool actions)
-  for (const s of steps) {
+  // --- 6. policy (only for otherwise well-formed tool actions; effective classification/risk)
+  for (const s of effOrder) {
     for (const a of s.toolActions ?? []) {
       if (!(s.requestedCapabilities ?? []).includes(a.action)) continue;
       let v: PolicyVerdict;
@@ -226,5 +308,5 @@ export function validatePlan(
     }
   }
   if (reasons.size > 0) return { ok: false, plan, hash, reasons: [...reasons].sort() };
-  return { ok: true, plan, hash, order, depths };
+  return { ok: true, plan, hash, order: effOrder, depths };
 }

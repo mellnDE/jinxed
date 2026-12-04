@@ -63,8 +63,8 @@ beforeAll(async () => {
   P1 = await orchestratedProject(env, 'WP07 P1', {
     profile: {
       kind: 'development',
-      primary: { harness: 'fake-harness', modelFamily: 'fake-family-a' },
-      coOrchestrator: { harness: 'fake-harness', modelFamily: 'fake-family-b' },
+      primary: { harness: 'fake', modelFamily: 'fake-family-a' },
+      coOrchestrator: { harness: 'fake', modelFamily: 'fake-family-b' },
       verificationProfile: null,
       allocation: { residency: ['eu'] },
     },
@@ -78,8 +78,8 @@ beforeAll(async () => {
   P2 = await orchestratedProject(env, 'WP07 P2', {
     profile: {
       kind: 'security',
-      primary: { harness: 'fake-harness', modelFamily: 'fake-family-a' },
-      coOrchestrator: { harness: 'fake-harness', modelFamily: 'fake-family-c' },
+      primary: { harness: 'fake', modelFamily: 'fake-family-a' },
+      coOrchestrator: { harness: 'fake', modelFamily: 'fake-family-c' },
       verificationProfile: null,
       allocation: { minTrust: 'high', maxPlanSteps: 3, requireIndependentCoFamily: true },
     },
@@ -92,6 +92,9 @@ beforeAll(async () => {
   w1 = [
     await startWorker(env, await issueToken(env, P1), { name: 'p1-w1' }),
     await startWorker(env, await issueToken(env, P1), { name: 'p1-w2' }),
+    // a request re-planned after questions may have had both planning rounds on different workers; the Co review
+    // needs a worker principal that never held a planning attempt of that request (zone exclusivity, ADR-0021)
+    await startWorker(env, await issueToken(env, P1), { name: 'p1-w3' }),
   ];
   w2 = [
     await startWorker(env, await issueToken(env, P2), { name: 'p2-w1' }),
