@@ -80,6 +80,9 @@ const PROJECT_EXPECTED: Record<string, ProjectRole[]> = {
   'project.budget.manage': ['project_owner', 'project_admin'],
   'project.workers.enroll': ['project_owner', 'project_admin'],
   'project.workers.manage': ['project_owner', 'project_admin'],
+  'project.orchestration.request': ['project_owner', 'project_admin', 'operator', 'contributor'],
+  'project.orchestration.decide': ['project_owner', 'project_admin'],
+  'project.orchestration.answer': ['project_owner', 'project_admin', 'operator', 'contributor'],
 };
 const ORG_EXPECTED: Record<string, OrgRole[]> = {
   'organization.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],
@@ -89,6 +92,8 @@ const ORG_EXPECTED: Record<string, OrgRole[]> = {
   'project.create': ['org_owner', 'org_admin'],
   'organization.workers.read': ['org_owner', 'org_admin'],
   'organization.workers.manage': ['org_owner', 'org_admin'],
+  'organization.agents.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],
+  'organization.agents.manage': ['org_owner', 'org_admin'],
 };
 
 describe('authz action matrix', () => {

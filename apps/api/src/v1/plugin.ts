@@ -10,6 +10,7 @@ import { eventRoutes } from './routes/events';
 import { governanceRoutes } from './routes/governance';
 import { memberRoutes } from './routes/members';
 import { orchestrationRoutes } from './routes/orchestration';
+import { orchestrationRuntimeRoutes } from './routes/orchestration-runtime';
 import { orgRoutes } from './routes/orgs';
 import { projectRoutes } from './routes/projects';
 import { taskRoutes } from './routes/tasks';
@@ -60,5 +61,6 @@ export function v1Plugin(ctx: ApiContext) {
     contextRoutes(app, ctx);
     taskRoutes(app, ctx);
     workerRoutes(app, ctx);
+    orchestrationRuntimeRoutes(app, ctx);
   };
 }

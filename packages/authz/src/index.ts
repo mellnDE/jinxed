@@ -207,6 +207,23 @@ export const ACTION_MATRIX = {
   'project.workers.manage': { scope: 'project', projectRoles: PROJECT_MANAGERS },
   'organization.workers.read': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
   'organization.workers.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
+  // WP-07: orchestration (DB re-checks, migration 0016: request tasks → task writers via tasks insert policy and
+  // jinxed.orchestration_instances_ensure; escalation decisions → jinxed.orchestration_plan_decide + plan guard,
+  // human project_owner/project_admin; answers → questions update policy + guard, human task writers; agent
+  // definitions → insert policy, human org_owner/org_admin; reads → RLS project/org scope).
+  'project.orchestration.request': {
+    scope: 'project',
+    projectRoles: PROJECT_WRITERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.orchestration.decide': { scope: 'project', projectRoles: PROJECT_MANAGERS },
+  'project.orchestration.answer': {
+    scope: 'project',
+    projectRoles: PROJECT_WRITERS,
+    blockedWhenReadOnly: true,
+  },
+  'organization.agents.read': { scope: 'org', orgRoles: ALL_ORG },
+  'organization.agents.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
 } as const satisfies Record<string, Rule>;
 
 export type Action = keyof typeof ACTION_MATRIX;
