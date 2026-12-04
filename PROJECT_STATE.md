@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-04 (WP-07 VERIFIED; WP-06 next, then WP-08).
+Last updated: 2026-12-04 (WP-06 REVIEW, G06 live BLOCKED; WP-07 VERIFIED; next: WP-06 review, then WP-08).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -25,7 +25,8 @@ Last updated: 2026-12-04 (WP-07 VERIFIED; WP-06 next, then WP-08).
 | WP-04 Task engine/bus/budget  | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
 | WP-05 Worker + FakeHarness    | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
 | WP-07 Orchestrator/delegation | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
-| WP-06, WP-08 … WP-14          | TODO                        | strictly after the previous gate                                                                |
+| WP-06 Native harnesses        | REVIEW; G06 live BLOCKED    | adapters + mock contract suite; migration 0018, ADR-0022; awaiting independent review           |
+| WP-08 … WP-14                 | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
@@ -36,8 +37,11 @@ Last updated: 2026-12-04 (WP-07 VERIFIED; WP-06 next, then WP-08).
   ci:check DB) is left in place.
 - WP-05 VERIFIED (review APPROVE, 3 rounds). Accepted MINOR gaps for WP-12 hardening: `/0` trust-proxy CIDRs, short
   session TTL vs long attempts, `hidepid` in the dead-owner proof (ADR-0020 › accepted gaps round 3).
-- Next: WP-06 native harness adapters (live G06 BLOCKED without provider credentials; adapters + contract suite with
-  mocks), then WP-08 verification (depends on WP-07).
+- WP-06 REVIEW (implementation done, not yet reviewed): `@jinxed/harness-adapters` native Pi/Codex/Claude Code
+  adapters (`src/native/`), capability matrix (`unverified`), gate + fail-closed worker selection, migration 0018
+  (dev DB `jinxed` has 0018 applied, file unchanged since), contract suite `tests/support/harness-contract.ts` with
+  MOCK simulators `tests/support/harness-sims/`, live harness `tests/live` + `scripts/live-preflight.mjs`. Gaps:
+  ADR-0022 › Accepted gaps. Next: independent WP-06 review, then WP-08 verification (depends on WP-07).
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
@@ -87,13 +91,20 @@ Last updated: 2026-12-04 (WP-07 VERIFIED; WP-06 next, then WP-08).
   (`preValidation`) when silently dropping them would hide a forgery attempt.
 - util-linux `kill -s KILL -- -1` is rejected; use `kill -9 -1`. Zombies of killed sandbox processes stay until reaped
   (PID 1 here does not reap) — count only live processes.
+- Harness simulators: a scenario that must keep the process alive has to return a never-settling promise (`forever()`),
+  otherwise the stream-json simulator exits after stdin ends (looked like NO_RESULT). Admin test inserts into tables
+  with 0018 triggers need `set_config('jinxed.org_id', …)` in the same transaction, else the definer read sees nothing
+  and the gate refuses even fake definitions (fail closed).
 - Postgres ARE regex repetition bound max is 255 (`{1,300}` fails at runtime) → use `length()` checks.
 - Human governance changes through the preset matrix would lock Observe projects forever → governance path is
   separate (four-eyes approval for loosening, direct tightening; ADR-0016).
 
 ## Blockers (need operator input, spec §21)
 
-- Live harness tests (G06): API keys for Pi/Codex/Claude (others P1). Live Git (G10b): sandbox GitHub repo + App install.
+- **G06 live: BLOCKED (missing credentials).** Operator must provide (runbook `docs/runbooks/live-harness-g06.md`):
+  `JINXED_LIVE=1`, `JINXED_LIVE_ACCOUNT_APPROVAL`, a 0600 `JINXED_LIVE_CREDENTIALS_FILE` with dedicated keys for pi /
+  codex / claude-code, and absolute `JINXED_LIVE_{PI,CODEX,CLAUDE_CODE}_BIN`, on a dedicated host with provider egress.
+- Live Git (G10b): sandbox GitHub repo + App install.
 - Production: OIDC IdP, secret manager/KMS, WORM audit sink, mTLS PKI, host/region. CI on GitHub not yet observed running;
   Actions pinned by tag, not SHA.
 
@@ -105,4 +116,4 @@ Last updated: 2026-12-04 (WP-07 VERIFIED; WP-06 next, then WP-08).
 
 ## Next steps (in order)
 
-1. WP-06 (adapters + contract suite; live G06 BLOCKED) → WP-08 → WP-09 ∥ WP-10 → …
+1. WP-06 independent review (live G06 stays BLOCKED until operator inputs exist) → WP-08 → WP-09 ∥ WP-10 → …

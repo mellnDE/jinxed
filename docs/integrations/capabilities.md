@@ -94,3 +94,21 @@ All rows: **Live validation status: BLOCKED — no operator-approved credentials
 3. Antigravity CLI: version, license, headless flags, cancel — nothing officially verifiable from this sandbox.
 4. Gemini CLI headless cancellation semantics — not documented in sources read.
 5. Codex app-server stability: many app-server features are labeled "experimental" in the README [S2]; pin exact version.
+
+## 5. WP-06 adapter capability matrix (implemented adapters)
+
+Source of truth in code: `packages/harness-adapters/src/capabilities.ts` (`CAPABILITY_MATRIX`, ADR-0022). Validation is
+`fake` or `unverified`; **nothing is `validated` or `tested`** — live G06 is BLOCKED (missing credentials). "contract
+(mock)" = covered by the contract suite against the MOCK protocol simulator only, which proves the adapter's handling of
+the documented wire format, not the real CLI's behaviour.
+
+| Adapter       | Interface                               | Validation | streaming                        | resume                                                    | interrupt                                                           | usage                                                                            | nativeApprovals                                                                          | mediatedTools       | nativeSubagents                                                 | isolationMode    |
+| ------------- | --------------------------------------- | ---------- | -------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------- | ---------------- |
+| `fake`        | in-process FakeHarness + sandbox        | fake       | false                            | false                                                     | fake                                                                | fake                                                                             | false                                                                                    | true (tool gateway) | false                                                           | external-sandbox |
+| `pi`          | `pi --mode rpc` JSONL [S1]              | unverified | documented [S1], contract (mock) | documented [S1], contract (mock)                          | documented (`abort`) [S1], contract (mock)                          | documented (`message_end` usage) [S1], contract (mock), `estimated`              | unsupported [S1] (no permission system; bash disabled, UI dialogs cancelled)             | false               | false (not enabled)                                             | unverified       |
+| `codex`       | `codex exec --experimental-json` [S3]   | unverified | documented [S3], contract (mock) | documented (`exec resume <thread>`) [S3], contract (mock) | documented (turn abort = process termination) [S3], contract (mock) | documented (`turn.completed.usage`) [S3], contract (mock), `estimated`           | false (headless: `approval_policy="never"`, Codex sandbox `workspace-write`/`read-only`) | false               | false                                                           | unverified       |
+| `claude-code` | `claude --bare -p` stream-json [S6][S8] | unverified | documented [S6], contract (mock) | documented (`--resume`) [S6], contract (mock)             | documented (SIGINT) [S6], contract (mock)                           | documented (`result.usage`, `total_cost_usd`) [S8], contract (mock), `estimated` | documented (`--permission-mode dontAsk` + allow/deny lists) [S6], contract (mock)        | false               | false (Task/Agent disallowed; subagent frames fail the session) | unverified       |
+
+All real adapters: locked for sensitive tasks (classification above internal, risk above low, requested capabilities,
+non-execution zone, orchestration/reviewer roles) in the adapter, the worker, the allocator and the database (migration
+0018). Live run: `pnpm test:live` (runbook `docs/runbooks/live-harness-g06.md`).

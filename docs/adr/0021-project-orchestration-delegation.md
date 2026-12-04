@@ -120,7 +120,8 @@ that sees metadata only, and recovery from the database after a crash.
 - The "every UUID must be local" rule only knows tasks, attempts, artifacts, artifact versions, contexts and plans;
   plans naming other own-project entities (repos, messages, workers) by UUID are refused (fail-closed).
 - `CAPABILITY_UNVERIFIED` is enforced by the allocator only, and Primary/Co bindings to unverified definitions are not
-  gated → revisit in WP-06 when real harness capabilities exist.
+  gated → revisit in WP-06 when real harness capabilities exist. **Closed by WP-06** (ADR-0022, migration 0018: DB
+  gates on instances, tasks and leases).
 
 ## Consequences
 

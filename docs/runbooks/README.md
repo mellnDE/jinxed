@@ -7,6 +7,7 @@
 | [dead-letters.md](dead-letters.md)           | available (WP-04): DLQ triage and requeue                                                   |
 | incident revoke / kill switch                | TODO (WP-13) — must exist before G12; API exists (`POST /projects/{id}/kill-switch`, WP-03) |
 | provider outage                              | TODO (WP-06/WP-12)                                                                          |
+| [live-harness-g06.md](live-harness-g06.md)   | available (WP-06): operator inputs + procedure for live G06 (currently BLOCKED)             |
 | [worker-operations.md](worker-operations.md) | available (WP-05): enrollment, drain/revoke, worker loss, orphaned sandboxes                |
 | [orchestration.md](orchestration.md)         | available (WP-07): stuck review, escalations, rejected plans, scheduler crash               |
 | backup restore + audit verification          | TODO (WP-12); `pnpm audit:checkpoint` / `pnpm audit:verify` exist (WP-03, ADR-0017)         |
