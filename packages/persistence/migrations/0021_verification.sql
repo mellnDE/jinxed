@@ -656,10 +656,16 @@ CREATE OR REPLACE FUNCTION jinxed.principal_zone_conflict(p_org uuid, p_project 
         OR jinxed.principal_read_subject_output(p_org, p_project, p_principal, p_subject)
         OR jinxed.principal_family_conflict(p_org, p_project, p_principal, p_subject)
       WHEN p_zone IN ('C_ADVERSARIAL', 'D_ARBITRATION') THEN
+        -- never the executor of the subject, never its blind reviewer (worker attempt or assigned human)
         EXISTS (SELECT 1 FROM jinxed.task_attempts a JOIN jinxed.tasks t
                   ON t.organization_id = a.organization_id AND t.project_id = a.project_id AND t.id = a.task_id
                 WHERE a.organization_id = p_org AND a.project_id = p_project AND a.holder_id = p_principal
-                  AND t.id = p_subject AND a.zone = 'A_EXECUTION')
+                  AND ((t.id = p_subject AND a.zone = 'A_EXECUTION')
+                       OR (t.verification_subject_id = p_subject AND a.zone = 'B_BLIND')))
+        OR EXISTS (SELECT 1 FROM jinxed.reviews r JOIN jinxed.verification_runs v
+                     ON v.organization_id = r.organization_id AND v.project_id = r.project_id AND v.id = r.run_id
+                   WHERE r.organization_id = p_org AND r.project_id = p_project AND v.subject_task_id = p_subject
+                     AND r.kind = 'BLIND' AND r.reviewer_principal_id = p_principal)
         OR jinxed.principal_family_conflict(p_org, p_project, p_principal, p_subject)
       ELSE true END
   $$;
@@ -1178,8 +1184,10 @@ CREATE FUNCTION jinxed.verification_review_assign(p_org uuid, p_project uuid, p_
        OR NOT jinxed.caller_project_roles(p_org, p_project) && ARRAY['project_owner', 'project_admin'] THEN
       RAISE EXCEPTION 'reviewer assignment requires project_owner or project_admin' USING ERRCODE = 'JX403';
     END IF;
+    -- the definer may not row-lock runs (no UPDATE privilege): a per-run advisory lock serialises human entry points
+    PERFORM pg_advisory_xact_lock(hashtextextended('verification_run:' || p_run::text, 0));
     SELECT x.* INTO v FROM jinxed.verification_runs x
-      WHERE x.organization_id = p_org AND x.project_id = p_project AND x.id = p_run FOR UPDATE;
+      WHERE x.organization_id = p_org AND x.project_id = p_project AND x.id = p_run;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'not found' USING ERRCODE = 'JX404';
     END IF;
@@ -1264,8 +1272,10 @@ CREATE FUNCTION jinxed.verification_human_decide(p_org uuid, p_project uuid, p_r
        OR NOT jinxed.caller_project_roles(p_org, p_project) && ARRAY['project_owner', 'project_admin'] THEN
       RAISE EXCEPTION 'verification decisions require project_owner or project_admin' USING ERRCODE = 'JX403';
     END IF;
+    -- the definer may not row-lock runs (no UPDATE privilege): a per-run advisory lock serialises human entry points
+    PERFORM pg_advisory_xact_lock(hashtextextended('verification_run:' || p_run::text, 0));
     SELECT x.* INTO v FROM jinxed.verification_runs x
-      WHERE x.organization_id = p_org AND x.project_id = p_project AND x.id = p_run FOR UPDATE;
+      WHERE x.organization_id = p_org AND x.project_id = p_project AND x.id = p_run;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'not found' USING ERRCODE = 'JX404';
     END IF;

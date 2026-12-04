@@ -342,10 +342,9 @@ async function denied<T>(
   }
 }
 
-async function loadRun(p: ProjectCtx, runId: string, lock = false): Promise<RunRow> {
+async function loadRun(p: ProjectCtx, runId: string): Promise<RunRow> {
   const r = await p.q.query<RunRow>(
-    `SELECT ${RUN_COLS} FROM jinxed.verification_runs WHERE organization_id = $1 AND project_id = $2 AND id = $3
-     ${lock ? 'FOR UPDATE' : ''}`,
+    `SELECT ${RUN_COLS} FROM jinxed.verification_runs WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
     [p.organizationId, p.project.id, runId],
   );
   if (!r.rows[0]) throw notFound();
@@ -739,7 +738,9 @@ export function verificationRoutes(app: FastifyInstance, ctx: ApiContext): void 
             'project.verification.manage',
             { lock: true },
             async (p) => {
-              const before = await loadRun(p, runId, true);
+              // runs are not row-lockable by humans (system-only UPDATE policy); the definer locks the run and
+              // re-checks ESCALATED + the bundle hash, so a concurrent change refuses the decision anyway
+              const before = await loadRun(p, runId);
               if (before.version !== expected) {
                 throw new JinxedError('CONFLICT', 'version mismatch', {
                   reason: 'VERSION_MISMATCH',

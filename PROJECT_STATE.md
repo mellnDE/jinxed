@@ -42,7 +42,11 @@ Last updated: 2026-12-04 (WP-06 non-live APPROVE, G06 BLOCKED on credentials; WP
   accounts approval, 0600 credentials file, three binaries, `JINXED_LIVE=1`). Latent obligations before wiring a native
   adapter into a production worker: ADR-0022 › "Obligations before any production worker wires a native adapter".
   Dev DB `jinxed` migrated through 0020.
-- WP-08 (verification, evidence, arbitration; depends on WP-07) delegated to an implementation agent.
+- WP-08 (implementation agent, branch claude/lucid-mayer-7f91if): migration 0021 + packages verification/evidence/
+  arbitration + verification API committed (41d5b5b, 84f268c, e6285b3). Self-report acceptance removed; existing suites
+  drive completion through independent reviewers (`tests/support/worker.ts` startReviewers/settleVerification,
+  `tests/support/verification.ts` in-process reviewers). Next: G08/adversarial/isolation/chaos tests, docs (ADR-0023),
+  ci:check, evidence. Dev DB `jinxed` is still at 0020 (0021 applies fresh; no recreate needed).
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`

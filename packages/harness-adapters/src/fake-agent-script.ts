@@ -166,7 +166,8 @@ switch (scenario) {
   }
   case 'adversarial-review': {
     // FAKE adversarial reviewer (WP-08, zone C, after the blind lock): supports each criterion with the candidate's
-    // artifact refs. Markers: fake-adversarial:contradict, fake-adversarial:forge (wrong candidate digest).
+    // artifact refs. Markers: fake-adversarial:contradict | insufficient (cites no evidence), fake-adversarial:forge
+    // (wrong candidate digest).
     let d = {};
     try { d = JSON.parse(task.details ?? '{}'); } catch { d = {}; }
     const goal = String(d.subjectGoal ?? '');
@@ -183,7 +184,8 @@ switch (scenario) {
       } catch { unmet = true; }
     }
     const contradict = unmet || goal.includes('fake-adversarial:contradict');
-    const verdict = contradict ? 'contradicted' : refs.length > 0 ? 'supported' : 'insufficient';
+    const verdict = contradict ? 'contradicted'
+      : refs.length > 0 && !goal.includes('fake-adversarial:insufficient') ? 'supported' : 'insufficient';
     const report = {
       schemaVersion: 1, kind: 'adversarial_review', runId: String(d.runId ?? ''),
       candidateDigest: goal.includes('fake-adversarial:forge') ? 'f'.repeat(64) : String(d.candidateDigest ?? ''),
