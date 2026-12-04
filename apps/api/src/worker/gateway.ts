@@ -637,6 +637,20 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
             const lease = await engine.acquire(s, { ttlSeconds: req.body.ttlSeconds });
             if (!lease) return null;
             const t = await requireTask(s, lease.taskId);
+            // WP-07: answers to the Primary's clarification questions (answered by humans; server-derived).
+            const answers =
+              t.orchestration_role === 'primary_orchestrator'
+                ? (
+                    await s.q.query<{ key: string; question: string; answer: string }>(
+                      `SELECT qn.key, qn.text AS question, qn.answer FROM jinxed.orchestration_questions qn
+                       JOIN jinxed.orchestration_plans pl ON pl.id = qn.plan_id
+                       WHERE qn.organization_id = $1 AND qn.project_id = $2 AND qn.request_task_id = $3
+                         AND qn.status = 'ANSWERED' AND pl.status = 'ANSWERED'
+                       ORDER BY pl.round, qn.key LIMIT 5`,
+                      [s.organizationId, s.projectId, t.id],
+                    )
+                  ).rows
+                : [];
             return {
               lease: {
                 projectId,
@@ -659,6 +673,8 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
                 timeoutSeconds: t.timeout_seconds,
                 deadlineAt: t.deadline_at.toISOString(),
                 zone: t.zone,
+                ...(t.orchestration_role ? { role: t.orchestration_role } : {}),
+                ...(answers.length > 0 ? { answers } : {}),
               },
             };
           });
@@ -822,7 +838,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           });
           throw new JinxedError(
             'VALIDATION_ERROR',
-            'output may only contain summary, artifacts and rejectedOutputs',
+            'output may only contain summary, artifacts, rejectedOutputs and proposal',
           );
         },
       },
@@ -870,6 +886,25 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
             'SELECT harness FROM jinxed.workers WHERE organization_id = $1 AND id = $2',
             [s.organizationId, w.workerId],
           );
+          if (b.output?.proposal !== undefined) {
+            // WP-07: a structured proposal/verdict is accepted on orchestration attempts only.
+            const t = await requireTask(s, ref.taskId);
+            if (
+              t.orchestration_role !== 'primary_orchestrator' &&
+              t.orchestration_role !== 'co_orchestrator'
+            ) {
+              deny(req, {
+                action: 'task.report',
+                reasonCode: 'PROPOSAL_NOT_ORCHESTRATION_TASK',
+                projectId: b.lease.projectId,
+                resourceId: `task_attempt:${b.lease.attemptId}`,
+              });
+              throw new JinxedError(
+                'VALIDATION_ERROR',
+                'proposal is only accepted on orchestration tasks',
+              );
+            }
+          }
           const harness = rec.rows[0]?.harness;
           if (!harness) throw new JinxedError('FORBIDDEN', 'worker record unavailable');
           let charged: 'reservation' | 'reported' = 'reservation';
@@ -915,6 +950,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
             summary: b.output?.summary ?? '',
             artifacts: claimed,
             rejectedOutputs: b.output?.rejectedOutputs ?? [],
+            ...(b.output?.proposal !== undefined ? { proposal: b.output.proposal } : {}),
             trust: 'untrusted',
             provenance: {
               source: 'worker-gateway',

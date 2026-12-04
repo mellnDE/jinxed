@@ -2,6 +2,7 @@ import { assertRuntimeEnv, loadConfig, loadEnv } from '@jinxed/config';
 import { createLogger } from '@jinxed/observability';
 import { createPool, pingDb } from '@jinxed/persistence';
 import { TaskEngine } from '@jinxed/task-engine';
+import { OrchestrationLoop, OrchestrationService } from '@jinxed/orchestration';
 import {
   connectBus,
   CONSUMER_INBOX_PREFIX,
@@ -67,11 +68,20 @@ const loop = new SchedulerLoop(
     logger,
   },
 );
+// WP-07: project orchestration (proposal validation, Co review binding, materialisation, questions) — its state
+// lives only in Postgres, so a restart resumes every in-flight plan from the last committed row.
+const orchestration = new OrchestrationLoop(
+  pool,
+  new OrchestrationService({ engine: new TaskEngine({ logger }), logger }),
+  { logger },
+);
 logger.info('scheduler started', { dbUp: await pingDb(pool), tickMs });
 loop.start(tickMs);
+orchestration.start(tickMs);
 
 const stop = async () => {
   await loop.stop();
+  await orchestration.stop();
   for (const c of consumers) await c.stop();
   await pullBus.close();
   await bus.close();

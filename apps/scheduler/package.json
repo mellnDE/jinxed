@@ -12,6 +12,7 @@
     "@jinxed/communication": "workspace:*",
     "@jinxed/config": "workspace:*",
     "@jinxed/observability": "workspace:*",
+    "@jinxed/orchestration": "workspace:*",
     "@jinxed/persistence": "workspace:*",
     "@jinxed/task-engine": "workspace:*",
     "nats": "2.29.3",

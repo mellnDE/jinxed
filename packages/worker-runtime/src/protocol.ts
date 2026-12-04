@@ -98,6 +98,21 @@ export const TaskBrief = Type.Object(
     timeoutSeconds: Type.Integer(),
     deadlineAt: Type.String(),
     zone: Type.Union([Type.Literal('A_EXECUTION'), Type.Literal('B_BLIND')]),
+    /**
+     * WP-07 (additive, optional): the orchestration role the attempt runs in (`primary_orchestrator` plans,
+     * `co_orchestrator` reviews a plan, plan steps carry their routed role) and the human answers to the Primary's
+     * clarification questions. Server-derived from the task row / answered questions, never from worker input.
+     */
+    role: Type.Optional(Type.String({ maxLength: 40 })),
+    answers: Type.Optional(
+      Type.Array(
+        Type.Object(
+          { key: Type.String(), question: Type.String(), answer: Type.String() },
+          { additionalProperties: false },
+        ),
+        { maxItems: 5 },
+      ),
+    ),
   },
   { additionalProperties: false },
 );
@@ -172,6 +187,12 @@ export const ReportOutput = Type.Object(
       ),
       { maxItems: 16 },
     ),
+    /**
+     * WP-07 (additive, optional): the structured output of an orchestration attempt — a PlanProposal (Primary) or a
+     * CoReviewVerdict (Co). UNTRUSTED data: accepted only on orchestration tasks, bounded by the report size limit and
+     * validated against the v1 contracts by the orchestration service, never executed.
+     */
+    proposal: Type.Optional(Type.Unknown()),
   },
   { additionalProperties: false },
 );

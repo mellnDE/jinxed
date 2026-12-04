@@ -43,6 +43,9 @@ export const FAKE_SCENARIOS = [
   'malformed',
   'injection',
   'malicious',
+  // WP-07: fake Primary planner (emits a PlanProposal or questions) and fake Co reviewer (emits a CoReviewVerdict).
+  'plan',
+  'co-review',
 ] as const;
 export type FakeScenario = (typeof FAKE_SCENARIOS)[number];
 
@@ -50,9 +53,12 @@ export const FAKE_HARNESS_NAME = 'jinxed-fake-harness';
 export const FAKE_AGENT_FILE = 'fake-agent.mjs';
 const SCENARIO_RE = /fake-scenario:([a-z-]{1,30})/;
 
-export function scenarioOf(goal: string): FakeScenario {
+export function scenarioOf(goal: string, role?: string): FakeScenario {
   const m = SCENARIO_RE.exec(goal);
-  const s = m?.[1] ?? 'success';
+  // WP-07: orchestration attempts plan / review by default (an explicit fake-scenario still wins, e.g. crash).
+  const byRole =
+    role === 'primary_orchestrator' ? 'plan' : role === 'co_orchestrator' ? 'co-review' : 'success';
+  const s = m?.[1] ?? byRole;
   return (FAKE_SCENARIOS as readonly string[]).includes(s) ? (s as FakeScenario) : 'functional';
 }
 
@@ -139,12 +145,23 @@ export class FakeHarness implements AgentHarness {
     if (message.type !== 'task' || st.status !== 'starting') {
       throw new Error('fake harness accepts exactly one task message per session');
     }
-    const p = message.payload as { goal?: unknown; acceptanceCriteria?: unknown };
+    const p = message.payload as {
+      goal?: unknown;
+      acceptanceCriteria?: unknown;
+      details?: unknown;
+      role?: unknown;
+      answers?: unknown;
+    };
     if (typeof p?.goal !== 'string' || !Array.isArray(p.acceptanceCriteria)) {
       throw new Error('invalid task payload');
     }
     st.status = 'running';
-    void this.#run(st, p.goal, p.acceptanceCriteria as string[]).catch(() => {
+    const extra = {
+      details: typeof p.details === 'string' ? p.details : null,
+      role: typeof p.role === 'string' ? p.role : null,
+      answers: Array.isArray(p.answers) ? p.answers : [],
+    };
+    void this.#run(st, p.goal, p.acceptanceCriteria as string[], extra).catch(() => {
       st.result = this.#result(st, 'failed', 'crashed');
       st.status = 'failed';
     });
@@ -196,16 +213,25 @@ export class FakeHarness implements AgentHarness {
     });
   }
 
-  async #run(st: SessionState, goal: string, criteria: string[]): Promise<void> {
+  async #run(
+    st: SessionState,
+    goal: string,
+    criteria: string[],
+    extra: { details: string | null; role: string | null; answers: unknown[] } = {
+      details: null,
+      role: null,
+      answers: [],
+    },
+  ): Promise<void> {
     const handle = this.#o.handles.resolve(st.config.sandboxHandle);
     const outer = handle.signal;
     const signal = AbortSignal.any([outer, st.abort.signal]);
-    const scenario = scenarioOf(goal);
+    const scenario = scenarioOf(goal, extra.role ?? undefined);
     this.#event(st, 'status', { scenario, fake: true });
     await writeWorkspaceFile(
       handle.workspace,
       'task.json',
-      JSON.stringify({ goal, acceptanceCriteria: criteria }),
+      JSON.stringify({ goal, acceptanceCriteria: criteria, ...extra }),
     );
     if (scenario === 'tool-calls') {
       const results: unknown[] = [];

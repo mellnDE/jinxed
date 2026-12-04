@@ -98,11 +98,15 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     );
   });
 
-/** Strict parser of the agent's `out/result.json` (untrusted): `{summary: string, criteria: boolean[]}` only. */
+/**
+ * Strict parser of the agent's `out/result.json` (untrusted): `{summary: string, criteria: boolean[]}` plus, for
+ * orchestration attempts only (WP-07), an optional `proposal` object (validated later by the orchestration service).
+ */
 export function parseAgentResult(
   bytes: Buffer | undefined,
   criteriaCount: number,
-): { summary: string; criteria: boolean[] } | null {
+  opts: { allowProposal?: boolean } = {},
+): { summary: string; criteria: boolean[]; proposal?: Record<string, unknown> } | null {
   if (!bytes || bytes.length > MAX_REPORT_OUTPUT_BYTES) return null;
   let v: unknown;
   try {
@@ -112,10 +116,21 @@ export function parseAgentResult(
   }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => k !== 'summary' && k !== 'criteria')) return null;
+  const allowed = opts.allowProposal
+    ? ['summary', 'criteria', 'proposal']
+    : ['summary', 'criteria'];
+  if (Object.keys(o).some((k) => !allowed.includes(k))) return null;
   if (typeof o.summary !== 'string' || o.summary.length > 2000) return null;
   if (!Array.isArray(o.criteria) || o.criteria.length !== criteriaCount) return null;
   if (!o.criteria.every((c) => typeof c === 'boolean')) return null;
+  if (o.proposal !== undefined) {
+    if (!o.proposal || typeof o.proposal !== 'object' || Array.isArray(o.proposal)) return null;
+    return {
+      summary: o.summary,
+      criteria: o.criteria as boolean[],
+      proposal: o.proposal as Record<string, unknown>,
+    };
+  }
   return { summary: o.summary, criteria: o.criteria as boolean[] };
 }
 
@@ -287,6 +302,8 @@ export class WorkerAgent {
         goal: acq.task.goal,
         details: acq.task.details,
         acceptanceCriteria: acq.task.acceptanceCriteria,
+        ...(acq.task.role !== undefined ? { role: acq.task.role } : {}),
+        ...(acq.task.answers !== undefined ? { answers: acq.task.answers } : {}),
       },
       artifactRefs: [],
     };
@@ -346,12 +363,21 @@ export class WorkerAgent {
       const parsed = parseAgentResult(
         collected.files.find((f) => f.name === 'result.json')?.bytes,
         acq.task.acceptanceCriteria.length,
+        {
+          allowProposal:
+            acq.task.role === 'primary_orchestrator' || acq.task.role === 'co_orchestrator',
+        },
       );
       req = parsed
         ? {
             lease,
             outcome: 'succeeded',
-            output: { summary: parsed.summary, artifacts: refs, rejectedOutputs },
+            output: {
+              summary: parsed.summary,
+              artifacts: refs,
+              rejectedOutputs,
+              ...(parsed.proposal !== undefined ? { proposal: parsed.proposal } : {}),
+            },
             criteria: parsed.criteria,
             usage,
           }

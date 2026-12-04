@@ -86,6 +86,9 @@ importers:
       '@jinxed/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@jinxed/orchestration':
+        specifier: workspace:*
+        version: link:../../packages/orchestration
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence
@@ -129,6 +132,9 @@ importers:
       '@jinxed/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@jinxed/orchestration':
+        specifier: workspace:*
+        version: link:../../packages/orchestration
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence
@@ -344,6 +350,40 @@ importers:
         specifier: workspace:*
         version: link:../config
 
+  packages/orchestration:
+    dependencies:
+      '@jinxed/action-broker':
+        specifier: workspace:*
+        version: link:../action-broker
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@jinxed/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+      '@jinxed/policy-engine':
+        specifier: workspace:*
+        version: link:../policy-engine
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../task-engine
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
+    devDependencies:
+      '@types/pg':
+        specifier: 8.15.6
+        version: 8.15.6
+
   packages/persistence:
     dependencies:
       '@jinxed/config':
@@ -452,6 +492,9 @@ importers:
       '@jinxed/observability':
         specifier: workspace:*
         version: link:../packages/observability
+      '@jinxed/orchestration':
+        specifier: workspace:*
+        version: link:../packages/orchestration
       '@jinxed/persistence':
         specifier: workspace:*
         version: link:../packages/persistence

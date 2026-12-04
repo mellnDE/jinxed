@@ -506,8 +506,8 @@ CREATE POLICY project_events_insert ON jinxed.project_events FOR INSERT TO jinxe
 CREATE FUNCTION jinxed.orchestration_instances_ensure(p_org uuid, p_project uuid)
   RETURNS TABLE (o_role text, o_instance_id uuid, o_principal_id uuid, o_profile_revision int)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = jinxed, pg_temp AS $$
-  DECLARE prof record; r text; b jsonb; asg record; def record; cur record; iid uuid; pid uuid; independent boolean;
-          n int;
+  DECLARE prof record; r text; b jsonb; asg record; def record; def_id uuid; asg_mode text; cur record; iid uuid;
+          pid uuid; independent boolean; n int;
   BEGIN
     IF NOT jinxed.project_in_scope(p_org, p_project) THEN
       RAISE EXCEPTION 'not found' USING ERRCODE = 'JX404';
@@ -545,14 +545,16 @@ CREATE FUNCTION jinxed.orchestration_instances_ensure(p_org uuid, p_project uuid
         UPDATE jinxed.agent_instances SET status = 'RETIRED', retired_at = now(), version = version + 1
           WHERE id = cur.id;
       END IF;
+      def_id := NULL;
+      asg_mode := NULL;
       SELECT a.mode, a.agent_definition_ref INTO asg FROM jinxed.agent_assignments a
         WHERE a.organization_id = p_org AND a.project_id = p_project AND a.role = r AND a.status = 'ACTIVE'
         ORDER BY a.created_at DESC, a.id DESC LIMIT 1;
-      def := NULL;
-      IF FOUND AND asg.agent_definition_ref IS NOT NULL THEN
+      IF FOUND THEN asg_mode := asg.mode; END IF;
+      IF asg_mode IS NOT NULL AND asg.agent_definition_ref IS NOT NULL THEN
         SELECT d.id, d.harness, d.model_family, d.max_instances, d.status INTO def FROM jinxed.agent_definitions d
           WHERE d.organization_id = p_org AND d.ref = asg.agent_definition_ref;
-        IF def.id IS NULL OR def.status <> 'ACTIVE' THEN
+        IF NOT FOUND OR def.status <> 'ACTIVE' THEN
           RAISE EXCEPTION 'assigned agent definition is unavailable' USING ERRCODE = 'JX409';
         END IF;
         IF def.model_family <> b ->> 'modelFamily' THEN
@@ -562,12 +564,14 @@ CREATE FUNCTION jinxed.orchestration_instances_ensure(p_org uuid, p_project uuid
         IF n >= def.max_instances THEN
           RAISE EXCEPTION 'agent definition instance quota exhausted' USING ERRCODE = 'JX409';
         END IF;
-        IF asg.mode = 'DEDICATED' AND EXISTS (
+        IF EXISTS (
              SELECT 1 FROM jinxed.agent_instances i WHERE i.agent_definition_id = def.id AND i.status = 'ACTIVE'
-               AND (i.organization_id, i.project_id) <> (p_org, p_project)) THEN
+               AND (i.organization_id, i.project_id) <> (p_org, p_project)
+               AND (asg_mode = 'DEDICATED' OR i.assignment_mode = 'DEDICATED')) THEN
           RAISE EXCEPTION 'dedicated agent definition is bound to another project' USING ERRCODE = 'JX409';
         END IF;
-      ELSIF FOUND AND asg.mode = 'DYNAMIC' THEN
+        def_id := def.id;
+      ELSIF asg_mode = 'DYNAMIC' THEN
         RAISE EXCEPTION 'orchestrator roles need a configured (dedicated or shared) binding' USING ERRCODE = 'JX409';
       END IF;
       iid := gen_random_uuid();
@@ -576,7 +580,7 @@ CREATE FUNCTION jinxed.orchestration_instances_ensure(p_org uuid, p_project uuid
         VALUES (pid, 'instance:' || iid::text, 'jinxed:agent-instance', r || ' instance', 'agent');
       INSERT INTO jinxed.agent_instances (id, organization_id, project_id, role, assignment_mode, agent_definition_id,
                                           principal_id, harness, model_family, profile_revision)
-        VALUES (iid, p_org, p_project, r, COALESCE(asg.mode, 'DEDICATED'), def.id, pid, b ->> 'harness',
+        VALUES (iid, p_org, p_project, r, COALESCE(asg_mode, 'DEDICATED'), def_id, pid, b ->> 'harness',
                 b ->> 'modelFamily', prof.revision);
       o_role := r; o_instance_id := iid; o_principal_id := pid; o_profile_revision := prof.revision;
       RETURN NEXT;
@@ -585,7 +589,8 @@ CREATE FUNCTION jinxed.orchestration_instances_ensure(p_org uuid, p_project uuid
 
 -- Org-wide usage of agent definitions for dynamic allocation quotas (counts/flags only, no project identities).
 CREATE FUNCTION jinxed.agent_definition_usage(p_org uuid, p_project uuid)
-  RETURNS TABLE (o_definition_id uuid, o_active_instances int, o_bound_elsewhere boolean)
+  RETURNS TABLE (o_definition_id uuid, o_active_instances int, o_bound_elsewhere boolean,
+                 o_dedicated_elsewhere boolean)
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = jinxed, pg_temp AS $$
   BEGIN
     IF NOT jinxed.caller_is_system() OR NOT jinxed.project_in_scope(p_org, p_project) THEN
@@ -595,7 +600,9 @@ CREATE FUNCTION jinxed.agent_definition_usage(p_org uuid, p_project uuid)
       SELECT d.id, (SELECT count(*)::int FROM jinxed.agent_instances i WHERE i.agent_definition_id = d.id
                       AND i.status = 'ACTIVE'),
              EXISTS (SELECT 1 FROM jinxed.agent_instances i WHERE i.agent_definition_id = d.id AND i.status = 'ACTIVE'
-                       AND (i.organization_id, i.project_id) <> (p_org, p_project))
+                       AND (i.organization_id, i.project_id) <> (p_org, p_project)),
+             EXISTS (SELECT 1 FROM jinxed.agent_instances i WHERE i.agent_definition_id = d.id AND i.status = 'ACTIVE'
+                       AND i.assignment_mode = 'DEDICATED' AND (i.organization_id, i.project_id) <> (p_org, p_project))
       FROM jinxed.agent_definitions d WHERE d.organization_id = p_org AND d.status = 'ACTIVE';
   END $$;
 
@@ -625,9 +632,11 @@ CREATE FUNCTION jinxed.agent_instance_allocate(p_org uuid, p_project uuid, p_rol
     IF n >= def.max_instances THEN
       RAISE EXCEPTION 'agent definition instance quota exhausted' USING ERRCODE = 'JX409';
     END IF;
-    IF p_mode = 'DEDICATED' AND EXISTS (
+    -- DEDICATED = exclusive to one project: neither side may share it (any mode).
+    IF EXISTS (
          SELECT 1 FROM jinxed.agent_instances i WHERE i.agent_definition_id = def.id AND i.status = 'ACTIVE'
-           AND (i.organization_id, i.project_id) <> (p_org, p_project)) THEN
+           AND (i.organization_id, i.project_id) <> (p_org, p_project)
+           AND (p_mode = 'DEDICATED' OR i.assignment_mode = 'DEDICATED')) THEN
       RAISE EXCEPTION 'dedicated agent definition is bound to another project' USING ERRCODE = 'JX409';
     END IF;
     iid := gen_random_uuid();

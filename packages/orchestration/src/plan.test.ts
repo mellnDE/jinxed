@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import type { PlanProposalPlan, PlanStep } from '@jinxed/contracts';
+import { parseProposal, planHash, validatePlan, type PlanLimits } from './plan';
+import { allocateSteps, requiredTrust, type AllocationContext } from './allocation';
+
+const step = (key: string, extra: Partial<PlanStep> = {}): PlanStep => ({
+  key,
+  role: 'executor',
+  title: `step ${key}`,
+  kind: 'general',
+  goal: 'FAKE goal',
+  acceptanceCriteria: ['done'],
+  budget: { tokens: 100, costMicros: 0 },
+  ...extra,
+});
+const plan = (steps: PlanStep[]): PlanProposalPlan => ({
+  schemaVersion: 1,
+  kind: 'plan',
+  summary: 's',
+  steps,
+});
+const limits: PlanLimits = {
+  requestDepth: 0,
+  maxDelegationDepth: 3,
+  maxSubtasks: 5,
+  existingDelegations: 0,
+  remainingBudget: { tokens: 1000, costMicros: 0 },
+  requestCapabilities: ['repo.read'],
+};
+const allow = () => 'ALLOW' as const;
+
+describe('parseProposal (untrusted worker output)', () => {
+  it('accepts plans and questions, rejects missing/oversized/off-schema proposals', () => {
+    expect(parseProposal(plan([step('a')])).kind).toBe('plan');
+    expect(
+      parseProposal({ schemaVersion: 1, kind: 'questions', questions: [{ key: 'q', text: '?' }] })
+        .kind,
+    ).toBe('questions');
+    expect(parseProposal(undefined)).toEqual({ kind: 'invalid', reasons: ['PROPOSAL_MISSING'] });
+    expect(parseProposal({ ...plan([step('a')]), projectId: 'x' })).toEqual({
+      kind: 'invalid',
+      reasons: ['SCHEMA_INVALID'],
+    });
+    const big = plan([step('a', { goal: 'x'.repeat(17_000) })]);
+    expect(parseProposal(big)).toEqual({ kind: 'invalid', reasons: ['PROPOSAL_TOO_LARGE'] });
+    expect(
+      parseProposal({
+        schemaVersion: 1,
+        kind: 'questions',
+        questions: [
+          { key: 'q', text: '1' },
+          { key: 'q', text: '2' },
+        ],
+      }),
+    ).toEqual({ kind: 'invalid', reasons: ['DUPLICATE_QUESTION_KEY'] });
+  });
+});
+
+describe('validatePlan', () => {
+  it('orders a valid DAG parents/dependencies first and hashes canonically', () => {
+    const p = plan([step('b', { dependsOn: ['a'] }), step('a'), step('c', { parent: 'a' })]);
+    const v = validatePlan(p, limits, allow);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    const order = v.order.map((s) => s.key);
+    expect(order.indexOf('a')).toBeLessThan(order.indexOf('b'));
+    expect(order.indexOf('a')).toBeLessThan(order.indexOf('c'));
+    expect(v.hash).toBe(planHash(JSON.parse(JSON.stringify(p)) as PlanProposalPlan));
+    expect(v.hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it.each<[string, PlanStep[], Partial<PlanLimits>, string]>([
+    ['cycle', [step('a', { dependsOn: ['b'] }), step('b', { dependsOn: ['a'] })], {}, 'DAG_CYCLE'],
+    ['parent cycle', [step('a', { parent: 'b' }), step('b', { parent: 'a' })], {}, 'DAG_CYCLE'],
+    ['self dependency', [step('a', { dependsOn: ['a'] })], {}, 'SELF_DEPENDENCY'],
+    ['unknown dependency', [step('a', { dependsOn: ['zz'] })], {}, 'UNKNOWN_DEPENDENCY'],
+    [
+      'unknown parent (cross-project id)',
+      [step('a', { parent: 'a1b2c3d4-0000' })],
+      {},
+      'UNKNOWN_PARENT',
+    ],
+    ['duplicate key', [step('a'), step('a')], {}, 'DUPLICATE_STEP_KEY'],
+    [
+      'ancestor dependency',
+      [step('a'), step('b', { parent: 'a', dependsOn: ['a'] })],
+      {},
+      'DEPENDS_ON_ANCESTOR',
+    ],
+    [
+      'depth bomb',
+      [
+        step('a'),
+        step('b', { parent: 'a' }),
+        step('c', { parent: 'b' }),
+        step('d', { parent: 'c' }),
+      ],
+      {},
+      'MAX_DELEGATION_DEPTH',
+    ],
+    [
+      'too many subtasks',
+      [step('a'), step('b'), step('c')],
+      { existingDelegations: 3 },
+      'MAX_SUBTASKS',
+    ],
+    ['plan size', [step('a'), step('b')], { maxPlanSteps: 1 }, 'MAX_PLAN_STEPS'],
+    [
+      'over budget',
+      [
+        step('a', { budget: { tokens: 900, costMicros: 0 } }),
+        step('b', { budget: { tokens: 200, costMicros: 0 } }),
+      ],
+      {},
+      'BUDGET_EXCEEDED',
+    ],
+    [
+      'children over the parent budget',
+      [step('a'), step('b', { parent: 'a', budget: { tokens: 101, costMicros: 0 } })],
+      {},
+      'BUDGET_EXCEEDED',
+    ],
+    [
+      'capability escalation',
+      [step('a', { requestedCapabilities: ['iam.modify'] })],
+      {},
+      'CAPABILITY_NOT_INHERITED',
+    ],
+    [
+      'tool action outside the step capabilities',
+      [step('a', { toolActions: [{ action: 'repo.read', resourceId: 'repo:x' }] })],
+      {},
+      'TOOL_ACTION_NOT_REQUESTED',
+    ],
+  ])('rejects %s', (_n, steps, l, reason) => {
+    const v = validatePlan(plan(steps), { ...limits, ...l }, allow);
+    expect(v.ok).toBe(false);
+    if (!v.ok) expect(v.reasons).toContain(reason);
+  });
+
+  it('a policy DENY (or a throwing check) on an intended tool action rejects the plan (fail closed)', () => {
+    const s = step('a', {
+      requestedCapabilities: ['repo.read'],
+      toolActions: [{ action: 'repo.read', resourceId: 'repo:x' }],
+    });
+    expect(validatePlan(plan([s]), limits, () => 'DENY')).toMatchObject({
+      ok: false,
+      reasons: ['POLICY_DENIED'],
+    });
+    expect(
+      validatePlan(plan([s]), limits, () => {
+        throw new Error('boom');
+      }),
+    ).toMatchObject({ ok: false, reasons: ['POLICY_DENIED'] });
+    expect(validatePlan(plan([s]), limits, () => 'REQUIRE_APPROVAL').ok).toBe(true);
+  });
+});
+
+describe('allocateSteps', () => {
+  const def = (ref: string, extra: Record<string, unknown> = {}) => ({
+    id: `id-${ref}`,
+    ref,
+    harness: 'fake',
+    model_family: 'fake-family-c',
+    capabilities: ['repo.read'],
+    trust_level: 'standard' as const,
+    regions: ['eu'],
+    max_instances: 2,
+    ...extra,
+  });
+  const ctx = (o: Partial<AllocationContext> = {}): AllocationContext => ({
+    assignments: [{ role: 'executor', mode: 'DYNAMIC', agent_definition_ref: null }],
+    definitions: [def('a'), def('b', { trust_level: 'high' })],
+    usage: new Map(),
+    existing: new Map(),
+    policy: {},
+    independentReviewers: false,
+    primaryModelFamily: 'fake-family-a',
+    ...o,
+  });
+
+  it('DYNAMIC picks deterministically (highest trust first) and honours capabilities/trust/residency', () => {
+    expect(allocateSteps([step('x')], ctx())).toMatchObject({
+      ok: true,
+      allocations: [{ definitionId: 'id-b' }],
+    });
+    expect(allocateSteps([step('x', { requestedCapabilities: ['net.fetch'] })], ctx())).toEqual({
+      ok: false,
+      reasons: ['NO_ELIGIBLE_AGENT'],
+    });
+    expect(allocateSteps([step('x')], ctx({ policy: { residency: ['us'] } })).ok).toBe(false);
+    expect(requiredTrust({}, 'restricted')).toBe('high');
+    expect(requiredTrust({ minTrust: 'standard' }, 'public')).toBe('standard');
+  });
+
+  it('requires an assignment per routed role, respects quotas, DEDICATED exclusivity and reviewer independence', () => {
+    expect(allocateSteps([step('x', { role: 'qa' })], ctx())).toEqual({
+      ok: false,
+      reasons: ['ROLE_NOT_ASSIGNED'],
+    });
+    const shared = ctx({
+      assignments: [{ role: 'executor', mode: 'SHARED_TEMPLATE', agent_definition_ref: 'a' }],
+      usage: new Map([
+        ['id-a', { activeInstances: 2, boundElsewhere: true, dedicatedElsewhere: false }],
+      ]),
+    });
+    expect(allocateSteps([step('x')], shared)).toEqual({ ok: false, reasons: ['QUOTA_EXHAUSTED'] });
+    // reuse of the project's existing instance costs no quota
+    expect(
+      allocateSteps([step('x')], {
+        ...shared,
+        existing: new Map([['executor', new Set(['id-a'])]]),
+      }).ok,
+    ).toBe(true);
+    const dedicated = ctx({
+      assignments: [{ role: 'executor', mode: 'DEDICATED', agent_definition_ref: 'a' }],
+      usage: new Map([
+        ['id-a', { activeInstances: 1, boundElsewhere: true, dedicatedElsewhere: false }],
+      ]),
+    });
+    expect(allocateSteps([step('x')], dedicated)).toEqual({
+      ok: false,
+      reasons: ['DEFINITION_DEDICATED_ELSEWHERE'],
+    });
+    const reviewer = ctx({
+      assignments: [{ role: 'blind_reviewer', mode: 'SHARED_TEMPLATE', agent_definition_ref: 'a' }],
+      independentReviewers: true,
+      primaryModelFamily: 'fake-family-c',
+    });
+    expect(allocateSteps([step('x', { role: 'blind_reviewer' })], reviewer)).toEqual({
+      ok: false,
+      reasons: ['REVIEWER_NOT_INDEPENDENT'],
+    });
+  });
+});

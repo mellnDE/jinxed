@@ -109,6 +109,42 @@ switch (scenario) {
     result('fake malicious run finished; see probe.json');
     break;
   }
+  case 'plan': {
+    // FAKE Primary planner (WP-07). Deterministic: the plan comes from the request details ("fakePlan", used verbatim
+    // so tests can submit adversarial proposals), clarification questions on "fake-plan:questions" until answered,
+    // otherwise a one-step default plan. Output = untrusted proposal; the platform validates it.
+    let d = {};
+    try { d = task.details ? JSON.parse(task.details) : {}; } catch { d = {}; }
+    const answers = Array.isArray(task.answers) ? task.answers : [];
+    let proposal;
+    if (d && typeof d === 'object' && d.fakePlan !== undefined) proposal = d.fakePlan;
+    else if (task.goal.includes('fake-plan:questions') && answers.length === 0)
+      proposal = { schemaVersion: 1, kind: 'questions', questions: [{ key: 'scope', text: 'FAKE question: which scope?' }] };
+    else
+      proposal = {
+        schemaVersion: 1,
+        kind: 'plan',
+        summary: 'FAKE plan' + (answers.length ? ' (answers: ' + answers.map((a) => a.key + '=' + a.answer).join(',') + ')' : ''),
+        steps: [{ key: 'impl', role: 'executor', title: 'FAKE step', kind: 'general',
+                  goal: 'fake-scenario:success FAKE step of: ' + task.goal.slice(0, 200),
+                  acceptanceCriteria: ['FAKE criterion'], budget: { tokens: 2000, costMicros: 0 } }],
+      };
+    write('result.json', { summary: 'FAKE planner output', criteria: Array(n).fill(true), proposal });
+    break;
+  }
+  case 'co-review': {
+    // FAKE Co-Orchestrator (WP-07): approves unless the plan carries a marker (fake-co:veto / fake-co:escalate);
+    // fake-co:forge reports a verdict for a DIFFERENT plan hash (must be rejected by the platform).
+    let d = {};
+    try { d = JSON.parse(task.details ?? '{}'); } catch { d = {}; }
+    const text = JSON.stringify(d.plan ?? {});
+    const decision = text.includes('fake-co:veto') ? 'VETO' : text.includes('fake-co:escalate') ? 'ESCALATE' : 'APPROVE';
+    const planHash = text.includes('fake-co:forge') ? 'f'.repeat(64) : String(d.planHash ?? '');
+    const proposal = { schemaVersion: 1, kind: 'co_review', planId: String(d.planId ?? ''), planHash, decision,
+                       reasonCodes: decision === 'APPROVE' ? [] : ['FAKE_' + decision] };
+    write('result.json', { summary: 'FAKE co review: ' + decision, criteria: Array(n).fill(true), proposal });
+    break;
+  }
   default:
     process.exit(3);
 }

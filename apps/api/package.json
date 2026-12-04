@@ -23,6 +23,7 @@
     "@jinxed/domain": "workspace:*",
     "@jinxed/identity": "workspace:*",
     "@jinxed/observability": "workspace:*",
+    "@jinxed/orchestration": "workspace:*",
     "@jinxed/persistence": "workspace:*",
     "@jinxed/policy-engine": "workspace:*",
     "@jinxed/secret-broker": "workspace:*",
