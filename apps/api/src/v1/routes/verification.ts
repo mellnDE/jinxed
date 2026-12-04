@@ -691,7 +691,7 @@ export function verificationRoutes(app: FastifyInstance, ctx: ApiContext): void 
       const { projectId, reviewId } = req.params;
       const expected = requireIfMatch(req);
       const out = await denied(req, 'project.reviews.submit', projectId, `review:${reviewId}`, () =>
-        inProject(ctx, req, projectId, 'project.reviews.submit', { lock: true }, async (p) => {
+        inProject(ctx, req, projectId, 'project.reviews.submit', { lock: false }, async (p) => {
           const v = await p.q.query<{ v: number }>(
             'SELECT jinxed.verification_review_submit($1, $2, $3, $4::jsonb, $5) AS v',
             [p.organizationId, p.project.id, reviewId, JSON.stringify(req.body), expected],
