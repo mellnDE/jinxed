@@ -46,6 +46,10 @@ export const FAKE_SCENARIOS = [
   // WP-07: fake Primary planner (emits a PlanProposal or questions) and fake Co reviewer (emits a CoReviewVerdict).
   'plan',
   'co-review',
+  // WP-08: fake blind reviewer, fake adversarial reviewer and fake Co arbiter (deterministic, clearly fake).
+  'blind-review',
+  'adversarial-review',
+  'arbitrate',
 ] as const;
 export type FakeScenario = (typeof FAKE_SCENARIOS)[number];
 
@@ -57,7 +61,17 @@ export function scenarioOf(goal: string, role?: string): FakeScenario {
   const m = SCENARIO_RE.exec(goal);
   // WP-07: orchestration attempts plan / review by default (an explicit fake-scenario still wins, e.g. crash).
   const byRole =
-    role === 'primary_orchestrator' ? 'plan' : role === 'co_orchestrator' ? 'co-review' : 'success';
+    role === 'primary_orchestrator'
+      ? 'plan'
+      : role === 'co_orchestrator'
+        ? 'co-review'
+        : role === 'blind_reviewer'
+          ? 'blind-review'
+          : role === 'adversarial_reviewer'
+            ? 'adversarial-review'
+            : role === 'arbiter'
+              ? 'arbitrate'
+              : 'success';
   const s = m?.[1] ?? byRole;
   return (FAKE_SCENARIOS as readonly string[]).includes(s) ? (s as FakeScenario) : 'functional';
 }

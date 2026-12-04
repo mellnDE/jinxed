@@ -1,4 +1,4 @@
 # @jinxed/arbitration
 
-Status: **TODO — not implemented** (planned in WP-08, see `docs/implementation-status.md`).
-This directory is a placeholder from the §19 layout; it contains no code and is not a package yet.
+WP-08 arbitration rules (spec §9.3): combines the deterministic gates with the Co-Orchestrator's / a human's bound
+decision. No decision can override a failed gate; critical profiles need a human co-sign.

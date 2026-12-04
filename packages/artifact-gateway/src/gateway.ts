@@ -226,6 +226,15 @@ export class ArtifactGateway {
   }
 
   /**
+   * WP-08: bytes of an object the CALLER already authorized through a definer check (zone C/D candidate read, trusted
+   * runner). Returns null unless the stored bytes hash to the expected value (tamper = not readable).
+   */
+  async readVerifiedObject(objectKey: string, expectedSha256: string): Promise<Uint8Array | null> {
+    const bytes = await this.store.get(objectKey);
+    return bytes && sha256(bytes) === expectedSha256 ? bytes : null;
+  }
+
+  /**
    * Re-authorized, hash-verified read. NOT_FOUND without a grant (thrown: nothing to record); quarantined or tampered
    * content is REFUSED (returned, so the caller commits the audited denial before answering).
    */

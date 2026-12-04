@@ -1,0 +1,27 @@
+{
+  "name": "@jinxed/verification",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/action-broker": "workspace:*",
+    "@jinxed/arbitration": "workspace:*",
+    "@jinxed/artifact-gateway": "workspace:*",
+    "@jinxed/audit": "workspace:*",
+    "@jinxed/contracts": "workspace:*",
+    "@jinxed/domain": "workspace:*",
+    "@jinxed/evidence": "workspace:*",
+    "@jinxed/observability": "workspace:*",
+    "@jinxed/persistence": "workspace:*",
+    "@jinxed/policy-engine": "workspace:*",
+    "@jinxed/task-engine": "workspace:*",
+    "@jinxed/worker-runtime": "workspace:*",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@types/pg": "8.15.6"
+  }
+}

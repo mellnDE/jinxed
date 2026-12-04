@@ -9,12 +9,16 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.940.0",
+    "@jinxed/artifact-gateway": "workspace:*",
     "@jinxed/communication": "workspace:*",
     "@jinxed/config": "workspace:*",
     "@jinxed/observability": "workspace:*",
     "@jinxed/orchestration": "workspace:*",
     "@jinxed/persistence": "workspace:*",
     "@jinxed/task-engine": "workspace:*",
+    "@jinxed/verification": "workspace:*",
+    "@jinxed/worker-runtime": "workspace:*",
     "nats": "2.29.3",
     "pg": "8.16.3"
   }

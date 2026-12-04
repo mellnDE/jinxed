@@ -174,6 +174,28 @@ export class WorkerGatewayClient {
     ).body!;
   }
 
+  /** WP-08: zone C/D read of one candidate artifact of the attempt's verification run (404 otherwise). */
+  async readArtifact(
+    lease: LeaseRefBody,
+    ref: string,
+  ): Promise<{
+    ref: string;
+    name: string;
+    mimeType: string;
+    sha256: string;
+    contentBase64: string;
+  }> {
+    return (
+      await this.#call<{
+        ref: string;
+        name: string;
+        mimeType: string;
+        sha256: string;
+        contentBase64: string;
+      }>('/leases/artifacts/read', { lease, ref })
+    ).body!;
+  }
+
   async invokeTool(lease: LeaseRefBody, tool: string, input: unknown): Promise<ToolResult> {
     return (await this.#call<ToolResult>('/leases/tools', { lease, tool, input })).body!;
   }

@@ -42,7 +42,7 @@ export interface TaskRow {
   created_at: Date;
   updated_at: Date;
   /** WP-05 (0014): verification zone, blind-verification subject and minimum worker sandbox tier (immutable). */
-  zone: 'A_EXECUTION' | 'B_BLIND';
+  zone: 'A_EXECUTION' | 'B_BLIND' | 'C_ADVERSARIAL' | 'D_ARBITRATION';
   verification_subject_id: string | null;
   min_sandbox_tier: string;
   /** WP-07 (0016): orchestration routing (immutable; DB-guarded). */
@@ -51,6 +51,9 @@ export interface TaskRow {
   plan_id: string | null;
   plan_step: string | null;
   profile_revision: number | null;
+  /** WP-08 (0021): verification task binding (system-created B/C/D tasks of one run; immutable). */
+  verification_run_id: string | null;
+  verification_role: 'blind_reviewer' | 'adversarial_reviewer' | 'arbiter' | null;
 }
 
 export const TASK_COLUMNS = `id, organization_id, project_id, parent_task_id, root_task_id, depth, origin, title, kind,
@@ -58,7 +61,7 @@ export const TASK_COLUMNS = `id, organization_id, project_id, parent_task_id, ro
   verification_profile, budget_id, required, state, failure_kind, failure_detail, attempt_count, max_retries,
   lease_epoch, next_eligible_at, timeout_seconds, deadline_at, result, result_refs, version, created_by, created_at,
   updated_at, zone, verification_subject_id, min_sandbox_tier, orchestration_role, agent_instance_id, plan_id, plan_step,
-  profile_revision`;
+  profile_revision, verification_run_id, verification_role`;
 
 export async function loadTask(
   q: Queryable,

@@ -47,8 +47,13 @@ export interface NewTask extends Omit<CreateTaskInput, 'parentTaskId'> {
    * (default) executes; B_BLIND verifies `verificationSubjectId` (a task of the same project). The database refuses to
    * lease a B_BLIND task to a worker that ran an A_EXECUTION attempt of the same subject and vice versa (0014).
    */
-  zone?: 'A_EXECUTION' | 'B_BLIND';
+  zone?: 'A_EXECUTION' | 'B_BLIND' | 'C_ADVERSARIAL' | 'D_ARBITRATION';
   verificationSubjectId?: string;
+  /**
+   * WP-08 (engine-internal): the verification run and role of a system-created verification task (B blind reviewer,
+   * C adversarial reviewer, D arbiter). The database binds it to the run and refuses it from anyone but the system.
+   */
+  verification?: { runId: string; role: 'blind_reviewer' | 'adversarial_reviewer' | 'arbiter' };
   /** Minimum worker sandbox tier (ADR-0006; default `container`). */
   minSandboxTier?: 'fake' | 'process' | 'container' | 'vm';
   /**
@@ -75,7 +80,10 @@ export interface EngineOptions {
 export interface TaskResultReport {
   /** Redacted, bounded output summary (untrusted data, never instructions). */
   output: Record<string, unknown>;
-  /** One boolean per acceptance criterion: the deterministic WP-04 acceptance check (see verify()). */
+  /**
+   * One boolean per acceptance criterion as CLAIMED by the executor: stored as untrusted data, never used for acceptance
+   * (WP-08: evidence comes from the trusted runner and the independent reviews).
+   */
   criteria: boolean[];
 }
 
@@ -93,6 +101,7 @@ export interface TickResult {
   retryExhausted: number;
   promoted: number;
   blocked: number;
+  /** Always 0 since WP-08 (acceptance moved to the verification service); kept for report compatibility. */
   verified: number;
   completed: number;
   expiredMessages: number;
@@ -102,7 +111,6 @@ export interface TickResult {
 
 const ACTION_NAME_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 const REASON_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
-const MAX_REVIEW_ROUNDS = 2;
 
 /** Error code only (SQLSTATE / JinxedError code) — never the message text of an arbitrary error in a metric key. */
 function errorCode(err: unknown): string {
@@ -185,9 +193,9 @@ export class TaskEngine {
          kind, input, input_hash, acceptance_criteria, requested_capabilities, priority, risk_class, classification,
          verification_profile, budget_id, required, max_retries, timeout_seconds, deadline_at, created_by, zone,
          verification_subject_id, min_sandbox_tier, orchestration_role, agent_instance_id, plan_id, plan_step,
-         profile_revision)
+         profile_revision, verification_run_id, verification_role)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-         $24, $25, $26, $27, $28, $29, $30, $31)
+         $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
        RETURNING ${TASK_COLUMNS}`,
       [
         id,
@@ -221,6 +229,8 @@ export class TaskEngine {
         input.orchestration?.planId ?? null,
         input.orchestration?.planStep ?? null,
         input.orchestration?.profileRevision ?? null,
+        input.verification?.runId ?? null,
+        input.verification?.role ?? null,
       ],
     );
     const task = r.rows[0]!;
@@ -624,39 +634,9 @@ export class TaskEngine {
   }
 
   // ------------------------------------------------------------------------------------------------------------
-  // Verification + completion (deterministic WP-04 acceptance check; WP-08 replaces it with the blind verifier)
-
-  /**
-   * Deterministic acceptance check WITHOUT an LLM: the reported `criteria` must have one `true` per acceptance
-   * criterion. NOTE: this is a self-reported checklist, not independent verification (ADR-0019) — WP-08 replaces it.
-   */
-  async verify(s: EngineScope, taskId: string): Promise<TaskRow> {
-    const task = await requireTask(s, taskId, 'update');
-    if (task.state !== 'VERIFYING') throw new JinxedError('CONFLICT', 'task is not verifying');
-    const criteria = (task.result as { criteria?: unknown } | null)?.criteria;
-    const pass =
-      Array.isArray(criteria) &&
-      criteria.length === task.acceptance_criteria.length &&
-      criteria.every((c) => c === true);
-    if (pass) {
-      if (!(await this.#childrenDone(s, task, ['ACCEPTED', 'COMPLETED']))) {
-        return task; // waits for mandatory children (§7.1)
-      }
-      return transition(s, task, 'ACCEPTED', 'ACCEPTANCE_CHECK_PASSED');
-    }
-    const rounds = await s.q.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM jinxed.task_transitions WHERE organization_id = $1 AND project_id = $2
-       AND task_id = $3 AND to_state = 'CHANGES_REQUESTED'`,
-      [s.organizationId, s.projectId, task.id],
-    );
-    const changes = await transition(s, task, 'CHANGES_REQUESTED', 'ACCEPTANCE_CHECK_FAILED');
-    if ((rounds.rows[0]?.n ?? 0) + 1 >= MAX_REVIEW_ROUNDS) {
-      return transition(s, changes, 'FAILED', 'REVIEW_ROUNDS_EXHAUSTED', {
-        failureKind: 'VERIFICATION_FAILED',
-      });
-    }
-    return transition(s, changes, 'READY', 'REWORK_REQUESTED');
-  }
+  // Completion. WP-08 removed the WP-04 self-reported acceptance check: VERIFYING → ACCEPTED is decided by the
+  // verification service (@jinxed/verification: blind lock, adversarial review, trusted runner, Co arbitration) and the
+  // database refuses ACCEPTED without a DECIDED/ACCEPTED run bound to the current result (0021).
 
   /** ACCEPTED → COMPLETED once all mandatory children are COMPLETED; settles the subtree and closes the budget. */
   async complete(s: EngineScope, taskId: string): Promise<TaskRow> {
@@ -858,25 +838,16 @@ export class TaskEngine {
         return true;
       });
     }
-    // 4. Deterministic acceptance check and completion (no final external actions exist before WP-10). Claimed with
-    //    SKIP LOCKED: two concurrent ticks never process the same task. VERIFYING planning (Primary) and co-review
-    //    tasks are NOT accepted by the self-reported checklist: the orchestration service validates the proposal /
-    //    binds the verdict and moves them (WP-07, @jinxed/orchestration).
-    const verifying = await s.q.query<{ id: string; state: TaskState }>(
-      `SELECT id, state FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2
-         AND state IN ('VERIFYING', 'ACCEPTED')
-         AND NOT (state = 'VERIFYING' AND COALESCE(orchestration_role, '') IN ('primary_orchestrator', 'co_orchestrator'))
+    // 4. Completion of ACCEPTED tasks (acceptance itself comes only from the verification service, WP-08). Claimed
+    //    with SKIP LOCKED: two concurrent ticks never process the same task.
+    const accepted = await s.q.query<{ id: string }>(
+      `SELECT id FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND state = 'ACCEPTED'
          ORDER BY depth DESC, created_at LIMIT $3 FOR UPDATE SKIP LOCKED`,
       [s.organizationId, s.projectId, limit],
     );
-    for (const t of verifying.rows) {
-      at('verify', t.id);
+    for (const t of accepted.rows) {
+      at('complete', t.id);
       await item(async () => {
-        if (t.state === 'VERIFYING') {
-          const after = await this.verify(s, t.id);
-          if (after.state !== 'VERIFYING') out.verified++;
-          if (after.state !== 'ACCEPTED') return true;
-        }
         const cur = await requireTask(s, t.id);
         if (cur.state === 'ACCEPTED' && (await this.#childrenDone(s, cur, ['COMPLETED']))) {
           await this.complete(s, t.id);

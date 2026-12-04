@@ -97,11 +97,19 @@ export const TaskBrief = Type.Object(
     acceptanceCriteria: Type.Array(Type.String()),
     timeoutSeconds: Type.Integer(),
     deadlineAt: Type.String(),
-    zone: Type.Union([Type.Literal('A_EXECUTION'), Type.Literal('B_BLIND')]),
+    /** WP-08 (additive): zones C (adversarial review) and D (arbitration) for verification attempts. */
+    zone: Type.Union([
+      Type.Literal('A_EXECUTION'),
+      Type.Literal('B_BLIND'),
+      Type.Literal('C_ADVERSARIAL'),
+      Type.Literal('D_ARBITRATION'),
+    ]),
     /**
      * WP-07 (additive, optional): the orchestration role the attempt runs in (`primary_orchestrator` plans,
      * `co_orchestrator` reviews a plan, plan steps carry their routed role) and the human answers to the Primary's
      * clarification questions. Server-derived from the task row / answered questions, never from worker input.
+     * WP-08: verification attempts carry their verification role (`blind_reviewer`, `adversarial_reviewer`,
+     * `arbiter`).
      */
     role: Type.Optional(Type.String({ maxLength: 40 })),
     answers: Type.Optional(
@@ -235,6 +243,24 @@ export const ReportResponse = Type.Object(
   { additionalProperties: false },
 );
 export type ReportResponse = Static<typeof ReportResponse>;
+
+/** WP-08: zone C/D read of one candidate artifact of the attempt's verification run (after the blind lock). */
+export const ArtifactReadRequest = Type.Object(
+  { lease: LeaseRefBody, ref: Type.String({ pattern: ARTIFACT_REF_RE.source }) },
+  { additionalProperties: false },
+);
+export type ArtifactReadRequest = Static<typeof ArtifactReadRequest>;
+export const ArtifactReadResponse = Type.Object(
+  {
+    ref: Type.String(),
+    name: Type.String(),
+    mimeType: Type.String(),
+    sha256: Type.String(),
+    contentBase64: Type.String(),
+  },
+  { additionalProperties: false },
+);
+export type ArtifactReadResponse = Static<typeof ArtifactReadResponse>;
 
 /** Byte limit of the JSON output summary a worker may report (the rest goes into artifacts). */
 export const MAX_REPORT_OUTPUT_BYTES = 16 * 1024;

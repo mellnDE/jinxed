@@ -145,6 +145,65 @@ switch (scenario) {
     write('result.json', { summary: 'FAKE co review: ' + decision, criteria: Array(n).fill(true), proposal });
     break;
   }
+  case 'blind-review': {
+    // FAKE blind reviewer (WP-08, zone B). Sees ONLY the frozen snapshot (input, criteria, baseline check names).
+    // Markers in the subject goal: fake-review:slow (3 s), fake-blind:forge (wrong snapshot hash).
+    let d = {};
+    try { d = JSON.parse(task.details ?? '{}'); } catch { d = {}; }
+    const snap = d.snapshot ?? {};
+    const goal = String(snap.goal ?? '');
+    const crit = Array.isArray(snap.acceptanceCriteria) ? snap.acceptanceCriteria : [];
+    const report = {
+      schemaVersion: 1, kind: 'blind_review', runId: String(d.runId ?? ''),
+      snapshotHash: goal.includes('fake-blind:forge') ? 'f'.repeat(64) : String(d.snapshotHash ?? ''),
+      criteriaChecks: crit.slice(0, 50).map((c, i) => ({ criterion: i, check: 'FAKE independent check: ' + String(c).slice(0, 200) })),
+      counterexamples: ['FAKE counterexample: empty output'], testPlan: 'FAKE test plan (deterministic fake reviewer)',
+      verdict: 'CHECKS_READY', reasonCodes: [],
+    };
+    const done = () => write('result.json', { summary: 'FAKE blind review', criteria: Array(n).fill(true), proposal: report });
+    if (goal.includes('fake-review:slow')) setTimeout(done, 3000); else done();
+    break;
+  }
+  case 'adversarial-review': {
+    // FAKE adversarial reviewer (WP-08, zone C, after the blind lock): supports each criterion with the candidate's
+    // artifact refs. Markers: fake-adversarial:contradict, fake-adversarial:forge (wrong candidate digest).
+    let d = {};
+    try { d = JSON.parse(task.details ?? '{}'); } catch { d = {}; }
+    const goal = String(d.subjectGoal ?? '');
+    const crit = Array.isArray(d.acceptanceCriteria) ? d.acceptanceCriteria : [];
+    const refs = ((d.candidate ?? {}).artifacts ?? []).map((a) => String(a.ref)).slice(0, 8);
+    const contradict = goal.includes('fake-adversarial:contradict');
+    const verdict = contradict ? 'contradicted' : refs.length > 0 ? 'supported' : 'insufficient';
+    const report = {
+      schemaVersion: 1, kind: 'adversarial_review', runId: String(d.runId ?? ''),
+      candidateDigest: goal.includes('fake-adversarial:forge') ? 'f'.repeat(64) : String(d.candidateDigest ?? ''),
+      blindLockHash: d.blindLockHash ?? null,
+      findings: crit.slice(0, 50).map((c, i) => ({ criterion: i, verdict, evidenceRefs: verdict === 'supported' ? refs : [] })),
+      overall: verdict === 'supported' ? 'PASS' : 'FAIL', reasonCodes: verdict === 'supported' ? [] : ['FAKE_' + verdict.toUpperCase()],
+    };
+    const done = () => write('result.json', { summary: 'FAKE adversarial review', criteria: Array(n).fill(true), proposal: report });
+    if (goal.includes('fake-review:slow')) setTimeout(done, 3000); else done();
+    break;
+  }
+  case 'arbitrate': {
+    // FAKE Co arbiter (WP-08, zone D): ACCEPT when the bundle's gates passed, else CHANGES_REQUESTED. Markers:
+    // fake-arbiter:deny | reject | escalate | accept-always | forge (verdict for another bundle hash).
+    let d = {};
+    try { d = JSON.parse(task.details ?? '{}'); } catch { d = {}; }
+    const goal = String(d.subjectGoal ?? '');
+    const passed = (d.bundle ?? {}).gatesPassed === true;
+    const decision = goal.includes('fake-arbiter:deny') ? 'CHANGES_REQUESTED'
+      : goal.includes('fake-arbiter:reject') ? 'REJECT'
+      : goal.includes('fake-arbiter:escalate') ? 'ESCALATE'
+      : goal.includes('fake-arbiter:accept-always') || passed ? 'ACCEPT' : 'CHANGES_REQUESTED';
+    const verdict = {
+      schemaVersion: 1, kind: 'arbitration', runId: String(d.runId ?? ''),
+      bundleHash: goal.includes('fake-arbiter:forge') ? 'f'.repeat(64) : String(d.bundleHash ?? ''),
+      decision, reasonCodes: decision === 'ACCEPT' ? [] : ['FAKE_' + decision],
+    };
+    write('result.json', { summary: 'FAKE arbitration: ' + decision, criteria: Array(n).fill(true), proposal: verdict });
+    break;
+  }
   default:
     process.exit(3);
 }

@@ -1,4 +1,4 @@
 # @jinxed/evidence
 
-Status: **TODO — not implemented** (planned in WP-08, see `docs/implementation-status.md`).
-This directory is a placeholder from the §19 layout; it contains no code and is not a package yet.
+WP-08 claim / evidence derivation (spec §9.2): pure rules over server-side facts (trusted runner reports,
+hash-checked candidate artifacts, a bound adversarial review). Worker self-reports never count.

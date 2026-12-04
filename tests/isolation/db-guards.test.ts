@@ -241,7 +241,35 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.caller_registered_worker_id()',
         'jinxed.worker_session_binding_ok(uuid,uuid)',
         // WP-06 round 1 (0020): the 6-argument form carries the harness grant; the 5-argument WP-05 form is revoked
-        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text,text)',
+        // WP-08 (0021): the 7-argument form adds the operator's model-family grant; the 6-argument form is revoked
+        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text,text,text)',
+        // WP-08 (0021): digests + runner identity helpers (immutable / caller-only), blind-isolation predicates used
+        // by the RESTRICTIVE read policies (definer, read-only, about the CALLER or an insert's grantee only), the
+        // verification-task predicate of the message write policy, and the definer verification entry points (each
+        // re-checks its caller: system, trusted runner, C/D lease holder, human owner/admin or assigned reviewer)
+        'jinxed.jsonb_digest(jsonb)',
+        'jinxed.test_baseline_digest(jsonb,jsonb,text)',
+        'jinxed.runner_principal_id()',
+        'jinxed.caller_is_runner()',
+        'jinxed.blind_hidden_tasks()',
+        'jinxed.blind_projects()',
+        'jinxed.blind_hidden_artifacts()',
+        'jinxed.blind_hidden_contexts()',
+        'jinxed.blind_hidden_runs()',
+        'jinxed.blind_hidden_attempts_for(uuid,uuid)',
+        'jinxed.blind_hidden_artifacts_for(uuid,uuid)',
+        'jinxed.blind_hidden_contexts_for(uuid,uuid)',
+        'jinxed.task_is_verification(uuid,uuid,uuid)',
+        'jinxed.verification_due_projects(integer)',
+        'jinxed.runner_due_runs(integer)',
+        'jinxed.verification_artifact_objects(uuid,uuid,uuid[])',
+        'jinxed.zone_candidate_artifact(uuid,uuid,uuid,uuid)',
+        'jinxed.verification_attempt_family(uuid,uuid,uuid)',
+        'jinxed.verification_family_available(uuid,uuid,text)',
+        'jinxed.verification_review_assign(uuid,uuid,uuid,uuid)',
+        'jinxed.verification_review_brief(uuid,uuid,uuid)',
+        'jinxed.verification_review_submit(uuid,uuid,uuid,jsonb,integer)',
+        'jinxed.verification_human_decide(uuid,uuid,uuid,text,text,text)',
         'jinxed.worker_enroll(text,text,jsonb,text,integer)',
         'jinxed.worker_session_authenticate(text)',
         'jinxed.worker_session_rotate(text,integer)',

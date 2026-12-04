@@ -48,6 +48,12 @@ const CreateToken = Type.Object(
         Type.Literal('claude-code'),
       ]),
     ),
+    /**
+     * WP-08 (additive): the model family this worker is GRANTED (operator decision, never worker-declared). Used for
+     * the model-family separation of critical verification. A fake harness grant must name a `fake:` family (default
+     * `fake:default`); a real adapter without a family is "unknown" and never counts as a separate family.
+     */
+    modelFamily: Type.Optional(Type.String({ pattern: '^[a-z0-9][a-z0-9:._-]{0,62}$' })),
   },
   { additionalProperties: false },
 );
@@ -194,7 +200,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         ({ q, organizationId }) =>
           idempotent(req, q, { organizationId, projectId }, async () => {
             const r = await q.query<{ o_id: string; o_expires_at: Date }>(
-              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5, $6)',
+              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5, $6, $7)',
               [
                 organizationId,
                 [projectId],
@@ -202,6 +208,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 req.body.ttlSeconds ?? 3600,
                 createHash('sha256').update(token, 'utf8').digest('hex'),
                 harness,
+                req.body.modelFamily ?? null,
               ],
             );
             const row = r.rows[0]!;
@@ -217,6 +224,8 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 sandboxTier: req.body.sandboxTier,
                 // WP-06: the harness grant is audited (a real adapter grant is an operator decision)
                 harness,
+                // WP-08: so is the model-family grant
+                modelFamily: req.body.modelFamily ?? null,
                 expiresAt: row.o_expires_at.toISOString(),
               },
             });

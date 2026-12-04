@@ -123,6 +123,12 @@ importers:
 
   apps/scheduler:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.940.0
+        version: 3.940.0
+      '@jinxed/artifact-gateway':
+        specifier: workspace:*
+        version: link:../../packages/artifact-gateway
       '@jinxed/communication':
         specifier: workspace:*
         version: link:../../packages/communication
@@ -141,6 +147,12 @@ importers:
       '@jinxed/task-engine':
         specifier: workspace:*
         version: link:../../packages/task-engine
+      '@jinxed/verification':
+        specifier: workspace:*
+        version: link:../../packages/verification
+      '@jinxed/worker-runtime':
+        specifier: workspace:*
+        version: link:../../packages/worker-runtime
       nats:
         specifier: 2.29.3
         version: 2.29.3
@@ -223,6 +235,12 @@ importers:
       openapi-typescript:
         specifier: 7.13.0
         version: 7.13.0(typescript@5.9.3)
+
+  packages/arbitration:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/artifact-gateway:
     dependencies:
@@ -321,6 +339,12 @@ importers:
         version: 0.34.41
 
   packages/domain:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  packages/evidence:
     dependencies:
       '@jinxed/contracts':
         specifier: workspace:*
@@ -436,6 +460,52 @@ importers:
         specifier: workspace:*
         version: link:../persistence
 
+  packages/verification:
+    dependencies:
+      '@jinxed/action-broker':
+        specifier: workspace:*
+        version: link:../action-broker
+      '@jinxed/arbitration':
+        specifier: workspace:*
+        version: link:../arbitration
+      '@jinxed/artifact-gateway':
+        specifier: workspace:*
+        version: link:../artifact-gateway
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@jinxed/evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@jinxed/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+      '@jinxed/policy-engine':
+        specifier: workspace:*
+        version: link:../policy-engine
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../task-engine
+      '@jinxed/worker-runtime':
+        specifier: workspace:*
+        version: link:../worker-runtime
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
+    devDependencies:
+      '@types/pg':
+        specifier: 8.15.6
+        version: 8.15.6
+
   packages/worker-runtime:
     dependencies:
       '@jinxed/contracts':
@@ -459,6 +529,9 @@ importers:
       '@jinxed/api-client':
         specifier: workspace:*
         version: link:../packages/api-client
+      '@jinxed/arbitration':
+        specifier: workspace:*
+        version: link:../packages/arbitration
       '@jinxed/artifact-gateway':
         specifier: workspace:*
         version: link:../packages/artifact-gateway
@@ -486,6 +559,9 @@ importers:
       '@jinxed/domain':
         specifier: workspace:*
         version: link:../packages/domain
+      '@jinxed/evidence':
+        specifier: workspace:*
+        version: link:../packages/evidence
       '@jinxed/harness-adapters':
         specifier: workspace:*
         version: link:../packages/harness-adapters
@@ -510,6 +586,9 @@ importers:
       '@jinxed/task-engine':
         specifier: workspace:*
         version: link:../packages/task-engine
+      '@jinxed/verification':
+        specifier: workspace:*
+        version: link:../packages/verification
       '@jinxed/worker-runtime':
         specifier: workspace:*
         version: link:../packages/worker-runtime

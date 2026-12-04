@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { SchedulerLoop } from '@jinxed/communication';
 import { TaskEngine } from '@jinxed/task-engine';
+import { VerificationLoop, VerificationService } from '@jinxed/verification';
 import { FakeHarness, prepareFakeAgentTools } from '@jinxed/harness-adapters';
 import type { AgentHarness } from '@jinxed/contracts';
 import {
@@ -85,10 +86,13 @@ export async function issueToken(
   as: 'alice' | 'bob' = 'alice',
   /** WP-06: harness grant of the token (default fake). */
   harness?: 'fake' | 'pi' | 'codex' | 'claude-code',
+  /** WP-08: model-family grant of the token (fake harness: `fake:` prefix; default fake:default). */
+  modelFamily?: string,
 ): Promise<string> {
   const r = await env.api.as(as).post(`/api/v1/projects/${projectId}/worker-enrollment-tokens`, {
     sandboxTier,
     ...(harness ? { harness } : {}),
+    ...(modelFamily ? { modelFamily } : {}),
   });
   expect(r.statusCode, r.body).toBe(201);
   return r.json().token as string;
@@ -117,9 +121,21 @@ export async function createTask(
   return r.json().id as string;
 }
 
-/** One real scheduler tick (system principal, all due projects) — promotion, verification, expiry, completion. */
+/**
+ * One real scheduler tick (system principal, all due projects) — promotion, expiry, completion — followed by one
+ * verification tick (WP-08: runs, blind lock, adversarial review, bundle, Co arbitration, outcomes).
+ */
 export async function tick(env: WorkerTestEnv) {
-  return new SchedulerLoop(env.api.db.appPool, new TaskEngine(), null).tickOnce();
+  const r = await new SchedulerLoop(env.api.db.appPool, new TaskEngine(), null).tickOnce();
+  await verificationLoop(env).tickOnce();
+  return r;
+}
+
+export function verificationLoop(env: WorkerTestEnv): VerificationLoop {
+  return new VerificationLoop(
+    env.api.db.appPool,
+    new VerificationService({ engine: new TaskEngine() }),
+  );
 }
 
 export async function taskRow(env: WorkerTestEnv, taskId: string) {

@@ -124,6 +124,15 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     );
   });
 
+/** Roles whose attempts report a structured, contract-validated proposal / report / verdict. */
+export const PROPOSAL_ROLES: ReadonlySet<string> = new Set([
+  'primary_orchestrator',
+  'co_orchestrator',
+  'blind_reviewer',
+  'adversarial_reviewer',
+  'arbiter',
+]);
+
 /**
  * Strict parser of the agent's `out/result.json` (untrusted): `{summary: string, criteria: boolean[]}` plus, for
  * orchestration attempts only (WP-07), an optional `proposal` object (validated later by the orchestration service).
@@ -447,8 +456,8 @@ export class WorkerAgent {
         collected.files.find((f) => f.name === 'result.json')?.bytes,
         acq.task.acceptanceCriteria.length,
         {
-          allowProposal:
-            acq.task.role === 'primary_orchestrator' || acq.task.role === 'co_orchestrator',
+          // WP-07 orchestration attempts and WP-08 verification attempts report a structured proposal
+          allowProposal: PROPOSAL_ROLES.has(acq.task.role ?? ''),
         },
       );
       req = parsed

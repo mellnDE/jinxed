@@ -35,6 +35,9 @@ import {
   ToolGateway,
   ToolInvokeRequest,
   type ArtifactSubmitRequest as ArtifactSubmitBody,
+  ArtifactReadRequest,
+  ArtifactReadResponse,
+  type ArtifactReadRequest as ArtifactReadBody,
   type LeaseRefBody,
   type ReportRequest as ReportBody,
   type ToolAuditRecord,
@@ -678,7 +681,12 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
                 timeoutSeconds: t.timeout_seconds,
                 deadlineAt: t.deadline_at.toISOString(),
                 zone: t.zone,
-                ...(t.orchestration_role ? { role: t.orchestration_role } : {}),
+                // WP-08: a verification attempt runs in its verification role (B/C/D); else the WP-07 role
+                ...(t.verification_role
+                  ? { role: t.verification_role }
+                  : t.orchestration_role
+                    ? { role: t.orchestration_role }
+                    : {}),
                 ...(answers.length > 0 ? { answers } : {}),
                 // WP-06: sensitivity attributes for the worker's harness gate (server-derived)
                 classification: t.classification,
@@ -781,6 +789,71 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           );
         });
         return reply.status(201).send({ ref: v.ref, state: v.state, sha256: v.sha256 });
+      },
+    );
+
+    app.post<{ Body: ArtifactReadBody }>(
+      '/leases/artifacts/read',
+      {
+        schema: {
+          tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
+          summary:
+            "WP-08: read ONE candidate artifact of the attempt's verification run — zone C/D attempts after the blind lock only. Anything else (zone A/B, before the lock, foreign or guessed refs) is an identical 404.",
+          body: ArtifactReadRequest,
+          response: workerErrors({ 200: ArtifactReadResponse }),
+        },
+      },
+      async (req) => {
+        const gw = opts.artifacts;
+        if (!gw)
+          throw new JinxedError('DEPENDENCY_UNAVAILABLE', 'artifact storage is not configured');
+        const versionId = req.body.ref.slice('artifact:'.length);
+        return inLease(req, req.body.lease, 'artifact.read', async (s, ref) => {
+          await requireValidLease(req, s, ref, req.body.lease, 'artifact.read');
+          const r = await s.q.query<{
+            o_version_id: string;
+            o_name: string;
+            o_sha256: string;
+            o_object_key: string;
+            o_mime_type: string;
+          }>('SELECT * FROM jinxed.zone_candidate_artifact($1, $2, $3, $4)', [
+            s.organizationId,
+            s.projectId,
+            ref.attemptId,
+            versionId,
+          ]);
+          const row = r.rows[0];
+          const bytes = row ? await gw.readVerifiedObject(row.o_object_key, row.o_sha256) : null;
+          if (!row || !bytes) {
+            // zone A/B, before the lock, a guessed / foreign ref or tampered bytes: one answer, audited denial
+            deny(req, {
+              action: 'artifact.read',
+              reasonCode: row ? 'ARTIFACT_INTEGRITY_FAILURE' : 'ZONE_ACCESS_DENIED',
+              projectId: req.body.lease.projectId,
+              resourceId: `task_attempt:${req.body.lease.attemptId}`,
+            });
+            throw new JinxedError('NOT_FOUND', 'not found');
+          }
+          // access history (contamination checks read it): who read which execution output
+          await appendAuditEvent(s.q, {
+            stream: { kind: 'project', organizationId: s.organizationId, projectId: s.projectId },
+            actorId: s.actorId,
+            action: 'artifact.read',
+            resourceId: `artifact_version:${row.o_version_id}`,
+            decision: 'SUCCEEDED',
+            reasonCodes: [],
+            correlationId: req.id,
+            payloadDigest: row.o_sha256,
+          });
+          return {
+            ref: req.body.ref,
+            name: row.o_name,
+            mimeType: row.o_mime_type,
+            sha256: row.o_sha256,
+            contentBase64: Buffer.from(bytes).toString('base64'),
+          };
+        });
       },
     );
 
@@ -891,8 +964,8 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
               );
             }
           }
-          const rec = await s.q.query<{ harness: string }>(
-            'SELECT harness FROM jinxed.workers WHERE organization_id = $1 AND id = $2',
+          const rec = await s.q.query<{ harness: string; model_family: string | null }>(
+            'SELECT harness, model_family FROM jinxed.workers WHERE organization_id = $1 AND id = $2',
             [s.organizationId, w.workerId],
           );
           if (b.output?.proposal !== undefined) {
@@ -900,7 +973,8 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
             const t = await requireTask(s, ref.taskId);
             if (
               t.orchestration_role !== 'primary_orchestrator' &&
-              t.orchestration_role !== 'co_orchestrator'
+              t.orchestration_role !== 'co_orchestrator' &&
+              t.verification_role === null
             ) {
               deny(req, {
                 action: 'task.report',
@@ -967,6 +1041,8 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
               attemptId: ref.attemptId,
               harness,
               fake: harness === 'fake',
+              // WP-08: operator-granted model family (fake grants are `fake:`-prefixed; null = unknown)
+              modelFamily: rec.rows[0]?.model_family ?? null,
             },
             usage: {
               reported: b.usage,

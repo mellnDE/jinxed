@@ -3,6 +3,15 @@ import { createLogger } from '@jinxed/observability';
 import { createPool, pingDb } from '@jinxed/persistence';
 import { TaskEngine } from '@jinxed/task-engine';
 import { OrchestrationLoop, OrchestrationService } from '@jinxed/orchestration';
+import { S3Client } from '@aws-sdk/client-s3';
+import { createS3ObjectStore } from '@jinxed/artifact-gateway';
+import { ContainerSandbox, DEFAULT_SANDBOX_IMAGE } from '@jinxed/worker-runtime';
+import {
+  RunnerLoop,
+  TrustedRunner,
+  VerificationLoop,
+  VerificationService,
+} from '@jinxed/verification';
 import {
   connectBus,
   CONSUMER_INBOX_PREFIX,
@@ -75,13 +84,49 @@ const orchestration = new OrchestrationLoop(
   new OrchestrationService({ engine: new TaskEngine({ logger }), logger }),
   { logger },
 );
+// WP-08: verification (runs, blind lock, adversarial review, evidence bundle, Co arbitration) — system principal.
+const verification = new VerificationLoop(
+  pool,
+  new VerificationService({ engine: new TaskEngine({ logger }), logger }),
+  { logger },
+);
+// WP-08: the trusted deterministic runner (own principal, container sandbox). Without a container runtime with the
+// pinned image it is NOT started: runs that need runner evidence then wait and are never accepted (fail closed).
+const runnerAvailable = ContainerSandbox.available(DEFAULT_SANDBOX_IMAGE);
+const runner = runnerAvailable
+  ? new RunnerLoop(
+      new TrustedRunner({
+        pool,
+        store: createS3ObjectStore(
+          new S3Client({
+            endpoint: cfg.s3.endpoint,
+            region: cfg.s3.region,
+            forcePathStyle: true,
+            credentials: {
+              accessKeyId: cfg.s3.accessKeyId,
+              secretAccessKey: cfg.s3.secretAccessKey,
+            },
+          }),
+          cfg.s3.artifactBucket,
+        ),
+        logger,
+      }),
+      { logger },
+    )
+  : null;
+if (!runner)
+  logger.warn('runner.unavailable', { reason: 'container runtime or pinned image missing' });
 logger.info('scheduler started', { dbUp: await pingDb(pool), tickMs });
 loop.start(tickMs);
 orchestration.start(tickMs);
+verification.start(tickMs);
+runner?.start(Math.max(tickMs, 2000));
 
 const stop = async () => {
   await loop.stop();
   await orchestration.stop();
+  await verification.stop();
+  await runner?.stop();
   for (const c of consumers) await c.stop();
   await pullBus.close();
   await bus.close();
