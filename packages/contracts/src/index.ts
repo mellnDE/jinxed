@@ -8,5 +8,6 @@ export * from './events';
 export * from './audit';
 export * from './evidence';
 export * from './orchestration';
+export * from './verification';
 export * from './validate';
 export * from './registry';

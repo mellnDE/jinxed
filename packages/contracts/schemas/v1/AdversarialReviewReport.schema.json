@@ -1,0 +1,114 @@
+{
+  "$id": "AdversarialReviewReport",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "kind": {
+      "const": "adversarial_review",
+      "type": "string"
+    },
+    "runId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "candidateDigest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "blindLockHash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "findings": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "criterion": {
+            "minimum": 0,
+            "maximum": 49,
+            "type": "integer"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "const": "supported",
+                "type": "string"
+              },
+              {
+                "const": "contradicted",
+                "type": "string"
+              },
+              {
+                "const": "insufficient",
+                "type": "string"
+              }
+            ]
+          },
+          "evidenceRefs": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "pattern": "^artifact:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(@[0-9]+)?$",
+              "type": "string"
+            }
+          },
+          "comment": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterion",
+          "verdict",
+          "evidenceRefs"
+        ]
+      }
+    },
+    "overall": {
+      "anyOf": [
+        {
+          "const": "PASS",
+          "type": "string"
+        },
+        {
+          "const": "FAIL",
+          "type": "string"
+        }
+      ]
+    },
+    "reasonCodes": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "runId",
+    "candidateDigest",
+    "blindLockHash",
+    "findings",
+    "overall",
+    "reasonCodes"
+  ]
+}

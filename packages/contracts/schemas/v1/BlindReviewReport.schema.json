@@ -1,0 +1,92 @@
+{
+  "$id": "BlindReviewReport",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "kind": {
+      "const": "blind_review",
+      "type": "string"
+    },
+    "runId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "snapshotHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "criteriaChecks": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "criterion": {
+            "minimum": 0,
+            "maximum": 49,
+            "type": "integer"
+          },
+          "check": {
+            "minLength": 1,
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterion",
+          "check"
+        ]
+      }
+    },
+    "counterexamples": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      }
+    },
+    "testPlan": {
+      "maxLength": 4000,
+      "type": "string"
+    },
+    "verdict": {
+      "anyOf": [
+        {
+          "const": "CHECKS_READY",
+          "type": "string"
+        },
+        {
+          "const": "CANNOT_VERIFY",
+          "type": "string"
+        }
+      ]
+    },
+    "reasonCodes": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "runId",
+    "snapshotHash",
+    "criteriaChecks",
+    "counterexamples",
+    "testPlan",
+    "verdict",
+    "reasonCodes"
+  ]
+}

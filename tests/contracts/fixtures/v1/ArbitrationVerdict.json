@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "arbitration",
+  "runId": "00000000-0000-4000-8000-000000000001",
+  "bundleHash": "3333333333333333333333333333333333333333333333333333333333333333",
+  "decision": "ACCEPT",
+  "reasonCodes": ["EVIDENCE_CONSISTENT"]
+}

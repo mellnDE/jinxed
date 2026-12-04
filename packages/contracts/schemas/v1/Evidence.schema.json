@@ -1,0 +1,128 @@
+{
+  "$id": "Evidence",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "evidenceId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "runId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "type": {
+      "anyOf": [
+        {
+          "const": "source",
+          "type": "string"
+        },
+        {
+          "const": "code_reference",
+          "type": "string"
+        },
+        {
+          "const": "test_result",
+          "type": "string"
+        },
+        {
+          "const": "build_artifact",
+          "type": "string"
+        },
+        {
+          "const": "scan_result",
+          "type": "string"
+        },
+        {
+          "const": "runtime_observation",
+          "type": "string"
+        },
+        {
+          "const": "human_confirmation",
+          "type": "string"
+        }
+      ]
+    },
+    "uri": {
+      "maxLength": 300,
+      "type": "string"
+    },
+    "artifactVersionId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "contentHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "capturedAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    },
+    "sourceCommit": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "retrievalMethod": {
+      "maxLength": 100,
+      "type": "string"
+    },
+    "reviewer": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "trust": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "producer": {
+          "maxLength": 60,
+          "type": "string"
+        },
+        "fake": {
+          "type": "boolean"
+        },
+        "verified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "producer",
+        "fake",
+        "verified"
+      ]
+    }
+  },
+  "required": [
+    "evidenceId",
+    "runId",
+    "type",
+    "uri",
+    "artifactVersionId",
+    "contentHash",
+    "capturedAt",
+    "sourceCommit",
+    "retrievalMethod",
+    "reviewer",
+    "trust"
+  ]
+}

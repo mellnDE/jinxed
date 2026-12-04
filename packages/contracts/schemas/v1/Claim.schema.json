@@ -1,0 +1,93 @@
+{
+  "$id": "Claim",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "claimId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "runId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "taskId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "candidateDigest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "statement": {
+      "maxLength": 2000,
+      "type": "string"
+    },
+    "claimType": {
+      "anyOf": [
+        {
+          "const": "acceptance_criterion",
+          "type": "string"
+        },
+        {
+          "const": "general",
+          "type": "string"
+        }
+      ]
+    },
+    "source": {
+      "maxLength": 100,
+      "type": "string"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "const": "proposed",
+          "type": "string"
+        },
+        {
+          "const": "supported",
+          "type": "string"
+        },
+        {
+          "const": "contradicted",
+          "type": "string"
+        },
+        {
+          "const": "insufficient",
+          "type": "string"
+        },
+        {
+          "const": "verified",
+          "type": "string"
+        },
+        {
+          "const": "superseded",
+          "type": "string"
+        }
+      ]
+    },
+    "evidenceRefs": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "pattern": "^evidence:[0-9a-f-]{36}$",
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "claimId",
+    "runId",
+    "taskId",
+    "candidateDigest",
+    "statement",
+    "claimType",
+    "source",
+    "status",
+    "evidenceRefs"
+  ]
+}

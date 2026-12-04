@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "blind_review",
+  "runId": "00000000-0000-4000-8000-000000000001",
+  "snapshotHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "criteriaChecks": [{ "criterion": 0, "check": "Run the protected tests against the candidate" }],
+  "counterexamples": ["empty input"],
+  "testPlan": "FAKE test plan",
+  "verdict": "CHECKS_READY",
+  "reasonCodes": []
+}

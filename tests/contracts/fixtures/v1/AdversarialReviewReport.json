@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "kind": "adversarial_review",
+  "runId": "00000000-0000-4000-8000-000000000001",
+  "candidateDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+  "blindLockHash": "2222222222222222222222222222222222222222222222222222222222222222",
+  "findings": [
+    {
+      "criterion": 0,
+      "verdict": "supported",
+      "evidenceRefs": ["artifact:00000000-0000-4000-8000-000000000002"]
+    }
+  ],
+  "overall": "PASS",
+  "reasonCodes": []
+}

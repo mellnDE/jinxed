@@ -1,0 +1,25 @@
+{
+  "$id": "ArbitrationOutcome",
+  "anyOf": [
+    {
+      "const": "ACCEPTED",
+      "type": "string"
+    },
+    {
+      "const": "CHANGES_REQUESTED",
+      "type": "string"
+    },
+    {
+      "const": "REJECTED",
+      "type": "string"
+    },
+    {
+      "const": "BLOCKED",
+      "type": "string"
+    },
+    {
+      "const": "HUMAN_ESCALATION",
+      "type": "string"
+    }
+  ]
+}

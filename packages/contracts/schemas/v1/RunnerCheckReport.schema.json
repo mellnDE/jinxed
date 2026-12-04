@@ -1,0 +1,129 @@
+{
+  "$id": "RunnerCheckReport",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "runId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "check": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "const": "build",
+              "type": "string"
+            },
+            {
+              "const": "lint",
+              "type": "string"
+            },
+            {
+              "const": "test",
+              "type": "string"
+            },
+            {
+              "const": "security",
+              "type": "string"
+            },
+            {
+              "const": "license",
+              "type": "string"
+            },
+            {
+              "const": "policy",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "exitCode": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "maximum": 255,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "termination": {
+      "pattern": "^[a-z_]{1,30}$",
+      "type": "string"
+    },
+    "candidateDigest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "artifactHashes": {
+      "maxItems": 16,
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "ref": {
+            "pattern": "^artifact:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(@[0-9]+)?$",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "sha256"
+        ]
+      }
+    },
+    "baselineHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "runnerImage": {
+      "maxLength": 300,
+      "type": "string"
+    },
+    "durationMs": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "outputDigest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "runId",
+    "check",
+    "exitCode",
+    "termination",
+    "candidateDigest",
+    "artifactHashes",
+    "baselineHash",
+    "runnerImage",
+    "durationMs",
+    "outputDigest"
+  ]
+}

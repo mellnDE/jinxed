@@ -1,0 +1,64 @@
+{
+  "$id": "ArbitrationVerdict",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "kind": {
+      "const": "arbitration",
+      "type": "string"
+    },
+    "runId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "bundleHash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "const": "ACCEPT",
+          "type": "string"
+        },
+        {
+          "const": "CHANGES_REQUESTED",
+          "type": "string"
+        },
+        {
+          "const": "REJECT",
+          "type": "string"
+        },
+        {
+          "const": "ESCALATE",
+          "type": "string"
+        }
+      ]
+    },
+    "reasonCodes": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+        "type": "string"
+      }
+    },
+    "comment": {
+      "maxLength": 2000,
+      "type": "string"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "runId",
+    "bundleHash",
+    "decision",
+    "reasonCodes"
+  ]
+}
