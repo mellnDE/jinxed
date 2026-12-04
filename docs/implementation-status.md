@@ -179,7 +179,9 @@ Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (fl
   ADR-0021; runbook `orchestration.md`.
 - G07 criterion → tests: `docs/test-matrix.md` › “WP-07 (G07) tests” (real Postgres, NATS, API, scheduler tick,
   enrolled workers with FakeHarness sandboxes, production orchestration loop; chaos SIGKILLs a real child process).
-- `pnpm ci:check`: see the evidence line added after the clean run below.
+- `pnpm ci:check` **exit 0** at `bf8500d` (clean tree, DB `jinxed_wp07`): `docs/evidence/ci-check-bf8500dd99ef.json`,
+  `smoke-dist-bf8500dd99ef.json`, `audit-verify-bf8500dd99ef.json` (unit 763, contracts 36, integration 100,
+  isolation 65, security 146, adversarial 28, chaos 8; load/e2e/live NOT_RUN).
 - Protected changes: migration 0016 replaces the `project_events_insert` policy (runtime role can no longer write
   `orchestration.*` / `session.started` events); task-engine tick skips VERIFYING Primary/Co tasks (the orchestration
   loop settles them); 7 new SECURITY DEFINER functions in the EXECUTE allowlist (`tests/isolation/db-guards.test.ts`).
