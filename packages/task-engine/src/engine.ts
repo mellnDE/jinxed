@@ -51,6 +51,17 @@ export interface NewTask extends Omit<CreateTaskInput, 'parentTaskId'> {
   verificationSubjectId?: string;
   /** Minimum worker sandbox tier (ADR-0006; default `container`). */
   minSandboxTier?: 'fake' | 'process' | 'container' | 'vm';
+  /**
+   * WP-07 (engine-internal, not on the public task API): orchestration routing. The database checks the instance is
+   * the project's ACTIVE instance of that role and that co-review / plan tasks come from the system principal (0016).
+   */
+  orchestration?: {
+    role: string;
+    agentInstanceId: string;
+    planId?: string;
+    planStep?: string;
+    profileRevision?: number;
+  };
 }
 
 export interface EngineOptions {
@@ -173,9 +184,10 @@ export class TaskEngine {
       `INSERT INTO jinxed.tasks (id, organization_id, project_id, parent_task_id, root_task_id, depth, origin, title,
          kind, input, input_hash, acceptance_criteria, requested_capabilities, priority, risk_class, classification,
          verification_profile, budget_id, required, max_retries, timeout_seconds, deadline_at, created_by, zone,
-         verification_subject_id, min_sandbox_tier)
+         verification_subject_id, min_sandbox_tier, orchestration_role, agent_instance_id, plan_id, plan_step,
+         profile_revision)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-         $24, $25, $26)
+         $24, $25, $26, $27, $28, $29, $30, $31)
        RETURNING ${TASK_COLUMNS}`,
       [
         id,
@@ -204,6 +216,11 @@ export class TaskEngine {
         input.zone ?? 'A_EXECUTION',
         input.verificationSubjectId ?? null,
         input.minSandboxTier ?? 'container',
+        input.orchestration?.role ?? null,
+        input.orchestration?.agentInstanceId ?? null,
+        input.orchestration?.planId ?? null,
+        input.orchestration?.planStep ?? null,
+        input.orchestration?.profileRevision ?? null,
       ],
     );
     const task = r.rows[0]!;
@@ -831,10 +848,14 @@ export class TaskEngine {
       });
     }
     // 4. Deterministic acceptance check and completion (no final external actions exist before WP-10). Claimed with
-    //    SKIP LOCKED: two concurrent ticks never process the same task.
+    //    SKIP LOCKED: two concurrent ticks never process the same task. VERIFYING planning (Primary) and co-review
+    //    tasks are NOT accepted by the self-reported checklist: the orchestration service validates the proposal /
+    //    binds the verdict and moves them (WP-07, @jinxed/orchestration).
     const verifying = await s.q.query<{ id: string; state: TaskState }>(
       `SELECT id, state FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2
-         AND state IN ('VERIFYING', 'ACCEPTED') ORDER BY depth DESC, created_at LIMIT $3 FOR UPDATE SKIP LOCKED`,
+         AND state IN ('VERIFYING', 'ACCEPTED')
+         AND NOT (state = 'VERIFYING' AND COALESCE(orchestration_role, '') IN ('primary_orchestrator', 'co_orchestrator'))
+         ORDER BY depth DESC, created_at LIMIT $3 FOR UPDATE SKIP LOCKED`,
       [s.organizationId, s.projectId, limit],
     );
     for (const t of verifying.rows) {

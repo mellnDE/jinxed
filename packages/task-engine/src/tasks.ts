@@ -45,13 +45,20 @@ export interface TaskRow {
   zone: 'A_EXECUTION' | 'B_BLIND';
   verification_subject_id: string | null;
   min_sandbox_tier: string;
+  /** WP-07 (0016): orchestration routing (immutable; DB-guarded). */
+  orchestration_role: string | null;
+  agent_instance_id: string | null;
+  plan_id: string | null;
+  plan_step: string | null;
+  profile_revision: number | null;
 }
 
 export const TASK_COLUMNS = `id, organization_id, project_id, parent_task_id, root_task_id, depth, origin, title, kind,
   input, input_version, input_hash, acceptance_criteria, requested_capabilities, priority, risk_class, classification,
   verification_profile, budget_id, required, state, failure_kind, failure_detail, attempt_count, max_retries,
   lease_epoch, next_eligible_at, timeout_seconds, deadline_at, result, result_refs, version, created_by, created_at,
-  updated_at, zone, verification_subject_id, min_sandbox_tier`;
+  updated_at, zone, verification_subject_id, min_sandbox_tier, orchestration_role, agent_instance_id, plan_id, plan_step,
+  profile_revision`;
 
 export async function loadTask(
   q: Queryable,

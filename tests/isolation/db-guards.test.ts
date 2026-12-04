@@ -256,6 +256,16 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.worker_enrollment_token_list(uuid,uuid)',
         'jinxed.worker_enrollment_token_revoke(uuid,uuid,uuid,integer)',
         'jinxed.attempt_output_artifacts(uuid,uuid,uuid,uuid[])',
+        // WP-07 (0016): orchestration definer entry points — instance ensure (system or task writer; derived from
+        // the stored profile only), dynamic allocation + usage counts (system), session open (system or the task
+        // creator), escalation decision (human project owner/admin), supervisor overview and due projects (system)
+        'jinxed.orchestration_instances_ensure(uuid,uuid)',
+        'jinxed.agent_definition_usage(uuid,uuid)',
+        'jinxed.agent_instance_allocate(uuid,uuid,text,uuid,text,integer)',
+        'jinxed.agent_session_open(uuid,uuid,uuid)',
+        'jinxed.orchestration_plan_decide(uuid,uuid,uuid,boolean,integer)',
+        'jinxed.supervisor_project_overview()',
+        'jinxed.orchestration_due_projects(integer)',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',

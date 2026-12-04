@@ -32,7 +32,7 @@ function toProfile(projectId: string, p: ProfileRow | null) {
     kind: p?.kind ?? 'general',
     config,
     valid: p?.valid ?? false,
-    problems: validateOrchestrationConfig(config).problems,
+    problems: validateOrchestrationConfig(config, p?.kind).problems,
     capabilityStatus: 'unverified' as const,
     createdAt: p ? iso(p.created_at) : null,
     createdBy: p?.created_by ?? null,
@@ -96,8 +96,9 @@ export function orchestrationRoutes(app: FastifyInstance, ctx: ApiContext): void
                 primary: req.body.primary,
                 coOrchestrator: req.body.coOrchestrator,
                 verificationProfile: req.body.verificationProfile ?? null,
+                ...(req.body.allocation ? { allocation: req.body.allocation } : {}),
               };
-              const { valid } = validateOrchestrationConfig(config);
+              const { valid } = validateOrchestrationConfig(config, req.body.kind);
               if (!valid && (project.lifecycle === 'ACTIVE' || project.lifecycle === 'PAUSED')) {
                 throw new JinxedError(
                   'CONFLICT',

@@ -3787,6 +3787,51 @@
                           "pattern": "^[A-Za-z0-9._:/@-]{1,200}$",
                           "type": "string",
                           "nullable": true
+                        },
+                        "allocation": {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "properties": {
+                            "requireIndependentCoFamily": {
+                              "type": "boolean"
+                            },
+                            "minTrust": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "low"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "standard"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "high"
+                                  ]
+                                }
+                              ]
+                            },
+                            "residency": {
+                              "maxItems": 20,
+                              "uniqueItems": true,
+                              "type": "array",
+                              "items": {
+                                "pattern": "^[A-Za-z0-9._:/@-]{1,200}$",
+                                "type": "string"
+                              }
+                            },
+                            "maxPlanSteps": {
+                              "minimum": 1,
+                              "maximum": 50,
+                              "type": "integer"
+                            }
+                          }
                         }
                       },
                       "required": [
@@ -3987,6 +4032,51 @@
                     "pattern": "^[A-Za-z0-9._:/@-]{1,200}$",
                     "type": "string",
                     "nullable": true
+                  },
+                  "allocation": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "requireIndependentCoFamily": {
+                        "type": "boolean"
+                      },
+                      "minTrust": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "low"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "standard"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "high"
+                            ]
+                          }
+                        ]
+                      },
+                      "residency": {
+                        "maxItems": 20,
+                        "uniqueItems": true,
+                        "type": "array",
+                        "items": {
+                          "pattern": "^[A-Za-z0-9._:/@-]{1,200}$",
+                          "type": "string"
+                        }
+                      },
+                      "maxPlanSteps": {
+                        "minimum": 1,
+                        "maximum": 50,
+                        "type": "integer"
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -4123,6 +4213,51 @@
                           "pattern": "^[A-Za-z0-9._:/@-]{1,200}$",
                           "type": "string",
                           "nullable": true
+                        },
+                        "allocation": {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "properties": {
+                            "requireIndependentCoFamily": {
+                              "type": "boolean"
+                            },
+                            "minTrust": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "low"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "standard"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "high"
+                                  ]
+                                }
+                              ]
+                            },
+                            "residency": {
+                              "maxItems": 20,
+                              "uniqueItems": true,
+                              "type": "array",
+                              "items": {
+                                "pattern": "^[A-Za-z0-9._:/@-]{1,200}$",
+                                "type": "string"
+                              }
+                            },
+                            "maxPlanSteps": {
+                              "minimum": 1,
+                              "maximum": 50,
+                              "type": "integer"
+                            }
+                          }
                         }
                       },
                       "required": [

@@ -100,4 +100,24 @@ describe('orchestration config validity', () => {
       }).problems,
     ).toHaveLength(2);
   });
+
+  it('security/release profiles and requireIndependentCoFamily demand another Co model family (WP-07)', () => {
+    const co = { harness: 'fake-harness', modelFamily: 'fake-family-b' };
+    const same = { primary: b, coOrchestrator: b, verificationProfile: null };
+    expect(validateOrchestrationConfig(same, 'security').problems).toEqual([
+      'co-orchestrator must use a different model family than the primary',
+    ]);
+    expect(validateOrchestrationConfig(same, 'release').valid).toBe(false);
+    expect(validateOrchestrationConfig(same, 'development').valid).toBe(true);
+    expect(
+      validateOrchestrationConfig({ ...same, allocation: { requireIndependentCoFamily: true } })
+        .valid,
+    ).toBe(false);
+    expect(validateOrchestrationConfig({ ...same, coOrchestrator: co }, 'security').valid).toBe(
+      true,
+    );
+    expect(
+      validateOrchestrationConfig({ ...same, allocation: { maxPlanSteps: 0 } }).problems,
+    ).toEqual(['allocation.maxPlanSteps must be between 1 and 50']);
+  });
 });

@@ -138,11 +138,24 @@ const Binding = Type.Object(
 export const ProfileKind = Type.Union(
   ['development', 'research', 'security', 'release', 'general'].map((k) => Type.Literal(k)),
 );
+/** WP-07 (additive, optional): allocation policy of a profile revision (§5.1 DYNAMIC, §5.3 independent Co). */
+export const AllocationPolicy = Type.Object(
+  {
+    requireIndependentCoFamily: Type.Optional(Type.Boolean()),
+    minTrust: Type.Optional(
+      Type.Union([Type.Literal('low'), Type.Literal('standard'), Type.Literal('high')]),
+    ),
+    residency: Type.Optional(Type.Array(Ident, { maxItems: 20, uniqueItems: true })),
+    maxPlanSteps: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+  },
+  { additionalProperties: false },
+);
 export const OrchestrationConfig = Type.Object(
   {
     primary: Type.Union([Binding, Type.Null()]),
     coOrchestrator: Type.Union([Binding, Type.Null()]),
     verificationProfile: Type.Union([Ident, Type.Null()]),
+    allocation: Type.Optional(AllocationPolicy),
   },
   { additionalProperties: false },
 );
@@ -164,6 +177,7 @@ export const PutOrchestration = Type.Object(
     primary: Type.Union([Binding, Type.Null()]),
     coOrchestrator: Type.Union([Binding, Type.Null()]),
     verificationProfile: Type.Optional(Type.Union([Ident, Type.Null()])),
+    allocation: Type.Optional(AllocationPolicy),
   },
   { additionalProperties: false },
 );

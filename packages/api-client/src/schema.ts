@@ -4746,6 +4746,12 @@ export interface paths {
                             /** @enum {string} */
                             capabilityStatus: "unverified";
                             config: {
+                                allocation?: {
+                                    maxPlanSteps?: number;
+                                    minTrust?: "low" | "standard" | "high";
+                                    requireIndependentCoFamily?: boolean;
+                                    residency?: string[];
+                                };
                                 coOrchestrator: {
                                     harness: string;
                                     modelFamily: string;
@@ -4846,6 +4852,12 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        allocation?: {
+                            maxPlanSteps?: number;
+                            minTrust?: "low" | "standard" | "high";
+                            requireIndependentCoFamily?: boolean;
+                            residency?: string[];
+                        };
                         coOrchestrator: {
                             harness: string;
                             modelFamily: string;
@@ -4870,6 +4882,12 @@ export interface paths {
                             /** @enum {string} */
                             capabilityStatus: "unverified";
                             config: {
+                                allocation?: {
+                                    maxPlanSteps?: number;
+                                    minTrust?: "low" | "standard" | "high";
+                                    requireIndependentCoFamily?: boolean;
+                                    residency?: string[];
+                                };
                                 coOrchestrator: {
                                     harness: string;
                                     modelFamily: string;
