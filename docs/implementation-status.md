@@ -213,6 +213,12 @@ amendments, Known gaps 3, 4, 6, 8–10.
 Also fixed: a G07 test flake (both P1 workers had planned a re-planned request, so none could review) — P1 now has
 three workers; the operational requirement is documented (ADR-0021 gap 3, runbook).
 
+- `pnpm ci:check` **exit 0** at `ade1aa1` (clean tree), default configuration against the recreated dev database
+  `jinxed` (no `JINXED_DB_*` overrides; `pnpm db:migrate` 0001–0017 and `pnpm db:seed:test` ran before, both exit 0):
+  `docs/evidence/ci-check-ade1aa12fcd3.json`, `smoke-dist-ade1aa12fcd3.json`, `audit-verify-ade1aa12fcd3.json`.
+  `test:load`, `test:e2e`, `test:live` NOT_RUN (not mandatory gates, as before). The round-0 "Known gaps" bullet above
+  is superseded by ADR-0021 › Known gaps (round 1). `jinxed_wp07` is left in place.
+
 ## WP-05 evidence (G05) — status VERIFIED (independent review APPROVE, round 3)
 
 - Implementation: commits `246761b..c1790ce` on `claude/lucid-mayer-7f91if`; migration 0014 (0001–0013 unchanged).
