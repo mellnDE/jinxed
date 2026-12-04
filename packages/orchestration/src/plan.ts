@@ -1,5 +1,6 @@
 import { canonicalJson, payloadDigest } from '@jinxed/audit';
 import { createHash } from 'node:crypto';
+import { lookupAction } from '@jinxed/policy-engine';
 import {
   isValid,
   PlanProposal,
@@ -34,6 +35,15 @@ export interface PlanLimits {
   maxPlanSteps?: number | undefined;
   remainingBudget: { tokens: number; costMicros: number };
   requestCapabilities: readonly string[];
+  /** The request's own project: a tool action may not name another project's resources. */
+  projectId?: string | undefined;
+}
+
+const PROJECT_REF_RE = /(?:^|\/)project:([0-9a-fA-F-]{36})(?:\/|$)/g;
+/** Governance/protected actions (§8.3, ADR-0010) are never part of an agent plan, whatever the policy says. */
+export function isPlanForbiddenAction(action: string): boolean {
+  const spec = lookupAction(action);
+  return !spec || spec.protected || spec.category === 'governance';
 }
 
 export type PolicyVerdict = 'ALLOW' | 'REQUIRE_APPROVAL' | 'DENY';
@@ -188,6 +198,18 @@ export function validatePlan(
     if (caps.some((c) => !parentCaps.includes(c))) reasons.add('CAPABILITY_NOT_INHERITED');
     for (const a of s.toolActions ?? []) {
       if (!caps.includes(a.action)) reasons.add('TOOL_ACTION_NOT_REQUESTED');
+    }
+  }
+  // --- 5b. forbidden tools and cross-project targets (independent of the policy outcome)
+  for (const s of steps) {
+    for (const a of s.toolActions ?? []) {
+      if (isPlanForbiddenAction(a.action)) reasons.add('FORBIDDEN_TOOL_ACTION');
+      if (limits.projectId !== undefined) {
+        for (const m of a.resourceId.matchAll(PROJECT_REF_RE)) {
+          if (m[1]!.toLowerCase() !== limits.projectId.toLowerCase())
+            reasons.add('CROSS_PROJECT_TARGET');
+        }
+      }
     }
   }
   // --- 6. policy (only for otherwise well-formed tool actions)

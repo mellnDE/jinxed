@@ -504,6 +504,7 @@ export class OrchestrationService {
         maxPlanSteps: profile.config.allocation?.maxPlanSteps,
         remainingBudget: own.remaining,
         requestCapabilities: r.requested_capabilities,
+        projectId: s.projectId,
       },
       check,
     );

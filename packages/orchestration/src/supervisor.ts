@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { withScope } from '@jinxed/persistence';
 import type { Logger } from '@jinxed/observability';
 import { SYSTEM_PRINCIPAL_ID } from '@jinxed/task-engine';
-import type { OrchestrationService} from './service';
+import type { OrchestrationService } from './service';
 import { type OrchestrationTickResult } from './service';
 
 /**

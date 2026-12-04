@@ -372,6 +372,9 @@ CREATE FUNCTION jinxed.plan_reviews_bind() RETURNS trigger
   LANGUAGE plpgsql SET search_path = jinxed, pg_temp AS $$
   DECLARE p record; a record;
   BEGIN
+    IF NOT jinxed.caller_is_system() THEN
+      RAISE EXCEPTION 'reviews are recorded by the orchestration service only' USING ERRCODE = '42501';
+    END IF;
     SELECT pl.status, pl.plan_hash, pl.co_task_id, pl.co_instance_id, pl.co_session_id, pl.request_task_id
       INTO p FROM jinxed.orchestration_plans pl
       WHERE pl.organization_id = NEW.organization_id AND pl.project_id = NEW.project_id AND pl.id = NEW.plan_id

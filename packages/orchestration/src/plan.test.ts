@@ -138,6 +138,25 @@ describe('validatePlan', () => {
     if (!v.ok) expect(v.reasons).toContain(reason);
   });
 
+  it("governance/protected tools and other projects' resources are never plannable", () => {
+    const P = '11111111-1111-4111-8111-111111111111';
+    const other = '22222222-2222-4222-8222-222222222222';
+    const mk = (action: string, resourceId: string) =>
+      plan([step('a', { requestedCapabilities: [action], toolActions: [{ action, resourceId }] })]);
+    const l = {
+      ...limits,
+      projectId: P,
+      requestCapabilities: ['iam.modify', 'policy.modify', 'repo.read', 'x.y'],
+    };
+    for (const a of ['iam.modify', 'policy.modify', 'x.y']) {
+      const v = validatePlan(mk(a, 'repo:main'), l, allow);
+      expect(v.ok ? [] : v.reasons).toContain('FORBIDDEN_TOOL_ACTION');
+    }
+    const cross = validatePlan(mk('repo.read', `project:${other}/repo/main`), l, allow);
+    expect(cross.ok ? [] : cross.reasons).toEqual(['CROSS_PROJECT_TARGET']);
+    expect(validatePlan(mk('repo.read', `project:${P}/repo/main`), l, allow).ok).toBe(true);
+  });
+
   it('a policy DENY (or a throwing check) on an intended tool action rejects the plan (fail closed)', () => {
     const s = step('a', {
       requestedCapabilities: ['repo.read'],
