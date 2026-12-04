@@ -31,6 +31,16 @@ export default defineConfig({
       suite('adversarial', ['tests/adversarial/**/*.test.ts'], { fileParallelism: false }),
       suite('chaos', ['tests/chaos/**/*.test.ts'], { fileParallelism: false }),
       suite('load', ['tests/load/**/*.test.ts'], { fileParallelism: false }),
+      // WP-06 live G06: only with the explicit opt-in (scripts/run-suite.mjs live runs the preflight first); never part
+      // of a default run, so no provider is ever called without it.
+      ...(process.env.JINXED_LIVE === '1'
+        ? [
+            suite('live', ['tests/live/**/*.live.test.ts'], {
+              fileParallelism: false,
+              testTimeout: 300_000,
+            }),
+          ]
+        : []),
     ],
   },
 });

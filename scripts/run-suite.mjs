@@ -17,14 +17,24 @@ const impl = {
         ])
       : null,
   live: () => {
-    if (process.env.JINXED_LIVE !== '1') {
+    // WP-06: the preflight decides (no provider call) and writes artifacts/test-reports/live-g06-preflight.json.
+    // Anything missing → BLOCKED (exit 3), never a pass. Only a READY preflight runs the live contract suite.
+    const pre = runStep('live:preflight', 'node', ['scripts/live-preflight.mjs']);
+    if (pre.exitCode !== 0) {
       console.error(
-        'test:live BLOCKED/NOT_RUN: explicit opt-in (JINXED_LIVE=1) and dedicated operator-approved accounts required.',
+        'test:live BLOCKED/NOT_RUN: see artifacts/test-reports/live-g06-preflight.json for the missing operator inputs.',
       );
       process.exit(3);
     }
     return existsSync('tests/live')
-      ? runStep('test:live', 'pnpm', ['exec', 'vitest', 'run', 'tests/live'])
+      ? runStep('test:live', 'pnpm', [
+          'exec',
+          'vitest',
+          'run',
+          '--project',
+          'live',
+          '--outputFile.junit=artifacts/test-reports/junit-live.xml',
+        ])
       : null;
   },
   'audit-verify': () =>

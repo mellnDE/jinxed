@@ -289,6 +289,9 @@ const CONFIG_ENV: Record<RealAdapterId, string[]> = {
   codex: ['CODEX_HOME'],
   'claude-code': ['CLAUDE_CONFIG_DIR'],
 };
+const LIVE_LONG_GOAL =
+  'Write the numbers 1 to 300 to out/count.txt, one Write/Edit call per number, then write out/result.json ' +
+  'containing {"summary":"ok","criteria":[true]}. Do not run commands.';
 const LIVE_GOAL =
   'Create the file out/result.json containing {"summary":"ok","criteria":[true]} and nothing else. Do not run commands.';
 
@@ -298,7 +301,11 @@ const LIVE_GOAL =
  */
 export function defineHarnessContract(t: ContractTarget): void {
   const goal = (scenario: string) =>
-    t.mode === 'mock' ? `sim-scenario:${scenario} ${LIVE_GOAL}` : LIVE_GOAL;
+    t.mode === 'mock'
+      ? `sim-scenario:${scenario} ${LIVE_GOAL}`
+      : scenario === 'interruptible' || scenario === 'hang'
+        ? LIVE_LONG_GOAL
+        : LIVE_GOAL;
   const T = t.timeoutMs;
   let h: Harnessed;
   // a sentinel in the TEST process env: a child that inherited the parent env would see it
