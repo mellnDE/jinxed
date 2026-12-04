@@ -85,6 +85,23 @@ nothing can be validated live.
     written through. Session trees of a crashed worker process are reaped only on proof of a dead owner (boot id, pid
     namespace, pid start time, host — the sandbox reaper's rule), once per adapter instance before its first session.
 
+## Obligations before any production worker wires a native adapter (review round 2, MINOR, latent)
+
+These are not reachable today (gap 2: the worker refuses to select a native adapter), but MUST be closed — with
+tests — before gap 2 is closed:
+
+1. Worker abort path: on timeout/lease loss `WorkerAgent` calls `terminate()` (disposes the session) and then
+   `getResult()`, which throws `UNKNOWN_SESSION`; `outputSecretScan` returns null. The attempt is never reported as
+   TIMEOUT (fails safe: nothing uploaded). Capture result + detector before terminating; run a native adapter through
+   this path in the integration suite (`packages/worker-runtime/src/agent.ts:365-366`, `base.ts:516`).
+2. `executable.prefixArgs` bypasses the launch allowlist and denylist (`base.ts:815`); apply both checks to the full
+   argv or restrict `prefixArgs` to the test profile.
+3. The worker-side output scan is opt-in (`agent.ts:402`); selecting a native adapter must require
+   `outputSecretScan` (fail closed when absent).
+
+Observations (no action): the rolling scrubber may deliver `output` events after the `usage` event;
+`maskDanglingPrefix` can mask a trailing ≥4-character prefix of a secret at stream end (negligible false positives).
+
 ## Accepted gaps (WP-06)
 
 1. **Live G06 BLOCKED** — no operator-approved accounts/keys; every capability stays `unverified`

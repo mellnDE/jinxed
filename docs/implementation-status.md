@@ -4,23 +4,23 @@ This file reports verified state only. It is not a second specification. Evidenc
 commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE`, plus
 `BLOCKED`, `FAILED`, `CANCELLED`.
 
-| WP    | Title                                      | Status                                           | Gate       | Evidence / notes                                             |
-| ----- | ------------------------------------------ | ------------------------------------------------ | ---------- | ------------------------------------------------------------ |
-| WP-00 | Bootstrap                                  | VERIFIED                                         | G00 ✔      | see “WP-00 evidence”                                         |
-| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED)                     | G01 ✔      | see “WP-01 evidence”                                         |
-| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                                         | G02 ✔      | see “WP-02 evidence”                                         |
-| WP-03 | Security foundation                        | VERIFIED                                         | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)               |
-| WP-04 | Durable task engine, bus, budget           | VERIFIED                                         | G04 passed | review APPROVE (round 3); see “WP-04 evidence”               |
-| WP-05 | Worker runtime + FakeHarness               | VERIFIED                                         | G05 passed | review APPROVE (round 3); see “WP-05 evidence”               |
-| WP-06 | Native harnesses                           | REVIEW (G06 live: BLOCKED (missing credentials)) | G06        | see “WP-06 evidence”; mock contract suite pass, live BLOCKED |
-| WP-07 | Project orchestrator & delegation          | VERIFIED                                         | G07 passed | review APPROVE (round 2); see “WP-07 evidence”               |
-| WP-08 | Verification, evidence, arbitration        | TODO                                             | G08        |                                                              |
-| WP-09 | Command centers + deep inspection          | TODO                                             | G09        |                                                              |
-| WP-10 | Git provider / issues / PRs                | TODO                                             | G10a/G10b  | G10b needs authorized sandbox repo                           |
-| WP-11 | Security operations + maintenance          | TODO                                             | G11        |                                                              |
-| WP-12 | Hybrid execution, hardening, core release  | TODO                                             | G12        | requires G06/G10b (live)                                     |
-| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                                             | G13        |                                                              |
-| WP-14 | Interop, adapters, scaling                 | TODO                                             | G14        |                                                              |
+| WP    | Title                                      | Status                                               | Gate          | Evidence / notes                                                          |
+| ----- | ------------------------------------------ | ---------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| WP-00 | Bootstrap                                  | VERIFIED                                             | G00 ✔         | see “WP-00 evidence”                                                      |
+| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED)                         | G01 ✔         | see “WP-01 evidence”                                                      |
+| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                                             | G02 ✔         | see “WP-02 evidence”                                                      |
+| WP-03 | Security foundation                        | VERIFIED                                             | G03 passed    | see “WP-03 evidence”; review APPROVE (round 2)                            |
+| WP-04 | Durable task engine, bus, budget           | VERIFIED                                             | G04 passed    | review APPROVE (round 3); see “WP-04 evidence”                            |
+| WP-05 | Worker runtime + FakeHarness               | VERIFIED                                             | G05 passed    | review APPROVE (round 3); see “WP-05 evidence”                            |
+| WP-06 | Native harnesses                           | NON-LIVE VERIFIED; G06 BLOCKED (missing credentials) | G06 (BLOCKED) | review APPROVE (round 2) for adapters + mock contract suite; live not run |
+| WP-07 | Project orchestrator & delegation          | VERIFIED                                             | G07 passed    | review APPROVE (round 2); see “WP-07 evidence”                            |
+| WP-08 | Verification, evidence, arbitration        | TODO                                                 | G08           |                                                                           |
+| WP-09 | Command centers + deep inspection          | TODO                                                 | G09           |                                                                           |
+| WP-10 | Git provider / issues / PRs                | TODO                                                 | G10a/G10b     | G10b needs authorized sandbox repo                                        |
+| WP-11 | Security operations + maintenance          | TODO                                                 | G11           |                                                                           |
+| WP-12 | Hybrid execution, hardening, core release  | TODO                                                 | G12           | requires G06/G10b (live)                                                  |
+| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                                                 | G13           |                                                                           |
+| WP-14 | Interop, adapters, scaling                 | TODO                                                 | G14           |                                                                           |
 
 ## Blocked live integrations (no credentials in this environment)
 
@@ -168,7 +168,7 @@ Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (fl
      closed at consume, but requires revoke/expiry) → fix in WP-04/WP-13 approval UX.
   3. A/B zone exclusivity per project only and session/zone caller-declared → **WP-05 obligation** (ADR-0018).
 
-## WP-06 evidence (G06) — status REVIEW; G06 live: BLOCKED (missing credentials)
+## WP-06 evidence (G06) — non-live part VERIFIED (review APPROVE, round 2); G06 live: BLOCKED (missing credentials)
 
 Not VERIFIED: independent review pending, and live G06 cannot run without operator-approved accounts.
 
@@ -446,3 +446,21 @@ security 87, adversarial 5, chaos 4; load/e2e/live NOT_RUN). Commits: `6c21df7` 
 - Accepted MINOR gaps: ADR-0021 › "Accepted gaps — review round 2" (dashless UUIDs in the cross-project check →
   WP-10; lock order in `#materialize` → WP-12; fail-closed refusal of other own-project UUIDs; unverified capabilities
   → WP-06).
+
+### WP-06 review round 2 — APPROVE (non-live part); G06 remains BLOCKED
+
+- Independent reviewer (separate context) at `43f17ac` re-ran all round-1 repros with real adapters + real transport
+  against its own simulators: key leak after exit 3 → final-message file redacted (also split, base64, hex); symlinked
+  final-message file / `out/` / `task.json` / workspace all refused (fd-pinned parent, O_EXCL|O_NOFOLLOW temp file,
+  rename relative to the pinned dir); declared≠granted harness refused at enrollment, provenance = grant
+  (`{harness:"pi", fake:false}`), sensitive task not leased; Claude `result` without `init` → `malformed_output`;
+  hostile session id `--add-dir=/` → `PROVIDER_SESSION_ID_INVALID`. 0020 definer/grant hygiene checked.
+- `pnpm ci:check` **exit 0** at `43f17ac` (reviewer run; implementer run at `03e29e2`:
+  `docs/evidence/ci-check-03e29e2813d0.json`). `pnpm test:live` → **BLOCKED** (exit 3, every missing input listed; not
+  run, not passed; no provider called).
+- **Gate G06 is NOT passed**: it requires three live-validated real harnesses. Status: adapters, capability gate and
+  mock contract suite verified; live validation BLOCKED until the operator provides the inputs in
+  `docs/runbooks/live-harness-g06.md`. All capabilities stay `unverified`; real adapters stay locked out of Primary/Co
+  and sensitive work.
+- Latent MINOR obligations before any production worker wires a native adapter: ADR-0022 › "Obligations before any
+  production worker wires a native adapter" (abort path, `prefixArgs` allowlist bypass, mandatory output scan).

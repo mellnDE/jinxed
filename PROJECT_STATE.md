@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-04 (WP-06 REVIEW after round-1 fixes, G06 live BLOCKED; WP-07 VERIFIED; next: WP-06 re-review, then WP-08).
+Last updated: 2026-12-04 (WP-06 non-live APPROVE, G06 BLOCKED on credentials; WP-08 started).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -16,17 +16,17 @@ Last updated: 2026-12-04 (WP-06 REVIEW after round-1 fixes, G06 live BLOCKED; WP
 
 ## Status by work package
 
-| WP                            | Status                      | Notes                                                                                           |
-| ----------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
-| WP-00 Bootstrap               | VERIFIED                    | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
-| WP-01 Contracts + validation  | VERIFIED; live PoCs BLOCKED | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
-| WP-02 Identity/Org/Project    | VERIFIED                    | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
-| WP-03 Security foundation     | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
-| WP-04 Task engine/bus/budget  | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
-| WP-05 Worker + FakeHarness    | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
-| WP-07 Orchestrator/delegation | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
-| WP-06 Native harnesses        | REVIEW; G06 live BLOCKED    | round 1 CHANGES_REQUIRED fixed (migration 0020); awaiting re-review; ADR-0022                   |
-| WP-08 … WP-14                 | TODO                        | strictly after the previous gate                                                                |
+| WP                            | Status                         | Notes                                                                                           |
+| ----------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| WP-00 Bootstrap               | VERIFIED                       | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
+| WP-01 Contracts + validation  | VERIFIED; live PoCs BLOCKED    | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
+| WP-02 Identity/Org/Project    | VERIFIED                       | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
+| WP-03 Security foundation     | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
+| WP-04 Task engine/bus/budget  | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
+| WP-05 Worker + FakeHarness    | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
+| WP-07 Orchestrator/delegation | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
+| WP-06 Native harnesses        | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
+| WP-08 … WP-14                 | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
@@ -37,15 +37,12 @@ Last updated: 2026-12-04 (WP-06 REVIEW after round-1 fixes, G06 live BLOCKED; WP
   ci:check DB) is left in place.
 - WP-05 VERIFIED (review APPROVE, 3 rounds). Accepted MINOR gaps for WP-12 hardening: `/0` trust-proxy CIDRs, short
   session TTL vs long attempts, `hidepid` in the dead-owner proof (ADR-0020 › accepted gaps round 3).
-- WP-06 REVIEW, round 1 (CHANGES_REQUIRED: 3 MAJOR + MINOR 4–8) fixed in `69a12f2..` (see
-  `docs/implementation-status.md` › "WP-06 review round 1 fixes"): session Redactor kept until dispose + single scrub
-  sink + encoded/chunk-split redaction + worker `outputSecretScan` quarantine (MAJOR 1/MINOR 7); `writeFileInRoot` /
-  `openDirInRoot` symlink-safe writes (MAJOR 2); migration 0020 makes the operator's token grant the single source of
-  truth for gate + provenance (MAJOR 3); Claude init gating, per-adapter session id patterns, launch allowlists,
-  orphan session-tree reaping, `JINXED_LIVE_PI_KEY_ENV` (MINOR 4–8). Dev DB `jinxed` migrated to 0020 (0018/0019
-  unchanged, no recreate). Live harness `tests/live` + `scripts/live-preflight.mjs` stays BLOCKED. Gaps: ADR-0022 ›
-  Accepted gaps 1–8, 10 (gap 9 closed). ci:check exit 0 at `03e29e2`
-  (`docs/evidence/ci-check-03e29e2813d0.json`). Next: independent WP-06 re-review, then WP-08.
+- WP-06: adapters (Pi/Codex/Claude Code), capability gate (0018–0020) and mock contract suite VERIFIED by review
+  (2 rounds); **G06 BLOCKED** until the operator provides `docs/runbooks/live-harness-g06.md` inputs (dedicated
+  accounts approval, 0600 credentials file, three binaries, `JINXED_LIVE=1`). Latent obligations before wiring a native
+  adapter into a production worker: ADR-0022 › "Obligations before any production worker wires a native adapter".
+  Dev DB `jinxed` migrated through 0020.
+- WP-08 (verification, evidence, arbitration; depends on WP-07) delegated to an implementation agent.
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
@@ -125,5 +122,5 @@ Last updated: 2026-12-04 (WP-06 REVIEW after round-1 fixes, G06 live BLOCKED; WP
 
 ## Next steps (in order)
 
-1. WP-06 independent re-review of the round-1 fixes (live G06 stays BLOCKED until operator inputs exist) → WP-08 →
-   WP-09 ∥ WP-10 → …
+1. WP-08 → WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+   operator inputs exist.
