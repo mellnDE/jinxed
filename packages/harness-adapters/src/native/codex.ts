@@ -2,6 +2,9 @@ import { CODEX_ADAPTER_ID } from '../capabilities';
 import { HarnessError } from './errors';
 import {
   NativeHarnessAdapter,
+  PROVIDER_UUID_RE,
+  isModel,
+  type LaunchArgSpec,
   type LaunchContext,
   type NativeAdapterOptions,
   type NativeSession,
@@ -21,11 +24,39 @@ import type { SessionDirs } from './session-home';
  * configured) fails the session as a policy violation.
  */
 const STR = (v: unknown) => (typeof v === 'string' ? v : '');
+export const CODEX_CONFIG_VALUES = [
+  'approval_policy="never"',
+  'sandbox_workspace_write.network_access=false',
+  'web_search="disabled"',
+] as const;
 
 export class CodexAdapter extends NativeHarnessAdapter {
   readonly adapterId = CODEX_ADAPTER_ID;
   protected readonly credentialEnvs = ['CODEX_API_KEY', 'OPENAI_API_KEY'] as const;
   protected readonly spawnAt = 'turn' as const;
+  /** thread ids are UUIDs; placed in argv after `--` on resume (round 1 MINOR 5) */
+  protected override providerSessionPattern = PROVIDER_UUID_RE;
+  readonly launchArgSpec: LaunchArgSpec = {
+    flags: {
+      '--experimental-json': null,
+      '--sandbox': (v, ctx) =>
+        v === (ctx.config.role === 'executor' ? 'workspace-write' : 'read-only'),
+      '--cd': (v, ctx) => v === ctx.workspaceDir,
+      '--skip-git-repo-check': null,
+      '--config': (v) => (CODEX_CONFIG_VALUES as readonly string[]).includes(v),
+      '--model': isModel,
+    },
+    // `exec` | `exec resume -- <thread uuid>` (the id only ever after `--`)
+    positionals: (pos, ctx, dd) =>
+      pos[0] === 'exec' &&
+      (pos.length === 1
+        ? dd < 0
+        : pos.length === 3 &&
+          pos[1] === 'resume' &&
+          dd === 2 &&
+          PROVIDER_UUID_RE.test(pos[2]!) &&
+          pos[2] === ctx.providerSessionId),
+  };
 
   constructor(opts: NativeAdapterOptions) {
     super(CODEX_ADAPTER_ID, opts);
@@ -41,15 +72,10 @@ export class CodexAdapter extends NativeHarnessAdapter {
       '--cd',
       ctx.workspaceDir,
       '--skip-git-repo-check',
-      '--config',
-      'approval_policy="never"',
-      '--config',
-      'sandbox_workspace_write.network_access=false',
-      '--config',
-      'web_search="disabled"',
+      ...CODEX_CONFIG_VALUES.flatMap((c) => ['--config', c]),
     ];
     if (ctx.model) a.push('--model', ctx.model);
-    if (ctx.providerSessionId) a.push('resume', ctx.providerSessionId);
+    if (ctx.providerSessionId) a.push('resume', '--', ctx.providerSessionId);
     return a;
   }
 
@@ -105,7 +131,7 @@ export class CodexAdapter extends NativeHarnessAdapter {
         if (phase === 'item.completed') {
           s.finalText = '';
           this.appendText(s, STR(item.text));
-          this.event(s, 'output', { text: STR(item.text) });
+          this.emitOutput(s, STR(item.text));
         }
         return;
       case 'command_execution':

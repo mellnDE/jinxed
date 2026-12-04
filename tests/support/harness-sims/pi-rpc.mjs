@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 // MOCK Pi RPC simulator (`pi --mode rpc` wire format, docs/rpc.md of pi 0.73.1). Not a real harness.
 import {
+  HOSTILE_SESSION_ID,
+  control,
   emit,
+  forever,
   genericFault,
+  leakIntoOutputs,
+  leakTextFor,
+  plantSymlinks,
   newId,
   onStdinLines,
   recordLaunch,
@@ -13,7 +19,8 @@ import {
 } from './common.mjs';
 
 const argv = process.argv.slice(2);
-recordLaunch('ANTHROPIC_API_KEY');
+const CRED_ENV = 'OPENAI_API_KEY' in process.env ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'; // secret-scan:allow env variable NAMES, not values
+recordLaunch(CRED_ENV);
 const si = argv.indexOf('--session');
 const sessionId = si >= 0 ? argv[si + 1] : newId();
 let aborted = null;
@@ -48,13 +55,34 @@ async function runPrompt(id, message) {
     emit({ type: 'agent_end', messages: [] });
     return;
   }
-  const text =
-    scenario === 'echo-secret' ? `leak:${process.env.ANTHROPIC_API_KEY}` : 'MOCK pi done';
-  emit({
-    type: 'message_update',
-    message: {},
-    assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text },
-  });
+  const key = process.env.ANTHROPIC_API_KEY ?? process.env.OPENAI_API_KEY;
+  const text = leakTextFor(scenario, key) ?? 'MOCK pi done';
+  const half = Math.floor(key.length / 2);
+  const deltas =
+    scenario === 'leak-split' ? [`split:${key.slice(0, half)}`, key.slice(half)] : [text];
+  for (const delta of deltas) {
+    emit({
+      type: 'message_update',
+      message: {},
+      assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta },
+    });
+  }
+  const finalText = deltas.join('');
+  if (scenario === 'leak-crash' || scenario === 'leak-hang') {
+    emit({
+      type: 'message_end',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: finalText }],
+        stopReason: 'toolUse',
+        usage: { input: 1, output: 1 },
+      },
+    });
+    if (scenario === 'leak-crash') process.exit(3);
+    return forever();
+  }
+  if (scenario === 'leak-file') leakIntoOutputs(key);
+  plantSymlinks(scenario);
   emit({
     type: 'tool_execution_start',
     toolCallId: 'c1',
@@ -83,7 +111,7 @@ async function runPrompt(id, message) {
     type: 'message_end',
     message: {
       role: 'assistant',
-      content: [{ type: 'text', text }],
+      content: [{ type: 'text', text: finalText }],
       model: 'mock-model',
       stopReason: 'stop',
       usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, cost: { total: 0.0012 } },
@@ -100,7 +128,11 @@ onStdinLines((cmd) => {
         type: 'response',
         command: 'get_state',
         success: true,
-        data: { sessionId, model: { id: 'mock-model' }, isStreaming: false },
+        data: {
+          sessionId: control().scenario === 'hostile-session-id' ? HOSTILE_SESSION_ID : sessionId,
+          model: { id: 'mock-model' },
+          isStreaming: false,
+        },
       });
       break;
     case 'prompt':

@@ -70,6 +70,13 @@ export interface WorkerAgentOptions {
   ) => { allowed: true } | { allowed: false; reason: string };
   /** WP-06: scoped credential references handed to the harness (Secret Broker refs, never material). */
   credentialRefs?: readonly string[];
+  /**
+   * WP-06 review round 1 (MAJOR 1, defence in depth): a detector for the session's ACTIVE credential material (e.g.
+   * `NativeHarnessAdapter.outputSecretScan`), taken before the session is terminated. When configured, every
+   * collected `out/` file is scanned BEFORE any upload; a hit (or a missing detector) quarantines the outputs —
+   * nothing is uploaded — and the attempt is reported failed (POLICY_DENIED, SECRET_IN_OUTPUT).
+   */
+  outputSecretScan?: (sessionId: string) => ((bytes: Buffer) => boolean) | null;
 }
 
 /** Server-derived task attributes the harness gate decides on (missing values count as sensitive). */
@@ -282,12 +289,15 @@ export class WorkerAgent {
           taskState: r.taskState,
         };
       }
-      let result = await this.#runHarness(acq, handle, abort.signal);
+      let scan: ((bytes: Buffer) => boolean) | null = null;
+      let result = await this.#runHarness(acq, handle, abort.signal, (sessionId) => {
+        scan = this.#o.outputSecretScan?.(sessionId) ?? null;
+      });
       if (leaseLost) return { ...base, status: 'lease_lost' };
       if (abort.signal.reason === 'TIMEOUT' && result.status !== 'succeeded') {
         result = { ...result, status: 'timed_out', errorClass: 'timeout' };
       }
-      return await this.#submit(lease, acq, ws, result);
+      return await this.#submit(lease, acq, ws, result, scan);
     } catch (err) {
       if (err instanceof GatewayError && err.leaseLost) return { ...base, status: 'lease_lost' };
       throw err;
@@ -303,6 +313,7 @@ export class WorkerAgent {
     acq: AcquireResponse,
     handle: string,
     signal: AbortSignal,
+    beforeTerminate: (sessionId: string) => void,
   ): Promise<AgentResult> {
     const { harness } = this.#o;
     const session = await harness.start({
@@ -360,6 +371,8 @@ export class WorkerAgent {
     try {
       return await harness.getResult(session.sessionId);
     } finally {
+      // the secret detector must be taken while the session (and its credential material) still exists
+      beforeTerminate(session.sessionId);
       // WP-06: always release the session (process group, per-session home/state); a failure here never masks
       // the result
       await harness.terminate(session.sessionId).catch(() => undefined);
@@ -371,6 +384,7 @@ export class WorkerAgent {
     acq: AcquireResponse,
     ws: Workspace,
     result: AgentResult,
+    scan: ((bytes: Buffer) => boolean) | null = null,
   ): Promise<AttemptOutcome> {
     const { client, workspaces } = this.#o;
     const base = { taskId: lease.taskId, attemptId: lease.attemptId };
@@ -385,6 +399,27 @@ export class WorkerAgent {
       maxFiles: this.#o.maxOutputFiles ?? 16,
       maxBytes: this.#o.maxOutputBytes ?? 1_000_000,
     });
+    if (this.#o.outputSecretScan && (!scan || collected.files.some((f) => scan!(f.bytes)))) {
+      // fail closed: quarantine — not one file is uploaded; the workspace is removed by the caller
+      this.#o.logger?.warn('credential material in harness outputs: outputs quarantined', {
+        taskId: lease.taskId,
+        attemptId: lease.attemptId,
+        files: collected.files.length,
+      });
+      const r = await client.report({
+        lease,
+        outcome: 'failed',
+        failureKind: 'POLICY_DENIED',
+        detail: 'SECRET_IN_OUTPUT',
+        usage,
+      });
+      return {
+        ...base,
+        status: r.status === 'applied' ? 'reported' : 'quarantined',
+        reportedOutcome: 'failed',
+        taskState: r.taskState,
+      };
+    }
     const refs: string[] = [];
     const rejected = [...collected.rejected];
     for (const f of collected.files) {

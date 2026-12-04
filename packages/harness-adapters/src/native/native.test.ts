@@ -1,12 +1,15 @@
-import { mkdtemp, rm, symlink, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { currentOwner } from '@jinxed/worker-runtime';
 import { describe, expect, it } from 'vitest';
 import { assertNoBypassFlags, buildTaskPrompt } from './base';
 import { HarnessError } from './errors';
 import { JsonlDecoder, encodeJsonl } from './jsonl';
-import { SessionHomes } from './session-home';
+import { REDACTED, Redactor, StreamScrubber } from './redact';
+import { SESSION_OWNER_FILE, SessionHomes } from './session-home';
 import { validateLaunchSpec } from './transport';
 
 const code = (fn: () => unknown) => {
@@ -128,6 +131,108 @@ describe('SessionHomes (per-session, per-project state)', () => {
       expect(code(() => new SessionHomes('relative/root'))).toBe(
         'INVALID_CONFIG:SESSION_ROOT_NOT_ABSOLUTE',
       );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Redactor / StreamScrubber (WP-06 round 1, MAJOR 1 / MINOR 7)', () => {
+  // credential-shaped value assembled at runtime (never a literal)
+  const key = ['sk', 'test', randomBytes(18).toString('hex')].join('-');
+  const r = new Redactor([key]);
+  const b = Buffer.from(key);
+
+  it('redacts the raw value and its base64 (all alignments) / base64url / hex / URL / JSON forms', () => {
+    const forms = [
+      key,
+      b.toString('base64'),
+      Buffer.concat([Buffer.from('a'), b]).toString('base64'),
+      Buffer.concat([Buffer.from('ab'), b]).toString('base64'),
+      Buffer.concat([Buffer.from('abc'), b]).toString('base64url'),
+      b.toString('hex'),
+      b.toString('hex').toUpperCase(),
+      encodeURIComponent(key),
+    ];
+    for (const f of forms) {
+      const out = r.scrub(`before ${f} after`);
+      expect(out).toContain(REDACTED);
+      expect(r.contains(out)).toBe(false);
+      expect(r.containsBytes(Buffer.from(`x${f}y`))).toBe(true);
+    }
+    expect(r.scrub('nothing secret here')).toBe('nothing secret here');
+    expect(new Redactor(['short']).empty).toBe(true); // < 8 chars is never redacted (documented)
+  });
+
+  it('a clip boundary never leaves a key prefix behind', () => {
+    // clipped in the middle of the key: the 20-char prefix left at the boundary is masked
+    const clipped = r.scrubClip(`${'y'.repeat(30)}${key} trailing`, 50);
+    expect(clipped).toContain(REDACTED);
+    expect(clipped).not.toContain(key.slice(0, 20));
+    expect(r.maskDanglingPrefix(`abc ${key.slice(0, 6)}`)).toBe(`abc ${REDACTED}`);
+  });
+
+  it('a value split across stream chunks is redacted; no part of it is released early', () => {
+    const st = new StreamScrubber(() => r);
+    const parts = ['hello ', key.slice(0, 7), key.slice(7, 30), key.slice(30), ' bye'];
+    let out = '';
+    for (const p of parts) out += st.push(p);
+    expect(out).not.toContain(key.slice(0, 7));
+    out += st.flush();
+    expect(out).toBe(`hello ${REDACTED} bye`);
+    // a stream that ENDS inside a key: the dangling prefix is masked at flush
+    const st2 = new StreamScrubber(() => r);
+    const out2 = st2.push(`tail ${key.slice(0, 12)}`) + st2.flush();
+    expect(out2).not.toContain(key.slice(0, 12));
+  });
+});
+
+describe('SessionHomes orphan reaping (WP-06 round 1, MINOR 8)', () => {
+  it('removes only trees whose owner process is provably dead; live, unknown and linked trees stay', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'jx-reap-'));
+    try {
+      const me = currentOwner();
+      if (!me) return; // no provable identity on this host: the reaper never removes anything (fail closed)
+      const parts = me.split('.');
+      // same boot/pidns/pid/host, different start time = the pid was reused → the owner is dead
+      const dead = [...parts.slice(0, 3), `${Number(parts[3]) + 1}`, ...parts.slice(4)].join('.');
+      const org = randomUUID();
+      const p = randomUUID();
+      const mk = (owner: () => string | null) => new SessionHomes(join(root, 's'), { owner });
+      const deadTree = await mk(() => dead).create({
+        organizationId: org,
+        projectId: p,
+        sessionId: randomUUID(),
+      });
+      const liveTree = await mk(() => me).create({
+        organizationId: org,
+        projectId: p,
+        sessionId: randomUUID(),
+      });
+      const unknownTree = await mk(() => null).create({
+        organizationId: org,
+        projectId: p,
+        sessionId: randomUUID(),
+      });
+      const foreign = `${parts[0]}.${parts[1]}.${parts[2]}.${parts[3]}.another-host`;
+      const foreignTree = await mk(() => foreign).create({
+        organizationId: org,
+        projectId: p,
+        sessionId: randomUUID(),
+      });
+      expect(await readFile(join(deadTree.base, SESSION_OWNER_FILE), 'utf8')).toBe(dead);
+      // a symlinked session entry pointing at a dead-owner tree elsewhere is never followed
+      const elsewhere = join(root, 'elsewhere');
+      await mkdir(elsewhere);
+      await writeFile(join(elsewhere, SESSION_OWNER_FILE), dead);
+      await symlink(elsewhere, join(root, 's', org, p, randomUUID()));
+
+      expect(await mk(() => me).reapOrphans()).toBe(1);
+      expect(existsSync(deadTree.base)).toBe(false);
+      expect(existsSync(liveTree.base)).toBe(true);
+      expect(existsSync(unknownTree.base)).toBe(true);
+      expect(existsSync(foreignTree.base)).toBe(true);
+      expect(existsSync(join(elsewhere, SESSION_OWNER_FILE))).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

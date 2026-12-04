@@ -5,6 +5,7 @@ import { expect } from 'vitest';
 import { SchedulerLoop } from '@jinxed/communication';
 import { TaskEngine } from '@jinxed/task-engine';
 import { FakeHarness, prepareFakeAgentTools } from '@jinxed/harness-adapters';
+import type { AgentHarness } from '@jinxed/contracts';
 import {
   ContainerSandbox,
   HandleRegistry,
@@ -141,6 +142,7 @@ export async function taskRow(env: WorkerTestEnv, taskId: string) {
 export interface TestWorker {
   client: WorkerGatewayClient;
   agent: WorkerAgent;
+  /** The FakeHarness unless `makeHarness` supplied another one. */
   harness: FakeHarness;
   workerId: string;
   organizationId: string;
@@ -160,6 +162,10 @@ export async function startWorker(
     /** WP-06: per-task harness gate + harness id declared at enrollment (default fake). */
     taskGate?: WorkerAgentOptions['taskGate'];
     enrollHarness?: string;
+    /** WP-06 round 1: a non-fake harness (e.g. a native adapter on a MOCK simulator) built after enrollment. */
+    makeHarness?: (ctx: { handles: HandleRegistry; organizationId: string }) => AgentHarness;
+    credentialRefs?: WorkerAgentOptions['credentialRefs'];
+    outputSecretScan?: WorkerAgentOptions['outputSecretScan'];
   } = {},
 ): Promise<TestWorker> {
   const client = opts.client ?? new WorkerGatewayClient(env.baseUrl);
@@ -173,12 +179,14 @@ export async function startWorker(
   await workspaces.init();
   const sandbox = opts.sandbox ?? new ContainerSandbox({ group: 'jinxed-tests' });
   sandbox.bind?.(e.workerId);
-  const harness = new FakeHarness({
-    sandbox,
-    handles,
-    toolsDir: env.toolsDir,
-    limits: { wallMs: opts.limits?.wallMs ?? 20_000 },
-  });
+  const harness = opts.makeHarness
+    ? (opts.makeHarness({ handles, organizationId: e.organizationId }) as FakeHarness)
+    : new FakeHarness({
+        sandbox,
+        handles,
+        toolsDir: env.toolsDir,
+        limits: { wallMs: opts.limits?.wallMs ?? 20_000 },
+      });
   const agent = new WorkerAgent({
     client,
     organizationId: e.organizationId,
@@ -189,6 +197,8 @@ export async function startWorker(
     maxRunMs: opts.maxRunMs ?? 60_000,
     pollMs: 100,
     ...(opts.taskGate ? { taskGate: opts.taskGate } : {}),
+    ...(opts.credentialRefs ? { credentialRefs: opts.credentialRefs } : {}),
+    ...(opts.outputSecretScan ? { outputSecretScan: opts.outputSecretScan } : {}),
   });
   return {
     client,

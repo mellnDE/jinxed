@@ -12,6 +12,7 @@ export const HARNESS_ERROR_CODES = [
   'FORBIDDEN_LAUNCH',
   'TRANSPORT_FAILED',
   'INVALID_CHECKPOINT',
+  'UNSAFE_WORKSPACE',
 ] as const;
 export type HarnessErrorCode = (typeof HARNESS_ERROR_CODES)[number];
 

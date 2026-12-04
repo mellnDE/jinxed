@@ -1,6 +1,9 @@
 import { PI_ADAPTER_ID } from '../capabilities';
 import {
   NativeHarnessAdapter,
+  PROVIDER_TOKEN_RE,
+  isModel,
+  type LaunchArgSpec,
   type LaunchContext,
   type NativeAdapterOptions,
   type NativeSession,
@@ -25,6 +28,22 @@ export class PiAdapter extends NativeHarnessAdapter {
   readonly adapterId = PI_ADAPTER_ID;
   protected readonly credentialEnvs = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] as const;
   protected readonly spawnAt = 'start' as const;
+  /** `[A-Za-z0-9_][A-Za-z0-9_-]{0,127}`: never an option when placed after `--session` (round 1 MINOR 5) */
+  protected override providerSessionPattern = PROVIDER_TOKEN_RE;
+  readonly launchArgSpec: LaunchArgSpec = {
+    flags: {
+      '--mode': (v) => v === 'rpc',
+      '--session-dir': (v, ctx) => v === ctx.dirs.state,
+      '--no-extensions': null,
+      '--no-skills': null,
+      '--no-prompt-templates': null,
+      '--no-themes': null,
+      '--no-context-files': null,
+      '--tools': (v) => v === PI_TOOLS,
+      '--model': isModel,
+      '--session': (v, ctx) => PROVIDER_TOKEN_RE.test(v) && v === ctx.providerSessionId,
+    },
+  };
 
   constructor(opts: NativeAdapterOptions) {
     super(PI_ADAPTER_ID, opts);
@@ -108,7 +127,7 @@ export class PiAdapter extends NativeHarnessAdapter {
         return this.event(s, 'status', { phase: 'agent_start' });
       case 'message_update': {
         const e = (f.assistantMessageEvent ?? {}) as Record<string, unknown>;
-        if (e.type === 'text_delta') this.event(s, 'output', { text: STR(e.delta) });
+        if (e.type === 'text_delta') this.emitOutput(s, STR(e.delta));
         return;
       }
       case 'message_end': {

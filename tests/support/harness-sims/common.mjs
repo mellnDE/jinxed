@@ -1,6 +1,7 @@
 // MOCK protocol simulator support (WP-06 contract suite). NOT a real harness, model or provider: deterministic
 // programs that speak the documented wire formats of Pi RPC, Codex exec JSONL and Claude Code stream-json so the
 // REAL adapters and the REAL process transport can be exercised without provider accounts. No network access.
+import { Buffer } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -132,3 +133,51 @@ export async function genericFault(scenario) {
       return false;
   }
 }
+
+// ---- round-1 review scenarios (MAJOR 1/2, MINOR 5/7) ----------------------------------------------------------
+
+/** The credential in common encodings (base64 at an odd offset, base64url, hex, URL-encoded). */
+export function encodedLeaks(key) {
+  const b = Buffer.from(key, 'utf8');
+  return [
+    `b64:${Buffer.concat([Buffer.from('x'), b]).toString('base64')}`,
+    `b64url:${b.toString('base64url')}`,
+    `hex:${b.toString('hex')}`,
+    `url:${encodeURIComponent(key)}`,
+  ].join(' ');
+}
+
+/** Text the agent "prints" for a leak scenario (null: not a leak scenario). */
+export function leakTextFor(scenario, key) {
+  if (scenario === 'echo-secret' || scenario === 'leak-crash' || scenario === 'leak-hang')
+    return `leak:${key}`;
+  if (scenario === 'leak-encoded') return `encoded ${encodedLeaks(key)}`;
+  return null;
+}
+
+/** Writes the key (raw and encoded) into out/ like an agent exfiltrating through an output file. */
+export function leakIntoOutputs(key) {
+  fs.mkdirSync('out', { recursive: true });
+  fs.writeFileSync('out/notes.txt', `token=${key}\n`);
+  fs.writeFileSync('out/encoded.txt', encodedLeaks(key));
+}
+
+/**
+ * Plants a symlink where the ADAPTER will write (the test names the outside target in sim-control.json):
+ * `symlink-final` → out/harness-final-message.txt is a link; `symlink-out` → out/ itself is a link.
+ */
+export function plantSymlinks(scenario) {
+  const target = control().outside;
+  if (!target) return;
+  if (scenario === 'symlink-final') {
+    fs.mkdirSync('out', { recursive: true });
+    fs.rmSync('out/harness-final-message.txt', { force: true });
+    fs.symlinkSync(target, 'out/harness-final-message.txt');
+  } else if (scenario === 'symlink-out') {
+    fs.rmSync('out', { recursive: true, force: true });
+    fs.symlinkSync(target, 'out');
+  }
+}
+
+/** A provider session id that would be an option if placed in argv unvalidated. */
+export const HOSTILE_SESSION_ID = '--add-dir=/';

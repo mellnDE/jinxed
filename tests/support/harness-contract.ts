@@ -10,6 +10,7 @@ import {
   HarnessError,
   LocalProcessTransport,
   SessionHomes,
+  assertLaunchArgs,
   assertNoBypassFlags,
   createNativeAdapter,
   gateForKind,
@@ -120,6 +121,8 @@ export interface Harnessed {
     deadlineMs?: number;
     credentialRefs?: string[];
     files?: Record<string, string>;
+    /** the handle's workspace path is a SYMLINK to the real directory (unsafe parent) */
+    workspaceIsSymlink?: boolean;
   }): Promise<{ config: AgentConfig; workspace: string; abort: AbortController }>;
 }
 
@@ -157,7 +160,12 @@ export async function harness(
       for (const [k, v] of Object.entries(o.files ?? {})) await fs.writeFile(join(workspace, k), v);
       const abort = new AbortController();
       const sandboxHandle = `sbx_${randomUUID()}`;
-      handles.set(sandboxHandle, { workspace: { dir: workspace }, signal: abort.signal });
+      let dir = workspace;
+      if (o.workspaceIsSymlink) {
+        dir = `${workspace}-link`;
+        await fs.symlink(workspace, dir);
+      }
+      handles.set(sandboxHandle, { workspace: { dir }, signal: abort.signal });
       const config: AgentConfig = {
         organizationId: ORG,
         projectId: project,
@@ -776,6 +784,8 @@ export function defineHarnessContract(t: ContractTarget): void {
     });
   });
 
+  if (t.faults) defineRound1Cases(t, () => h, run, goal);
+
   if (t.faults) {
     describe(`[${t.mode}] ${t.id}: malformed output and process faults (simulator only)`, () => {
       const cases: [string, string, string | null][] = [
@@ -839,6 +849,325 @@ export function defineHarnessContract(t: ContractTarget): void {
         expect(err).toMatch(/failed\/unsupported|TRANSPORT_FAILED|crashed/);
         await n.adapter.terminate(config.sessionId).catch(() => undefined);
         await fs.rm(n.root, { recursive: true, force: true });
+      });
+    });
+  }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// WP-06 review round 1 regressions (simulator only): MAJOR 1 (key unscrubbed after a non-zero exit), MAJOR 2 (writes
+// through agent-planted symlinks), MINOR 4 (Claude init gating), MINOR 5 (provider session id in argv), MINOR 6
+// (launch allowlist / denylist), MINOR 7 (encoded and chunk-split secrets).
+
+const FINAL = join('out', 'harness-final-message.txt');
+
+function encodings(key: string): string[] {
+  const b = Buffer.from(key, 'utf8');
+  return [
+    Buffer.concat([Buffer.from('x'), b]).toString('base64'),
+    b.toString('base64url'),
+    b.toString('hex'),
+    encodeURIComponent(key),
+  ];
+}
+
+function defineRound1Cases(
+  t: ContractTarget,
+  hh: () => Harnessed,
+  run: (
+    scenario: string,
+    o?: Parameters<Harnessed['newSession']>[0],
+  ) => Promise<{ config: AgentConfig; workspace: string; dirs: { home: string } }>,
+  goal: (scenario: string) => string,
+): void {
+  const T = t.timeoutMs;
+  async function materialOf(c: AgentConfig): Promise<string> {
+    const h = hh();
+    return (
+      await h.broker.inner.resolve(c.credentialRefs[0]!, PURPOSE(t.id), {
+        organizationId: c.organizationId,
+        projectId: c.projectId,
+        principalId: c.sessionId,
+      })
+    ).use(PURPOSE(t.id), (m) => m);
+  }
+  async function sinksOf(c: AgentConfig, workspace: string, r: AgentResult): Promise<string[]> {
+    const h = hh();
+    const out = [JSON.stringify(r), JSON.stringify(h.adapter.eventsOf(c.sessionId))];
+    // getResult settles the adapter's own write: the file exists now when the adapter wrote one
+    if (existsSync(join(workspace, FINAL)))
+      out.push(await fs.readFile(join(workspace, FINAL), 'utf8'));
+    return out;
+  }
+  const noSecret = (sinks: string[], key: string) => {
+    for (const s of sinks) {
+      expect(s).not.toContain(key);
+      // not even the alignment-independent middle of an encoding survives
+      for (const e of encodings(key)) expect(s).not.toContain(e.slice(4, -4));
+    }
+  };
+
+  describe(`[${t.mode}] ${t.id}: round 1 MAJOR 1 — no output path is finalised unscrubbed`, () => {
+    it('exact repro: the key is printed, then the process exits non-zero → the final-message file is scrubbed', async () => {
+      const h = hh();
+      const { config, workspace } = await run('leak-crash');
+      const r = await waitTerminal(h.adapter, config.sessionId, T);
+      expect([r.status, r.errorClass]).toEqual(['failed', 'crashed']);
+      const key = await materialOf(config);
+      expect(existsSync(join(workspace, FINAL))).toBe(true);
+      const file = await fs.readFile(join(workspace, FINAL), 'utf8');
+      expect(file).toContain('[REDACTED]');
+      noSecret(await sinksOf(config, workspace, r), key);
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('timeout path: the key is printed, the process hangs past its deadline → timed_out, scrubbed', async () => {
+      const h = hh();
+      const { config, workspace } = await run('leak-hang', { deadlineMs: 1500 });
+      const r = await waitTerminal(h.adapter, config.sessionId, T);
+      expect(r.status).toBe('timed_out');
+      noSecret(await sinksOf(config, workspace, r), await materialOf(config));
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('terminate path: the key is printed, the session is terminated mid-run → nothing unscrubbed', async () => {
+      const h = hh();
+      const { config, workspace } = await run('leak-hang');
+      const key = await materialOf(config);
+      await eventually(() =>
+        h.adapter.eventsOf(config.sessionId).some((e) => e.kind === 'output'),
+      ).catch(() => undefined);
+      const events = () => JSON.stringify(h.adapter.eventsOf(config.sessionId));
+      await h.adapter.terminate(config.sessionId);
+      expect(events()).not.toContain(key);
+      if (existsSync(join(workspace, FINAL)))
+        expect(await fs.readFile(join(workspace, FINAL), 'utf8')).not.toContain(key);
+    });
+    it('MINOR 7: base64 / base64url / hex / URL-encoded forms of the key are redacted', async () => {
+      const h = hh();
+      const { config, workspace } = await run('leak-encoded');
+      const r = await waitTerminal(h.adapter, config.sessionId, T);
+      const sinks = await sinksOf(config, workspace, r);
+      noSecret(sinks, await materialOf(config));
+      expect(sinks.join('\n')).toContain('[REDACTED]');
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('MINOR 7: a key split across two output chunks is redacted (rolling buffer), no half is released', async () => {
+      const h = hh();
+      const { config, workspace } = await run('leak-split');
+      const r = await waitTerminal(h.adapter, config.sessionId, T);
+      const key = await materialOf(config);
+      const half = Math.floor(key.length / 2);
+      const streamed = h.adapter
+        .eventsOf(config.sessionId)
+        .filter((e) => e.kind === 'output')
+        .map((e) => String(e.data.text))
+        .join('');
+      expect(streamed).not.toContain(key);
+      expect(streamed).not.toContain(key.slice(0, half));
+      expect(streamed).toContain('[REDACTED]');
+      noSecret(await sinksOf(config, workspace, r), key);
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('the worker-side detector flags out/ files carrying the key (raw or encoded) and outlives terminate', async () => {
+      const h = hh();
+      const { config, workspace } = await run('leak-file');
+      await waitTerminal(h.adapter, config.sessionId, T);
+      const scan = h.adapter.outputSecretScan(config.sessionId)!;
+      await h.adapter.terminate(config.sessionId);
+      expect(h.adapter.outputSecretScan(config.sessionId)).toBeNull();
+      expect(scan(await fs.readFile(join(workspace, 'out', 'notes.txt')))).toBe(true);
+      expect(scan(await fs.readFile(join(workspace, 'out', 'encoded.txt')))).toBe(true);
+      expect(scan(await fs.readFile(join(workspace, 'out', 'result.json')))).toBe(false);
+      for (const e of encodings(await materialOf(config)))
+        expect(scan(Buffer.from(`x ${e} y`))).toBe(true);
+    });
+  });
+
+  describe(`[${t.mode}] ${t.id}: round 1 MAJOR 2 — adapter writes never follow agent-planted links`, () => {
+    it('out/harness-final-message.txt planted as a symlink → refused, the outside file is untouched', async () => {
+      const h = hh();
+      const outside = join(h.root, `outside-${randomUUID()}.txt`);
+      await fs.writeFile(outside, 'ORIGINAL');
+      const { config } = await run('symlink-final', {
+        files: { 'sim-control.json': JSON.stringify({ outside }) },
+      });
+      const r = await waitTerminal(h.adapter, config.sessionId, T);
+      expect(r.status).toBe('succeeded');
+      expect(await fs.readFile(outside, 'utf8')).toBe('ORIGINAL');
+      expect(h.adapter.eventsOf(config.sessionId).map((e) => e.data)).toContainEqual({
+        finalMessage: 'refused',
+        reason: 'SYMLINK_REFUSED',
+      });
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('out/ itself planted as a symlink to an outside directory → refused, nothing written there', async () => {
+      const h = hh();
+      const outside = await fs.mkdtemp(join(h.root, 'outside-dir-'));
+      const { config } = await run('symlink-out', {
+        files: { 'sim-control.json': JSON.stringify({ outside }) },
+      });
+      await waitTerminal(h.adapter, config.sessionId, T);
+      expect(existsSync(join(outside, 'harness-final-message.txt'))).toBe(false);
+      expect(h.adapter.eventsOf(config.sessionId).map((e) => e.data)).toContainEqual({
+        finalMessage: 'refused',
+        reason: 'SYMLINK_REFUSED',
+      });
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('task.json planted as a symlink → send refused (UNSAFE_WORKSPACE), the outside file is untouched', async () => {
+      const h = hh();
+      const outside = join(h.root, `outside-${randomUUID()}.txt`);
+      await fs.writeFile(outside, 'ORIGINAL');
+      const { config, workspace } = await h.newSession();
+      await fs.symlink(outside, join(workspace, 'task.json'));
+      await h.adapter.start(config);
+      expect(
+        await harnessErr(h.adapter.send(config.sessionId, taskMessage(config, goal('success')))),
+      ).toBe('UNSAFE_WORKSPACE:TASK_FILE_SYMLINK_REFUSED');
+      expect(await fs.readFile(outside, 'utf8')).toBe('ORIGINAL');
+      const r = await h.adapter.getResult(config.sessionId);
+      expect([r.status, r.errorClass]).toEqual(['failed', 'policy_denied']);
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('task.json under a symlinked workspace directory (parent) → send refused', async () => {
+      const h = hh();
+      const { config, workspace } = await h.newSession({ workspaceIsSymlink: true });
+      await h.adapter.start(config);
+      expect(
+        await harnessErr(h.adapter.send(config.sessionId, taskMessage(config, goal('success')))),
+      ).toBe('UNSAFE_WORKSPACE:TASK_FILE_SYMLINK_REFUSED');
+      expect(existsSync(join(workspace, 'task.json'))).toBe(false);
+      await h.adapter.terminate(config.sessionId);
+    });
+  });
+
+  describe(`[${t.mode}] ${t.id}: round 1 MINOR 5/6 — argv`, () => {
+    it('a hostile provider session id (`--add-dir=/`) fails the session and never reaches argv', async () => {
+      const h = hh();
+      const { config } = await h.newSession({
+        files: { 'sim-control.json': JSON.stringify({ scenario: 'hostile-session-id' }) },
+      });
+      await h.adapter.start(config);
+      await h.adapter
+        .send(config.sessionId, taskMessage(config, goal('hostile-session-id')))
+        .catch(() => undefined);
+      const r = await waitTerminal(h.adapter, config.sessionId, T);
+      expect([r.status, r.errorClass]).toEqual(['failed', 'malformed_output']);
+      expect(
+        h.adapter
+          .eventsOf(config.sessionId)
+          .filter((e) => e.kind === 'error')
+          .map((e) => e.data.reason),
+      ).toContain('PROVIDER_SESSION_ID_INVALID');
+      expect(r.providerSessionId ?? '').not.toContain('--');
+      await h.adapter.terminate(config.sessionId);
+    });
+    it("the launch allowlist admits the adapter's own argv and refuses anything else", async () => {
+      const h = hh();
+      const { config } = await h.newSession();
+      await h.adapter.start(config);
+      const dirs = h.adapter.sessionDirs(config.sessionId)!;
+      await h.adapter.send(config.sessionId, taskMessage(config, goal('success')));
+      const rec = await launchRecord(dirs.home);
+      await waitTerminal(h.adapter, config.sessionId, T);
+      const psid = (await h.adapter.getResult(config.sessionId)).providerSessionId;
+      const ctx = {
+        phase: 'start' as const,
+        dirs: { ...dirs, base: dirs.home },
+        workspaceDir: rec.cwd,
+        config,
+        model: null,
+        providerSessionId: psid,
+      };
+      const spec = h.adapter.launchArgSpec;
+      expect(() => assertLaunchArgs(rec.argv, spec, ctx)).not.toThrow();
+      const resumeFlag: Record<RealAdapterId, string[]> = {
+        pi: ['--session', '--add-dir=/'],
+        codex: ['resume', '--', '--add-dir=/'],
+        'claude-code': ['--resume', '--add-dir=/'],
+      };
+      for (const extra of [
+        resumeFlag[t.id],
+        ['--add-dir', '/'],
+        ['--add-dir=/'],
+        ['--model=x'],
+        ['--unknown-flag'],
+        ['stray-positional'],
+        ['--', 'after-dash-dash'],
+      ]) {
+        expect(() => assertLaunchArgs([...rec.argv, ...extra], spec, ctx)).toThrow(
+          /FORBIDDEN_LAUNCH/,
+        );
+      }
+      await h.adapter.terminate(config.sessionId);
+    });
+    it('the denylist covers every documented bypass/widening flag (also in --flag=value form)', () => {
+      for (const f of [
+        ['--full-auto'],
+        ['--add-dir', '/'],
+        ['--add-dir=/'],
+        ['--mcp-config', 'x.json'],
+        ['--dangerously-skip-permissions'],
+        ['--allow-dangerously-skip-permissions'],
+        ['--yolo'],
+        ['--sandbox', 'danger-full-access'],
+        ['--sandbox=danger-full-access'],
+        ['--permission-mode', 'bypassPermissions'],
+        ['--approval-mode', 'yolo'],
+        ['--agents', '{}'],
+        ['--settings', 'x.json'],
+        ['--continue'],
+        ['--api-key', 'k'],
+        ['--search'],
+      ]) {
+        expect(() => assertNoBypassFlags(f)).toThrow(/FORBIDDEN_LAUNCH/);
+      }
+    });
+  });
+
+  if (t.id === 'claude-code') {
+    describe(`[${t.mode}] ${t.id}: round 1 MINOR 4 — init gating`, () => {
+      it('assistant/result frames before a valid system/init fail the session (PROTOCOL_NO_INIT)', async () => {
+        const h = hh();
+        const { config } = await run('no-init');
+        const r = await waitTerminal(h.adapter, config.sessionId, T);
+        expect([r.status, r.errorClass]).toEqual(['failed', 'malformed_output']);
+        expect(
+          h.adapter
+            .eventsOf(config.sessionId)
+            .filter((e) => e.kind === 'error')
+            .map((e) => e.data.reason),
+        ).toContain('PROTOCOL_NO_INIT');
+        await h.adapter.terminate(config.sessionId);
+      });
+    });
+  }
+
+  if (t.id === 'pi') {
+    describe(`[${t.mode}] ${t.id}: round 1 MINOR 8 — configurable provider key variable`, () => {
+      it('credentialEnv OPENAI_API_KEY delivers the key in that variable only', async () => {
+        const n = await harness(t, { credentialEnv: 'OPENAI_API_KEY' });
+        const { config } = await n.newSession();
+        await n.adapter.start(config);
+        const dirs = n.adapter.sessionDirs(config.sessionId)!;
+        await n.adapter.send(config.sessionId, taskMessage(config, goal('success')));
+        const rec = await launchRecord(dirs.home);
+        expect(rec.envNames).toContain('OPENAI_API_KEY');
+        expect(rec.envNames).not.toContain('ANTHROPIC_API_KEY');
+        expect(rec.credentialSha256).toBeTruthy();
+        expect((await waitTerminal(n.adapter, config.sessionId, T)).status).toBe('succeeded');
+        await n.adapter.terminate(config.sessionId);
+        await fs.rm(n.root, { recursive: true, force: true });
+        await expect(
+          harness(t, { credentialEnv: 'GEMINI_API_KEY' }).then(async (x) => {
+            const { config: c } = await x.newSession();
+            try {
+              await x.adapter.start(c);
+              await x.adapter.send(c.sessionId, taskMessage(c, goal('success')));
+            } finally {
+              await fs.rm(x.root, { recursive: true, force: true });
+            }
+          }),
+        ).rejects.toThrow(/CREDENTIAL_ENV/);
       });
     });
   }

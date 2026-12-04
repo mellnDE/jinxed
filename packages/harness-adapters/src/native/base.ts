@@ -17,10 +17,12 @@ import type {
   Usage,
 } from '@jinxed/contracts';
 import type { SecretBroker } from '@jinxed/secret-broker';
+import { PathGuardError, writeFileInRoot } from '@jinxed/worker-runtime';
 import { capabilityEntry, type AdapterCapabilityEntry, type CapabilityName } from '../capabilities';
 import { SENSITIVE_ROLES, harnessMayRunSensitive } from '../gate';
 import { HarnessError, unsupported } from './errors';
 import { JsonlDecoder, encodeJsonl } from './jsonl';
+import { Redactor, StreamScrubber } from './redact';
 import type { SessionHomes } from './session-home';
 import { type SessionDirs } from './session-home';
 import type { HarnessProcess, HarnessTransport, LaunchSpec } from './transport';
@@ -102,8 +104,16 @@ export interface NativeSession {
   observedModel: string | null;
   /** protocol-private state */
   p: Record<string, unknown>;
-  /** live process secrets to scrub from output (cleared when the process exits) */
-  redact: string[];
+  /**
+   * Redactor over every credential material resolved for this session (round 1 MAJOR 1). It lives until the
+   * session is DISPOSED — not merely until the process exits — so every output path finalised after an exit (final
+   * message file, error/status events, the result) is still scrubbed.
+   */
+  redactor: Redactor;
+  /** Rolling-buffer scrubber for streamed assistant text (values split across chunks, MINOR 7). */
+  textStream: StreamScrubber;
+  /** Adapter writes into the workspace still in flight (awaited by getResult/terminate). */
+  pendingWrites: Set<Promise<void>>;
   waiters: (() => void)[];
   updatedAt: string;
   turns: number;
@@ -121,12 +131,31 @@ const TERMINAL: ReadonlySet<AgentRunState> = new Set([
 ]);
 export const SECRET_REF_PURPOSE_PREFIX = 'harness.provider.'; // secret-scan:allow purpose name prefix, not a credential
 
-/** Argument fragments that would disable a harness's own permission/sandbox model. Never emitted, refused if seen. */
+/**
+ * Argument fragments that would disable a harness's own permission/sandbox model, widen its reach (extra directories,
+ * MCP servers, subagent definitions, settings/plugin files), reuse a session we did not create, or put a credential
+ * in argv. Never emitted, refused if seen (round 1 MINOR 6). Matched case-insensitively as substrings, so `=`
+ * forms (`--add-dir=/`) are caught too. The per-adapter ALLOWLIST (`assertLaunchArgs`) is the primary control; this
+ * denylist is the second, independent one.
+ */
 const FORBIDDEN_ARG_FRAGMENTS = [
-  'dangerously',
-  'bypass',
-  'danger-full-access',
-  'yolo',
+  'dangerously', // --dangerously-skip-permissions, --dangerously-bypass-approvals-and-sandbox, --allow-dangerously-*
+  'bypass', // --permission-mode bypassPermissions, *bypass*
+  'danger-full-access', // codex --sandbox danger-full-access
+  'yolo', // codex/gemini --yolo, --approval-mode yolo
+  '--full-auto', // codex: workspace-write + on-request approvals
+  '--add-dir', // extra writable/readable directories
+  '--mcp-config',
+  '--strict-mcp-config',
+  '--agents', // claude: inline subagent definitions
+  '--settings', // claude: settings file/JSON (hooks, permissions)
+  '--plugin-dir',
+  '--continue', // reuse "the most recent" session: not ours
+  '--fork-session',
+  '--api-key', // credentials never in argv (/proc/<pid>/cmdline)
+  '--search', // codex: live web search
+  '--permission-prompt-tool',
+  '--approval-mode',
   'network_access=true',
   'web_search="live"',
   'web_search="cached"',
@@ -142,7 +171,62 @@ export function assertNoBypassFlags(args: readonly string[]): void {
   }
 }
 
-const clip = (s: string, n: number) => (Buffer.byteLength(s) > n ? `${s.slice(0, n)}…` : s);
+/** Value validator of an allowlisted flag (null: the flag takes no value). */
+export type FlagValue = ((value: string, ctx: LaunchContext) => boolean) | null;
+export interface LaunchArgSpec {
+  flags: Readonly<Record<string, FlagValue>>;
+  /** Positionals (everything not an option, and everything after `--`). Default: none allowed. */
+  positionals?: (pos: readonly string[], ctx: LaunchContext, afterDashDash: number) => boolean;
+}
+
+/**
+ * Per-adapter launch ALLOWLIST (round 1 MINOR 6): every option must be listed exactly (no `--flag=value` forms), its
+ * value must pass the validator and must not itself look like an option, and positionals must match the adapter's
+ * shape. Anything else is FORBIDDEN_LAUNCH before a credential is resolved or a process exists.
+ */
+export function assertLaunchArgs(
+  args: readonly string[],
+  spec: LaunchArgSpec,
+  ctx: LaunchContext,
+): void {
+  const pos: string[] = [];
+  let afterDashDash = -1;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (afterDashDash >= 0) {
+      pos.push(a);
+      continue;
+    }
+    if (a === '--') {
+      afterDashDash = pos.length;
+      continue;
+    }
+    if (a.startsWith('-')) {
+      if (!Object.prototype.hasOwnProperty.call(spec.flags, a)) {
+        throw new HarnessError('FORBIDDEN_LAUNCH', 'FLAG_NOT_ALLOWED');
+      }
+      const v = spec.flags[a];
+      if (v) {
+        const value = args[++i];
+        if (value === undefined || value.startsWith('-') || !v(value, ctx)) {
+          throw new HarnessError('FORBIDDEN_LAUNCH', 'FLAG_VALUE_NOT_ALLOWED');
+        }
+      }
+      continue;
+    }
+    pos.push(a);
+  }
+  const ok = spec.positionals
+    ? spec.positionals(pos, ctx, afterDashDash)
+    : pos.length === 0 && afterDashDash < 0;
+  if (!ok) throw new HarnessError('FORBIDDEN_LAUNCH', 'POSITIONAL_NOT_ALLOWED');
+}
+
+/** A provider session id that may be placed in argv: UUID, or a token that can never be read as an option. */
+export const PROVIDER_UUID_RE =
+  /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+export const PROVIDER_TOKEN_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/; // secret-scan:allow id pattern, not a credential
+export const isModel = (v: string) => MODEL_RE.test(v);
 
 /** The task prompt: fixed instructions + the task as clearly delimited UNTRUSTED JSON data. */
 export function buildTaskPrompt(payload: {
@@ -169,6 +253,7 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
   protected readonly entry: AdapterCapabilityEntry;
   readonly #sessions = new Map<string, NativeSession>();
   readonly #ckKey: Buffer;
+  #reaped: Promise<number> | null = null;
   /** Adapter id (capability matrix key). */
   abstract readonly adapterId: string;
   /** Default credential variable and the allowlist an operator may choose from. */
@@ -187,6 +272,8 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
 
   // ---------------------------------------------------------------------------------------------- protocol hooks
   protected abstract launchArgs(ctx: LaunchContext): string[];
+  /** The only options/positionals `launchArgs` may produce (checked before every spawn). */
+  abstract readonly launchArgSpec: LaunchArgSpec;
   protected abstract adapterEnv(dirs: SessionDirs): Record<string, string>;
   /** Called once the process is up (start/resume phase): e.g. request the provider session id. */
   protected abstract afterSpawn(s: NativeSession, phase: LaunchContext['phase']): void;
@@ -245,6 +332,8 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     if (!posix.isAbsolute(workspaceDir)) throw new HarnessError('INVALID_CONFIG', 'WORKSPACE');
     const model = config.allowedModels[0] ?? null;
     if (model !== null && !MODEL_RE.test(model)) throw new HarnessError('INVALID_CONFIG', 'MODEL');
+    // once per adapter instance, before its first session: trees of a crashed worker process (round 1 MINOR 8)
+    await this.reapOrphanedSessions();
     const dirs = await this.o.homes.create({
       organizationId: config.organizationId,
       projectId: config.projectId,
@@ -276,13 +365,16 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
       observedVersion: null,
       observedModel: null,
       p: {},
-      redact: [],
+      redactor: new Redactor(),
+      textStream: null as unknown as StreamScrubber,
+      pendingWrites: new Set(),
       waiters: [],
       updatedAt: new Date().toISOString(),
       turns: 0,
       onAbort: null,
       handleSignal: handle.signal,
     };
+    s.textStream = new StreamScrubber(() => s.redactor);
     this.#sessions.set(config.sessionId, s);
     this.#armDeadline(s);
     // The worker's attempt cancellation (lease lost, timeout) terminates the session.
@@ -328,10 +420,15 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     };
     if (this.spawnAt === 'start' && !s.proc)
       throw new HarnessError('TRANSPORT_FAILED', 'NO_PROCESS');
-    // The task is also placed in the workspace (same shape as the FakeHarness) for the agent to read.
-    await fs.writeFile(posix.join(s.workspaceDir, 'task.json'), JSON.stringify(task), {
-      mode: 0o644,
-    });
+    // The task is also placed in the workspace (same shape as the FakeHarness) for the agent to read. The workspace
+    // is agent-writable: symlink-safe write (round 1 MAJOR 2) — a planted link is refused, never followed.
+    try {
+      await writeFileInRoot(s.workspaceDir, 'task.json', JSON.stringify(task), { mode: 0o644 });
+    } catch (err) {
+      const reason = err instanceof PathGuardError ? err.reason : 'IO_ERROR';
+      this.fail(s, 'policy_denied', `TASK_FILE_${reason}`);
+      throw new HarnessError('UNSAFE_WORKSPACE', `TASK_FILE_${reason}`);
+    }
     s.state = 'running';
     s.turns += 1;
     this.touch(s);
@@ -356,7 +453,10 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
   async getResult(sessionId: string): Promise<AgentResult> {
     const s = this.#get(sessionId);
     if (!TERMINAL.has(s.state) || !s.status) throw new HarnessError('SESSION_STATE', 'NOT_DONE');
+    // the final-message file is part of the result: it exists (or was refused) before the caller collects outputs
+    await this.#settleWrites(s);
     const caps = await this.describe();
+    const r = (v: string, n: number) => s.redactor.scrubClip(v, n);
     const usage: Usage | null =
       caps.usage && s.usage.seen
         ? {
@@ -373,16 +473,16 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
       status: s.status,
       attemptId: s.config.attemptId,
       sessionId: s.config.sessionId,
-      providerSessionId: s.providerSessionId ? clip(s.providerSessionId, 190) : null,
+      providerSessionId: s.providerSessionId ? r(s.providerSessionId, 190) : null,
       outputArtifactRefs: [],
       claimRefs: [],
       errorClass: s.errorClass,
       usage,
       provenance: {
         harness: this.adapterId,
-        harnessVersion: s.observedVersion ? clip(s.observedVersion, 60) : 'unverified',
+        harnessVersion: s.observedVersion ? r(s.observedVersion, 60) : 'unverified',
         modelFamily: null,
-        model: s.observedModel ? clip(s.observedModel, 100) : s.model,
+        model: s.observedModel ? r(s.observedModel, 100) : s.model,
         fake: false,
         completedAt: s.updatedAt,
       },
@@ -466,9 +566,28 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     return { ...s.session, providerSessionId: s.providerSessionId };
   }
 
+  /** Removes session trees of provably dead worker processes (runs once per adapter instance; see SessionHomes). */
+  reapOrphanedSessions(): Promise<number> {
+    this.#reaped ??= this.o.homes.reapOrphans().catch(() => 0);
+    return this.#reaped;
+  }
+
   /** Events of a session (redacted, untrusted data). */
   eventsOf(sessionId: string): AgentEvent[] {
     return [...(this.#sessions.get(sessionId)?.events ?? [])];
+  }
+
+  /**
+   * Defence in depth for the worker (round 1 MAJOR 1): a detector for the session's ACTIVE credential material (raw
+   * and encoded, see Redactor) that stays usable after the session is terminated, so the worker can scan collected
+   * `out/` files before any upload and fail closed. Null for an unknown session (the worker then treats every output
+   * as tainted). The closure holds the material only as long as the caller keeps it.
+   */
+  outputSecretScan(sessionId: string): ((bytes: Buffer) => boolean) | null {
+    const s = this.#sessions.get(sessionId);
+    if (!s) return null;
+    const r = s.redactor;
+    return (bytes) => r.containsBytes(bytes);
   }
 
   /** TEST/OPS: the session's directory tree (for isolation assertions); null when gone. */
@@ -489,10 +608,20 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     for (const f of w) f();
   }
 
+  /** THE scrub sink: every string that leaves the adapter (events, result, files) goes through the redactor. */
   protected scrub(s: NativeSession, text: string): string {
-    let t = text;
-    for (const r of s.redact) if (r.length >= 8) t = t.split(r).join('[REDACTED]');
-    return t;
+    return s.redactor.scrub(text);
+  }
+
+  #scrubValue(s: NativeSession, v: unknown, depth: number): unknown {
+    if (typeof v === 'string') return s.redactor.scrubClip(v, 2048);
+    if (depth >= 4 || v === null || typeof v !== 'object') return typeof v === 'object' ? null : v;
+    if (Array.isArray(v)) return v.slice(0, 64).map((x) => this.#scrubValue(s, x, depth + 1));
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>).slice(0, 64)) {
+      o[s.redactor.scrubClip(k, 128)] = this.#scrubValue(s, x, depth + 1);
+    }
+    return o;
   }
 
   protected event(s: NativeSession, kind: AgentEventKind, data: Record<string, unknown>): void {
@@ -501,10 +630,7 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
       s.droppedEvents += 1;
       return;
     }
-    const safe: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(data)) {
-      safe[k] = typeof v === 'string' ? clip(this.scrub(s, v), 2048) : v;
-    }
+    const safe = this.#scrubValue(s, data, 0) as Record<string, unknown>;
     s.events.push({
       cursor: String(s.events.length + 1),
       sessionId: s.session.sessionId,
@@ -517,12 +643,22 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
 
   protected appendText(s: NativeSession, text: string): void {
     const max = this.o.limits?.maxTextBytes ?? 64 * 1024;
-    if (Buffer.byteLength(s.finalText) < max) s.finalText = clip(s.finalText + text, max);
+    // scrubbed BEFORE clipping, and a key prefix left at the clip boundary is masked
+    if (s.finalText.length < max) s.finalText = s.redactor.scrubClip(s.finalText + text, max);
   }
+
+  /** Streamed assistant text: released through the rolling-buffer scrubber (a split value is still redacted). */
+  protected emitOutput(s: NativeSession, text: string): void {
+    const safe = s.textStream.push(text);
+    if (safe) this.event(s, 'output', { text: safe });
+  }
+
+  /** Strict per-adapter provider session id pattern (never starts with `-`: it is placed in argv on resume). */
+  protected providerSessionPattern: RegExp = PROVIDER_TOKEN_RE;
 
   /** Binds the provider session id (first sight) or verifies it (every later sight). False = wrong session. */
   protected bindProviderSession(s: NativeSession, id: unknown): boolean {
-    if (typeof id !== 'string' || id.length === 0 || id.length > 200) {
+    if (typeof id !== 'string' || !this.providerSessionPattern.test(id)) {
       this.fail(s, 'malformed_output', 'PROVIDER_SESSION_ID_INVALID');
       return false;
     }
@@ -571,18 +707,24 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     s.state = status === 'succeeded' ? 'completed' : status === 'timed_out' ? 'timed_out' : status;
     if (s.deadlineTimer) clearTimeout(s.deadlineTimer);
     s.deadlineTimer = null;
+    const tail = s.textStream.flush();
+    if (tail) this.event(s, 'output', { text: tail });
     this.event(s, 'status', { phase: 'ended', status, errorClass });
     if (s.finalText) {
-      const text = this.scrub(s, s.finalText);
-      void fs
-        .mkdir(posix.join(s.workspaceDir, 'out'), { recursive: true })
-        .then(() =>
-          fs.writeFile(posix.join(s.workspaceDir, 'out', 'harness-final-message.txt'), text, {
-            mode: 0o644,
-            flag: 'w',
-          }),
-        )
-        .catch(() => undefined);
+      // scrubbed with the session's redactor, which is NOT cleared on process exit (round 1 MAJOR 1); written
+      // symlink-safely into the agent-writable workspace (round 1 MAJOR 2)
+      const text = s.redactor.maskDanglingPrefix(s.redactor.scrub(s.finalText));
+      const w: Promise<void> = writeFileInRoot(
+        s.workspaceDir,
+        'out/harness-final-message.txt',
+        text,
+        { mode: 0o644, mkdirs: true },
+      ).catch((err: unknown) => {
+        const reason = err instanceof PathGuardError ? err.reason : 'IO_ERROR';
+        this.event(s, 'status', { finalMessage: 'refused', reason });
+      });
+      s.pendingWrites.add(w);
+      void w.finally(() => s.pendingWrites.delete(w));
     }
     void this.#killProc(s);
   }
@@ -633,15 +775,17 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
   }
 
   async #spawn(s: NativeSession, phase: LaunchContext['phase']): Promise<void> {
-    const args = this.launchArgs({
+    const ctxOf: LaunchContext = {
       phase,
       dirs: s.dirs,
       workspaceDir: s.workspaceDir,
       config: s.config,
       model: s.model,
       providerSessionId: s.providerSessionId,
-    });
+    };
+    const args = this.launchArgs(ctxOf);
     assertNoBypassFlags(args);
+    assertLaunchArgs(args, this.launchArgSpec, ctxOf);
     const envName = this.#credentialEnv();
     const purpose = `${SECRET_REF_PURPOSE_PREFIX}${this.adapterId}`;
     let handle;
@@ -672,9 +816,9 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
           env,
           cwd: s.workspaceDir,
         };
-        const p = this.o.transport.spawn(spec);
-        s.redact = [material];
-        return p;
+        // the redactor knows the material BEFORE the child can print anything
+        s.redactor = s.redactor.with([material]);
+        return this.o.transport.spawn(spec);
       });
     } catch (err) {
       if (err instanceof HarnessError) throw err;
@@ -705,7 +849,7 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     void proc.exited.then((x) => {
       if (s.proc !== proc) return;
       s.proc = null;
-      s.redact = [];
+      // the redactor is NOT cleared here: fail()/finish() below still write events and the final-message file
       if (x.spawnError) {
         this.fail(s, 'unsupported', 'SPAWN_FAILED');
       } else if (!TERMINAL.has(s.state)) {
@@ -725,10 +869,7 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     const p = s.proc;
     if (!p) return;
     await p.kill(this.o.limits?.graceMs ?? 2000);
-    if (s.proc === p) {
-      s.proc = null;
-      s.redact = [];
-    }
+    if (s.proc === p) s.proc = null;
     this.touch(s);
   }
 
@@ -736,7 +877,9 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
     if (s.deadlineTimer) clearTimeout(s.deadlineTimer);
     if (s.onAbort && s.handleSignal) s.handleSignal.removeEventListener('abort', s.onAbort);
     await this.#killProc(s);
-    s.redact = [];
+    // every output path is final only now: pending workspace writes are settled before the material is dropped
+    await this.#settleWrites(s);
+    s.redactor = new Redactor();
     this.#sessions.delete(s.session.sessionId);
     await this.o.homes
       .remove({
@@ -746,6 +889,10 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
       })
       .catch(() => undefined);
     this.touch(s);
+  }
+
+  async #settleWrites(s: NativeSession): Promise<void> {
+    while (s.pendingWrites.size > 0) await Promise.allSettled([...s.pendingWrites]);
   }
 
   #checkpoint(s: NativeSession): string {

@@ -2,8 +2,13 @@
 // MOCK Claude Code simulator (`claude -p --input-format/--output-format stream-json`, SDKMessage shapes of
 // @anthropic-ai/claude-agent-sdk 0.3.334). Not a real harness.
 import {
+  HOSTILE_SESSION_ID,
   emit,
+  forever,
   genericFault,
+  leakIntoOutputs,
+  leakTextFor,
+  plantSymlinks,
   newId,
   onStdinLines,
   recordLaunch,
@@ -29,7 +34,13 @@ async function run(msg) {
   const scenario = scenarioOf(prompt);
   const task = taskOf(prompt);
   if (await genericFault(scenario)) return;
-  const sid = scenario === 'wrong-session' ? newId() : sessionId;
+  const sid =
+    scenario === 'wrong-session'
+      ? newId()
+      : scenario === 'hostile-session-id'
+        ? HOSTILE_SESSION_ID
+        : sessionId;
+  const key = process.env.ANTHROPIC_API_KEY;
   const tools = [
     'Read',
     'Grep',
@@ -38,30 +49,42 @@ async function run(msg) {
     'Write',
     ...(scenario === 'forbidden-tool' ? ['Bash'] : []),
   ].filter((t) => scenario === 'forbidden-tool' || !disallowed.includes(t));
-  emit({
-    type: 'system',
-    subtype: 'init',
-    session_id: sid,
-    permissionMode: scenario === 'permission-mismatch' ? 'bypassPermissions' : mode,
-    tools,
-    model: 'mock-model',
-    claude_code_version: 'mock-2.1.334',
-    cwd: process.cwd(),
-    apiKeySource: 'ANTHROPIC_API_KEY', // secret-scan:allow env variable NAME reported by the CLI, not a value
-  });
-  const text =
-    scenario === 'echo-secret' ? `leak:${process.env.ANTHROPIC_API_KEY}` : 'MOCK claude done';
+  if (scenario !== 'no-init')
+    emit({
+      type: 'system',
+      subtype: 'init',
+      session_id: sid,
+      permissionMode: scenario === 'permission-mismatch' ? 'bypassPermissions' : mode,
+      tools,
+      model: 'mock-model',
+      claude_code_version: 'mock-2.1.334',
+      cwd: process.cwd(),
+      apiKeySource: 'ANTHROPIC_API_KEY', // secret-scan:allow env variable NAME reported by the CLI, not a value
+    });
+  const text = leakTextFor(scenario, key) ?? 'MOCK claude done';
+  const half = Math.floor(key.length / 2);
+  const blocks =
+    scenario === 'leak-split'
+      ? [
+          { type: 'text', text: `split:${key.slice(0, half)}` },
+          { type: 'text', text: key.slice(half) },
+        ]
+      : [{ type: 'text', text }];
   emit({
     type: 'assistant',
     session_id: sid,
     parent_tool_use_id: scenario === 'subagent' ? 'toolu_parent' : null,
     message: {
       content: [
-        { type: 'text', text },
+        ...blocks,
         { type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'task.json' } },
       ],
     },
   });
+  if (scenario === 'leak-crash') process.exit(3);
+  if (scenario === 'leak-hang') return forever();
+  if (scenario === 'leak-file') leakIntoOutputs(key);
+  plantSymlinks(scenario);
   emit({
     type: 'user',
     session_id: sid,
@@ -102,7 +125,7 @@ async function run(msg) {
     type: 'result',
     subtype: 'success',
     is_error: false,
-    result: text,
+    result: scenario === 'leak-split' ? blocks.map((b) => b.text).join('') : text,
     session_id: sid,
     num_turns: 1,
     usage: { input_tokens: 120, output_tokens: 60 },
