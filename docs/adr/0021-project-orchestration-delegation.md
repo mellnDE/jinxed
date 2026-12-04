@@ -109,6 +109,19 @@ that sees metadata only, and recovery from the database after a crash.
   replaces an orchestrator instance whose definition was RETIRED; definitions are retired through
   `agent_definition_retire` (org owner/admin, If-Match, audited `organization.agents.retire`).
 
+## Accepted gaps — review round 2 (APPROVE; MINOR, not G07 blockers)
+
+- The cross-project UUID check matches only dashed UUIDs: a dashless UUID of another project (e.g.
+  `repo:<32 hex>/main`) passes plan validation. Harmless while the Action Broker never resolves dashless ids; the
+  broker stays the authority. Tighten in WP-10 (Git lifecycle) together with resource-id canonicalisation.
+- `#materialize` takes per-definition locks in plan order while `orchestration_instances_ensure` sorts them; two
+  projects' ticks could deadlock. Postgres detects it and the item is retried with backoff (bounded). Sort definitions
+  before allocating (WP-12 hardening).
+- The "every UUID must be local" rule only knows tasks, attempts, artifacts, artifact versions, contexts and plans;
+  plans naming other own-project entities (repos, messages, workers) by UUID are refused (fail-closed).
+- `CAPABILITY_UNVERIFIED` is enforced by the allocator only, and Primary/Co bindings to unverified definitions are not
+  gated → revisit in WP-06 when real harness capabilities exist.
+
 ## Consequences
 
 Agent output never becomes a command: only a validated, policy-checked, Co-approved plan becomes tasks, and only via

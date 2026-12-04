@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-04 (WP-07 review round 1 fixed → REVIEW; WP-06 pending).
+Last updated: 2026-12-04 (WP-07 VERIFIED; WP-06 next, then WP-08).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -24,21 +24,20 @@ Last updated: 2026-12-04 (WP-07 review round 1 fixed → REVIEW; WP-06 pending).
 | WP-03 Security foundation     | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
 | WP-04 Task engine/bus/budget  | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
 | WP-05 Worker + FakeHarness    | VERIFIED                    | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
-| WP-07 Orchestrator/delegation | REVIEW                      | migrations 0016–0017, ADR-0021; round 1 CHANGES_REQUIRED fixed; awaiting re-review              |
+| WP-07 Orchestrator/delegation | VERIFIED                    | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
 | WP-06, WP-08 … WP-14          | TODO                        | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-07 implemented (commits 4ac7162.., migration 0016, package `@jinxed/orchestration`, orchestration loop in
-  the scheduler, runtime API `/projects/{id}/orchestration/*`, ADR-0021, runbook `orchestration.md`) → REVIEW.
-- WP-07 review round 1 (CHANGES_REQUIRED: 3 MAJOR + MINORs) fixed in migration 0017 (0016 is pushed, never edit) +
-  code (commits 5a05af9, 20c7b02 and the docs/evidence commits after them); finding → fix → test table in
-  `docs/implementation-status.md` › "WP-07 review round 1". Status stays REVIEW. Known gaps: ADR-0021 › Known gaps.
+- WP-07 VERIFIED (review APPROVE, 2 rounds; migrations 0016–0017, `@jinxed/orchestration`, ADR-0021). Accepted gaps:
+  ADR-0021 › Known gaps + "Accepted gaps — review round 2" (dashless UUIDs → WP-10, lock order → WP-12, unverified
+  capabilities → WP-06; leases not routed to the allocated instance).
 - Dev DB: `jinxed` was recreated with the user's approval and migrated/seeded (0001–0017); `jinxed_wp07` (round-0
   ci:check DB) is left in place.
 - WP-05 VERIFIED (review APPROVE, 3 rounds). Accepted MINOR gaps for WP-12 hardening: `/0` trust-proxy CIDRs, short
   session TTL vs long attempts, `hidepid` in the dead-owner proof (ADR-0020 › accepted gaps round 3).
-- Next: WP-07 independent re-review (round 2); WP-06 (harness adapters).
+- Next: WP-06 native harness adapters (live G06 BLOCKED without provider credentials; adapters + contract suite with
+  mocks), then WP-08 verification (depends on WP-07).
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
@@ -106,4 +105,4 @@ Last updated: 2026-12-04 (WP-07 review round 1 fixed → REVIEW; WP-06 pending).
 
 ## Next steps (in order)
 
-1. WP-06 ∥ WP-07 → WP-08 → WP-09 ∥ WP-10 → …
+1. WP-06 (adapters + contract suite; live G06 BLOCKED) → WP-08 → WP-09 ∥ WP-10 → …
