@@ -71,6 +71,8 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
         'jsonl.ts',
         'native.test.ts',
         'pi.ts',
+        // WP-06 review round 1 (MAJOR 1 / MINOR 7): pure in-memory secret redaction, no I/O, no process, no network
+        'redact.ts',
         'session-home.ts',
         'transport.ts',
       ],
