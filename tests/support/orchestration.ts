@@ -61,11 +61,9 @@ export async function setProfile(
   as: Owner = 'alice',
 ): Promise<number> {
   const cur = (await env.api.as(as).get(`/api/v1/projects/${projectId}/orchestration`)).json();
-  const r = await env.api
-    .as(as)
-    .patch(`/api/v1/projects/${projectId}/orchestration`, profile, {
-      'if-match': `"${cur.revision}"`,
-    });
+  const r = await env.api.as(as).patch(`/api/v1/projects/${projectId}/orchestration`, profile, {
+    'if-match': `"${cur.revision}"`,
+  });
   expect(r.statusCode, r.body).toBe(200);
   expect(r.json().valid, JSON.stringify(r.json().problems)).toBe(true);
   return r.json().revision as number;

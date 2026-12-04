@@ -4,23 +4,23 @@ This file reports verified state only. It is not a second specification. Evidenc
 commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE`, plus
 `BLOCKED`, `FAILED`, `CANCELLED`.
 
-| WP    | Title                                      | Status                       | Gate       | Evidence / notes                                       |
-| ----- | ------------------------------------------ | ---------------------------- | ---------- | ------------------------------------------------------ |
-| WP-00 | Bootstrap                                  | VERIFIED                     | G00 ✔      | see “WP-00 evidence”                                   |
-| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                   |
-| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                   |
-| WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)         |
-| WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”         |
-| WP-05 | Worker runtime + FakeHarness               | VERIFIED                     | G05 passed | review APPROVE (round 3); see “WP-05 evidence”         |
-| WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials |
-| WP-07 | Project orchestrator & delegation          | TODO                         | G07        |                                                        |
-| WP-08 | Verification, evidence, arbitration        | TODO                         | G08        |                                                        |
-| WP-09 | Command centers + deep inspection          | TODO                         | G09        |                                                        |
-| WP-10 | Git provider / issues / PRs                | TODO                         | G10a/G10b  | G10b needs authorized sandbox repo                     |
-| WP-11 | Security operations + maintenance          | TODO                         | G11        |                                                        |
-| WP-12 | Hybrid execution, hardening, core release  | TODO                         | G12        | requires G06/G10b (live)                               |
-| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                         | G13        |                                                        |
-| WP-14 | Interop, adapters, scaling                 | TODO                         | G14        |                                                        |
+| WP    | Title                                      | Status                       | Gate       | Evidence / notes                                                       |
+| ----- | ------------------------------------------ | ---------------------------- | ---------- | ---------------------------------------------------------------------- |
+| WP-00 | Bootstrap                                  | VERIFIED                     | G00 ✔      | see “WP-00 evidence”                                                   |
+| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED) | G01 ✔      | see “WP-01 evidence”                                                   |
+| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                     | G02 ✔      | see “WP-02 evidence”                                                   |
+| WP-03 | Security foundation                        | VERIFIED                     | G03 passed | see “WP-03 evidence”; review APPROVE (round 2)                         |
+| WP-04 | Durable task engine, bus, budget           | VERIFIED                     | G04 passed | review APPROVE (round 3); see “WP-04 evidence”                         |
+| WP-05 | Worker runtime + FakeHarness               | VERIFIED                     | G05 passed | review APPROVE (round 3); see “WP-05 evidence”                         |
+| WP-06 | Native harnesses                           | TODO                         | G06        | live part will be BLOCKED without operator credentials                 |
+| WP-07 | Project orchestrator & delegation          | REVIEW                       | G07        | implementation done; see “WP-07 evidence”; awaiting independent review |
+| WP-08 | Verification, evidence, arbitration        | TODO                         | G08        |                                                                        |
+| WP-09 | Command centers + deep inspection          | TODO                         | G09        |                                                                        |
+| WP-10 | Git provider / issues / PRs                | TODO                         | G10a/G10b  | G10b needs authorized sandbox repo                                     |
+| WP-11 | Security operations + maintenance          | TODO                         | G11        |                                                                        |
+| WP-12 | Hybrid execution, hardening, core release  | TODO                         | G12        | requires G06/G10b (live)                                               |
+| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                         | G13        |                                                                        |
+| WP-14 | Interop, adapters, scaling                 | TODO                         | G14        |                                                                        |
 
 ## Blocked live integrations (no credentials in this environment)
 
@@ -166,6 +166,29 @@ Also: test-DB teardown tolerates 57P01 from `DROP DATABASE … WITH (FORCE)` (fl
   2. A pending lower-risk approval for the same key/payload/revision is returned on a higher-risk re-request (fails
      closed at consume, but requires revoke/expiry) → fix in WP-04/WP-13 approval UX.
   3. A/B zone exclusivity per project only and session/zone caller-declared → **WP-05 obligation** (ADR-0018).
+
+## WP-07 evidence (G07) — status REVIEW (implementation agent report; NOT VERIFIED)
+
+- Implementation: commits `4ac7162..HEAD` on `claude/lucid-mayer-7f91if`; migration 0016 (0001–0015 unchanged).
+  Contracts: additive v1 `PlanProposal` / `CoReviewVerdict` (manifest + golden fixtures). New package
+  `@jinxed/orchestration` (plan parsing/validation, allocation, Co review binding, materialisation via the task engine,
+  `GlobalSupervisor`, `OrchestrationLoop` wired into `apps/scheduler`). Worker protocol additive (`role`, `answers`,
+  `output.proposal`); FakeHarness `plan` / `co-review` scenarios (fake, labelled). Runtime API
+  `/projects/{id}/orchestration/{requests,plans,plans/{planId}/decision,questions,questions/{qid}/answer,instances}`
+  and `/orgs/{orgId}/agent-definitions`; authz matrix extended; OpenAPI + client regenerated (additive). Design:
+  ADR-0021; runbook `orchestration.md`.
+- G07 criterion → tests: `docs/test-matrix.md` › “WP-07 (G07) tests” (real Postgres, NATS, API, scheduler tick,
+  enrolled workers with FakeHarness sandboxes, production orchestration loop; chaos SIGKILLs a real child process).
+- `pnpm ci:check`: see the evidence line added after the clean run below.
+- Protected changes: migration 0016 replaces the `project_events_insert` policy (runtime role can no longer write
+  `orchestration.*` / `session.started` events); task-engine tick skips VERIFYING Primary/Co tasks (the orchestration
+  loop settles them); 7 new SECURITY DEFINER functions in the EXECUTE allowlist (`tests/isolation/db-guards.test.ts`).
+- Known gaps (ADR-0021 › Known gaps): leases not routed to the allocated instance (any project worker; fake harness
+  only); orchestration events on SSE/audit, not the NATS outbox; Co review needs ≥ 2 workers per project; capability
+  status always `fake`; no human global overview; profile change mid-flight rejects the proposal; escalations can time
+  out at the deadline; no dedicated concurrent negative test for the DB-side quota/DEDICATED re-check.
+- Dev DB: the local `jinxed` database still carries a draft of 0016 (checksum mismatch); ci:check ran against a fresh
+  database `jinxed_wp07` (env overrides `JINXED_DB_ADMIN_URL` / `JINXED_DB_APP_URL`); see PROJECT_STATE.md.
 
 ## WP-05 evidence (G05) — status VERIFIED (independent review APPROVE, round 3)
 
