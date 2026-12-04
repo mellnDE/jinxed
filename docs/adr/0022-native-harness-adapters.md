@@ -18,7 +18,7 @@ nothing can be validated live.
 1. **Interfaces (no provider SDK dependency).** All three adapters speak the CLI's documented JSONL protocol over
    stdio (`docs/integrations/capabilities.md` §5): Pi `pi --mode rpc` (S1), Codex `codex exec --experimental-json` —
    the interface `@openai/codex-sdk` 0.173.0 drives (S3) — and Claude Code `claude --bare -p --input-format/
-   --output-format stream-json` (S6/S8). The package keeps zero third-party dependencies
+--output-format stream-json` (S6/S8). The package keeps zero third-party dependencies
    (`tests/security/no-real-integrations.test.ts`).
 2. **One shared base (`NativeHarnessAdapter`)** owns everything security-relevant; protocol classes only translate
    frames. Strict LF-only JSONL (1 MiB line cap, objects only); an undecodable/oversized/truncated record, an
