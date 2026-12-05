@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Simulator } from '../../../components/simulator';
 import {
   Badge,
@@ -110,6 +111,7 @@ export default async function AutonomyPage({
               data-testid="autonomy-form"
             >
               <input type="hidden" name="projectId" value={p.id} />
+              <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
               <input type="hidden" name="section" value="autonomy" />
               <input type="hidden" name="revision" value={autonomy.data.revision} />
               <label>
@@ -236,6 +238,7 @@ export default async function AutonomyPage({
               className="mt-3 flex flex-wrap items-end gap-2 text-sm *:max-w-full"
             >
               <input type="hidden" name="projectId" value={p.id} />
+              <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
               <input type="hidden" name="section" value="autonomy" />
               <input type="hidden" name="revision" value={policy.data.killSwitch?.revision ?? 0} />
               <input
@@ -244,8 +247,12 @@ export default async function AutonomyPage({
                 value={policy.data.killSwitch?.engaged ? 'false' : 'true'}
               />
               <label>
-                <span className="block text-muted">Reason</span>
-                <input name="reason" maxLength={500} className={input} placeholder="optional" />
+                <span className="block text-muted">Reason (required, audited)</span>
+                <input name="reason" required minLength={3} maxLength={500} className={input} />
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="confirm" value="yes" required />
+                <span>I confirm</span>
               </label>
               <button type="submit" className={btn}>
                 {policy.data.killSwitch?.engaged ? 'Release kill switch' : 'Engage kill switch'}
@@ -360,6 +367,7 @@ function ApprovalCard({
               <input type="hidden" name="approvalId" value={a.id} />
               <input type="hidden" name="version" value={a.version} />
               <input type="hidden" name="verb" value={verb} />
+              <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
               <button
                 type="submit"
                 className={`${btn} min-h-11 min-w-24`}

@@ -102,12 +102,22 @@ export function GlobalKpis({ o }: { o: GlobalOverview }) {
         quality="unavailable"
         hint="Security Operations arrive with WP-11"
       />
-      <Kpi
-        label="Usage (actual)"
-        value={`${fmtInt(u.actual.tokens)} tok`}
-        quality="actual"
-        hint={`${fmtMicros(u.actual.costMicros)} from ${u.knownRecords} reported runs`}
-      />
+      {u.knownRecords === 0 ? (
+        // No run reported usage: "0 tok" would be a claim; the figure is unknown (review minor 3).
+        <Kpi
+          label="Usage (actual)"
+          value="unknown"
+          quality="unknown"
+          hint="no run has reported provider usage yet"
+        />
+      ) : (
+        <Kpi
+          label="Usage (actual)"
+          value={`${fmtInt(u.actual.tokens)} tok`}
+          quality="actual"
+          hint={`${fmtMicros(u.actual.costMicros)} from ${u.knownRecords} reported runs${u.unknownRecords ? ` (partial: ${u.unknownRecords} unknown)` : ''}`}
+        />
+      )}
       <Kpi
         label="Usage (estimated)"
         value={`${fmtInt(u.estimated.tokens)} tok`}
@@ -184,7 +194,9 @@ export function Portfolio({ o }: { o: GlobalOverview }) {
               {a ? (
                 <span data-testid="progress">
                   {done} / {a.tasks.total} tasks completed
-                  <span className="block text-xs text-muted">derived from task states</span>
+                  <span className="block text-xs text-muted">
+                    all tasks, incl. internal verification &amp; orchestration tasks
+                  </span>
                 </span>
               ) : (
                 <span className="text-muted">not authorized</span>
@@ -231,8 +243,10 @@ export async function RecentSessions({ limit }: { limit: number }) {
             </Link>
           </Td>
           <Td mono>{shortId(s.projectId)}</Td>
-          <Td>{s.taskTitle}</Td>
-          <Td>{s.role}</Td>
+          <Td className="max-w-[18rem] truncate" title={s.taskTitle}>
+            {s.taskTitle}
+          </Td>
+          <Td className="whitespace-nowrap">{s.role}</Td>
           <Td>
             <Status value={s.status} />
           </Td>
@@ -245,7 +259,7 @@ export async function RecentSessions({ limit }: { limit: number }) {
               <span className="text-muted">not visible to your role</span>
             )}
           </Td>
-          <Td>{fmtDuration(s.durationMs)}</Td>
+          <Td className="whitespace-nowrap">{fmtDuration(s.durationMs)}</Td>
         </tr>
       ))}
     </Table>

@@ -19,6 +19,7 @@ const API = 'http://127.0.0.1:4610';
 const CONTROL = 'http://127.0.0.1:4612';
 const EVIDENCE = resolve(process.cwd(), 'docs/evidence/wp09');
 const VERA_ID = '00000000-0000-4000-8000-0000000000c1';
+const ARNO_ID = '00000000-0000-4000-8000-0000000000a2';
 const TARGET = 'fake:sink/e2e';
 
 type User = 'alice' | 'arno' | 'vera' | 'bob' | 'nina';
@@ -186,6 +187,66 @@ async function submitTaskViaUi(page: Page, projectId: string, title: string) {
   await page.getByRole('button', { name: 'Submit task' }).click();
   await expectOk(page, 'task.created');
 }
+
+interface SseFrame {
+  id: number | null;
+  event: string | null;
+  data: string;
+}
+
+/**
+ * Reads the same-origin SSE proxy (`/api/stream/projects/:id`) as `user`, starting after `lastEventId`, until `stop`
+ * holds for the frames received so far (or `timeoutMs` passes); then DROPS the connection (client abort).
+ */
+async function readProxyStream(
+  user: User,
+  projectId: string,
+  lastEventId: number,
+  stop: (frames: SseFrame[]) => boolean,
+  timeoutMs = 60_000,
+): Promise<SseFrame[]> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  const frames: SseFrame[] = [];
+  try {
+    const res = await fetch(`${WEB}/api/stream/projects/${projectId}`, {
+      headers: { cookie: `jinxed_dev_user=${user}`, 'last-event-id': String(lastEventId) },
+      signal: abort.signal,
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (!stop(frames)) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const lines = buf.slice(0, i).split('\n');
+        buf = buf.slice(i + 2);
+        const field = (k: string) =>
+          lines.find((l) => l.startsWith(`${k}: `))?.slice(k.length + 2) ?? null;
+        const data = lines
+          .filter((l) => l.startsWith('data: '))
+          .map((l) => l.slice(6))
+          .join('\n');
+        if (!data) continue; // retry: hint
+        const id = field('id');
+        frames.push({ id: id === null ? null : Number(id), event: field('event'), data });
+      }
+    }
+  } catch (e) {
+    if (!abort.signal.aborted) throw e;
+  } finally {
+    clearTimeout(timer);
+    abort.abort(); // the drop: the proxy cancels its upstream read
+  }
+  return frames;
+}
+
+const ids = (frames: SseFrame[]) => frames.filter((f) => f.id !== null).map((f) => f.id!);
 
 const state: {
   alpha?: string;
@@ -362,6 +423,30 @@ test.describe.serial('G09 command centers', () => {
     );
     await page.goto(`/projects/${state.beta}/issues`);
     await expect(page.getByRole('button', { name: 'Merge' })).toBeDisabled();
+    // The kill switch is two-step (review minor 6): opening it engages nothing; a reason and an explicit
+    // confirmation are required, then it engages and can be released the same way.
+    await page.goto(`/projects/${state.beta}/overview`);
+    await page.getByTestId('kill-switch').getByText('Kill switch…').click();
+    const confirm = page.getByRole('form', { name: 'Confirm kill switch' });
+    await expect(confirm.getByLabel(/Reason/)).toHaveAttribute('required', '');
+    expect(
+      (
+        await apiJson<{ killSwitch: { engaged: boolean } | null }>(
+          'alice',
+          `/api/v1/projects/${state.beta}/policy`,
+        )
+      ).body.killSwitch?.engaged ?? false,
+    ).toBe(false);
+    await confirm.getByLabel(/Reason/).fill('e2e: verify the two-step kill switch');
+    await confirm.getByLabel(/I confirm/).check();
+    await confirm.getByRole('button', { name: 'Engage kill switch' }).click();
+    await expectOk(page, 'killswitch.engaged');
+    await page.getByTestId('kill-switch').getByText('Release kill switch…').click();
+    const release = page.getByRole('form', { name: 'Confirm kill switch release' });
+    await release.getByLabel(/Reason/).fill('e2e: release after the check');
+    await release.getByLabel(/I confirm/).check();
+    await release.getByRole('button', { name: 'Release kill switch' }).click();
+    await expectOk(page, 'killswitch.released');
     await ctx.close();
   });
 
@@ -378,10 +463,13 @@ test.describe.serial('G09 command centers', () => {
     };
     await ctl.dispose();
     const o = (
-      await apiJson<{ totals: { activeProjects: number; tasks: Record<string, number> } }>(
-        'alice',
-        '/api/v1/global/overview',
-      )
+      await apiJson<{
+        totals: {
+          activeProjects: number;
+          tasks: Record<string, number>;
+          usage: { knownRecords: number; unknownRecords: number };
+        };
+      }>('alice', '/api/v1/global/overview')
     ).body;
     expect(o.totals.tasks).toEqual(db.tasks);
     const sum = (keys: string[]) => keys.reduce((a, k) => a + (db.tasks[k] ?? 0), 0);
@@ -392,16 +480,18 @@ test.describe.serial('G09 command centers', () => {
       String(sum(['ASSIGNED', 'RUNNING', 'VERIFYING'])),
     );
     await expect(kpi('Open approvals')).toHaveText(String(db.openApprovals));
-    // Unknown / estimated / actual stay distinct and labelled.
-    await expect(
-      page.getByTestId('global-kpis').getByText('unknown', { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId('global-kpis').getByText('estimated', { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId('global-kpis').getByText('actual', { exact: true }),
-    ).toBeVisible();
+    // Unknown / estimated / actual stay distinct and labelled; "actual" is claimed only when some run reported
+    // usage (review minor 3: no "0 tok" with an ACTUAL badge).
+    const kpis = page.getByTestId('global-kpis');
+    await expect(kpis.getByText('estimated', { exact: true })).toBeVisible();
+    await expect(kpis.getByText('unknown', { exact: true }).first()).toBeVisible();
+    if (o.totals.usage.knownRecords === 0) {
+      await expect(kpi('Usage (actual)')).toHaveText('unknown');
+      await expect(kpis.getByText('actual', { exact: true })).toHaveCount(0);
+    } else {
+      await expect(kpis.getByText('actual', { exact: true })).toBeVisible();
+    }
+    await expect(kpi('Usage unknown')).toHaveText(`${o.totals.usage.unknownRecords} runs`);
     for (const id of [state.alpha!, state.beta!])
       await expect(page.locator(`[data-project-row="${id}"]`)).toBeVisible();
     await shot(page, 'global-dashboard');
@@ -415,8 +505,13 @@ test.describe.serial('G09 command centers', () => {
     await page.goto(`/projects/${state.alpha}/overview`);
     await expect(page.getByTestId('live-events')).toHaveAttribute('data-conn', 'live');
     await expect(page.locator('#main')).toContainText(ALPHA_TASK);
+    // A window marker survives a client router transition but not a full document navigation (ADR-0025 §4).
+    await page.evaluate(() => ((window as unknown as { __prev?: string }).__prev = 'alpha'));
     await page.getByTestId('scope-switcher').selectOption(state.beta!);
     await page.waitForURL(`**/projects/${state.beta}/overview`);
+    expect(await page.evaluate(() => (window as unknown as { __prev?: string }).__prev)).toBe(
+      undefined,
+    );
     await expect(page.getByTestId('project-name')).toHaveText(BETA);
     await expect(page.getByTestId('live-events')).toHaveAttribute('data-conn', 'live');
     await page.waitForTimeout(2_000); // give any stale stream time to deliver (it must not)
@@ -482,7 +577,7 @@ test.describe.serial('G09 command centers', () => {
     await page.goto(`/projects/${state.alpha}/settings`);
     const member = page.getByTestId('member-form');
     await member.getByLabel('User').selectOption(VERA_ID);
-    await member.getByLabel('Role').selectOption('project_admin');
+    await member.locator('select[name="role"]').selectOption('project_admin');
     await member.getByRole('button', { name: 'Add member' }).click();
     await expectOk(page, 'member.added');
 
@@ -557,5 +652,102 @@ test.describe.serial('G09 command centers', () => {
     await expectOk(page, 'autonomy.applied');
     await expect(page.getByTestId('autonomy-current')).toContainText(`enabled for ${TARGET}`);
     await alice.close();
+  });
+
+  test('SSE through the proxy: a dropped stream resumes from Last-Event-ID, nothing lost or duplicated', async () => {
+    // 1. Replay Alpha's feed from the start and DROP the connection mid-way.
+    const first = await readProxyStream('alice', state.alpha!, 0, (f) => ids(f).length >= 5);
+    const a = ids(first);
+    expect(a.length).toBeGreaterThanOrEqual(5);
+    // The proxy keeps the id lines (resume cursor) and strips event names (generic onmessage), except `end`.
+    expect(first.every((f) => f.event === null)).toBe(true);
+    const lastId = a.at(-1)!;
+
+    // 2. While disconnected, new events are produced (a task is created and cancelled).
+    const c = await api('alice');
+    const created = await c.post(`/api/v1/projects/${state.alpha}/tasks`, {
+      headers: { 'idempotency-key': `e2e-sse-${Date.now()}` },
+      // a DRAFT (not submitted): no worker picks it up; creating and cancelling it are two new events
+      data: {
+        title: 'SSE resume probe',
+        kind: 'general',
+        input: { goal: 'SSE resume probe (draft, cancelled)' },
+        acceptanceCriteria: ['FAKE criterion'],
+        budget: { tokens: 1_000, costMicros: 0 },
+        submit: false,
+      },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const probe = (await created.json()) as { id: string; version: number };
+    const cancelled = await c.post(`/api/v1/projects/${state.alpha}/tasks/${probe.id}/cancel`, {
+      headers: { 'if-match': `"${probe.version}"` },
+    });
+    expect(cancelled.status(), await cancelled.text()).toBe(200);
+    await c.dispose();
+
+    // 3. Reconnect with Last-Event-ID = the last id received: resumes right after it.
+    const second = await readProxyStream('alice', state.alpha!, lastId, (f) =>
+      f.some((x) => x.data.includes(probe.id) && x.data.includes('"to":"CANCELLED"')),
+    );
+    const b = ids(second);
+    expect(second.some((x) => x.data.includes(probe.id))).toBe(true);
+    expect(b.every((id) => id > lastId)).toBe(true);
+
+    // 4. A fresh full replay is the ground truth: first ∪ second is exactly its prefix, in order, once each.
+    const upTo = b.at(-1)!;
+    const all = ids(await readProxyStream('alice', state.alpha!, 0, (f) => ids(f).includes(upTo)));
+    const resumed = [...a, ...b];
+    expect(new Set(resumed).size).toBe(resumed.length); // no duplicate
+    expect(resumed).toEqual(all.filter((id) => id <= upTo)); // no loss, same order
+  });
+
+  test('a revoked member: the live stream closes (revoked), then 404 without stale content', async ({
+    browser,
+  }) => {
+    const c = await api('alice');
+    const add = await c.post(`/api/v1/projects/${state.alpha}/members`, {
+      headers: { 'idempotency-key': `e2e-revoke-${Date.now()}` },
+      data: { userId: ARNO_ID, roles: ['viewer'] },
+    });
+    expect(add.status(), await add.text()).toBe(201);
+    const member = (await add.json()) as { version: number };
+
+    const ctx = await contextAs(browser, 'arno');
+    const page = await ctx.newPage();
+    await page.goto(`/projects/${state.alpha}/overview`);
+    await expect(page.getByTestId('project-name')).toHaveText(ALPHA);
+    await expect(page.locator('#main')).toContainText(ALPHA_TASK);
+    const live = page.getByTestId('live-events');
+    await expect(live).toHaveAttribute('data-conn', 'live');
+    // Record every connection state the page shows (the 404 re-render replaces the component right after).
+    await live.evaluate((el) => {
+      const w = window as unknown as { __conn: string[] };
+      w.__conn = [];
+      new MutationObserver(() => w.__conn.push(el.getAttribute('data-conn') ?? '')).observe(el, {
+        attributes: true,
+        attributeFilter: ['data-conn'],
+      });
+    });
+
+    const revoke = await c.delete(`/api/v1/projects/${state.alpha}/members/${ARNO_ID}`, {
+      headers: { 'if-match': `"${member.version}"` },
+    });
+    expect(revoke.status(), await revoke.text()).toBe(204);
+    await c.dispose();
+
+    // The server ends the stream (scope_revoked) → the UI says so and re-renders: same 404 as an unknown project.
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __conn: string[] }).__conn))
+      .toContain('revoked');
+    await expect(page.getByTestId('not-found')).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toContain(ALPHA_TASK);
+    expect(await page.locator('body').innerText()).not.toContain(ALPHA);
+    // A reload is a plain 404; the API agrees.
+    const r = await page.reload();
+    expect(r?.status()).toBe(404);
+    await expect(page.getByTestId('not-found')).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toContain(ALPHA);
+    expect((await apiJson('arno', `/api/v1/projects/${state.alpha}`)).status).toBe(404);
+    await ctx.close();
   });
 });

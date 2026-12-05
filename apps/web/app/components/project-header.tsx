@@ -127,21 +127,58 @@ export async function ProjectHeader({ p }: { p: Project }) {
             states={['PAUSED']}
             roles={['project_owner', 'project_admin']}
           />
-          <form action={killSwitch}>
-            <input type="hidden" name="projectId" value={p.id} />
-            <input type="hidden" name="engaged" value={engaged ? 'false' : 'true'} />
-            <input type="hidden" name="revision" value={ks?.revision ?? 0} />
-            <input type="hidden" name="section" value="overview" />
-            <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
-            <button
-              type="submit"
-              disabled={ksReason !== null || !policy.ok}
+          {/* Two-step (review minor 6): the disclosure opens a confirmation form; a reason and an explicit
+              confirmation are required before the server action runs. */}
+          <details className="relative" data-testid="kill-switch">
+            <summary
+              className={`${btn} cursor-pointer list-none ${engaged ? '' : 'border-danger text-danger'} ${ksReason !== null || !policy.ok ? 'pointer-events-none opacity-50' : ''}`}
               title={ksReason ?? undefined}
-              className={`${btn} ${engaged ? '' : 'border-danger text-danger'}`}
+              aria-disabled={ksReason !== null || !policy.ok}
             >
-              {engaged ? 'Release kill switch' : 'Kill switch'}
-            </button>
-          </form>
+              {engaged ? 'Release kill switch…' : 'Kill switch…'}
+            </summary>
+            {ksReason === null && policy.ok ? (
+              <form
+                action={killSwitch}
+                aria-label={engaged ? 'Confirm kill switch release' : 'Confirm kill switch'}
+                className="absolute right-0 z-10 mt-2 w-72 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-border bg-elevated p-3 text-sm shadow-lg"
+              >
+                <input type="hidden" name="projectId" value={p.id} />
+                <input type="hidden" name="engaged" value={engaged ? 'false' : 'true'} />
+                <input type="hidden" name="revision" value={ks?.revision ?? 0} />
+                <input type="hidden" name="section" value="overview" />
+                <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
+                <p>
+                  {engaged
+                    ? 'Releasing lets the scheduler lease work again.'
+                    : 'Engaging stops all new leases and external actions of this project immediately.'}
+                </p>
+                <label className="block">
+                  <span className="text-xs text-muted">Reason (required, audited)</span>
+                  <textarea
+                    name="reason"
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    rows={2}
+                    className="mt-1 w-full rounded border border-border bg-bg px-2 py-1"
+                  />
+                </label>
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" name="confirm" value="yes" required className="mt-1" />
+                  <span>
+                    {engaged ? 'I confirm the release.' : 'I confirm: stop this project now.'}
+                  </span>
+                </label>
+                <button
+                  type="submit"
+                  className={`${btn} ${engaged ? '' : 'border-danger text-danger'}`}
+                >
+                  {engaged ? 'Release kill switch' : 'Engage kill switch'}
+                </button>
+              </form>
+            ) : null}
+          </details>
           {p.lifecycle === 'DRAFT' || p.lifecycle === 'CONFIGURED' ? (
             <Badge kind="info">activation needs a valid orchestration profile</Badge>
           ) : null}

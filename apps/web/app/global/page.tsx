@@ -31,22 +31,21 @@ export default async function GlobalCommandCenter() {
           >
             <Portfolio o={o} />
           </Section>
-          <div className="grid gap-x-6 xl:grid-cols-2">
-            <Section
-              title="Recent sessions"
-              id="sessions"
-              actions={<SectionLink href="/global/sessions">All sessions</SectionLink>}
-            >
-              <RecentSessions limit={8} />
-            </Section>
-            <Section
-              title="Global activity"
-              id="activity"
-              actions={<SectionLink href="/global/activity">All activity</SectionLink>}
-            >
-              <RecentActivity limit={10} />
-            </Section>
-          </div>
+          {/* Full width (review minor 2): the 7-column session table does not fit half a card. */}
+          <Section
+            title="Recent sessions"
+            id="sessions"
+            actions={<SectionLink href="/global/sessions">All sessions</SectionLink>}
+          >
+            <RecentSessions limit={8} />
+          </Section>
+          <Section
+            title="Global activity"
+            id="activity"
+            actions={<SectionLink href="/global/activity">All activity</SectionLink>}
+          >
+            <RecentActivity limit={10} />
+          </Section>
           <Section title="Infrastructure & health" id="infrastructure">
             <Infrastructure o={o} />
           </Section>

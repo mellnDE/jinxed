@@ -105,6 +105,11 @@ export default async function SessionInspector({
               </span>
             }
             quality={d.usage.totals.knownRecords ? 'actual' : 'unknown'}
+            hint={
+              d.usage.totals.knownRecords && d.usage.totals.unknownRecords
+                ? `partial: ${d.usage.totals.unknownRecords} unknown (sum of reported runs only)`
+                : undefined
+            }
           />
         </div>
         <p className="mt-2 text-xs text-muted">

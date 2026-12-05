@@ -30,7 +30,7 @@ export function DevUserSelector({
         name="subject"
         data-testid="dev-identity"
         defaultValue={current ?? ''}
-        className="rounded border border-border bg-surface px-2 py-1 text-text"
+        className="max-w-[16rem] rounded border border-border bg-surface px-2 py-1 text-text"
       >
         <option value="">— none —</option>
         {DEV_USERS.map((u) => (

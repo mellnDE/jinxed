@@ -7,6 +7,11 @@ const config: NextConfig = {
   ...(process.env.JINXED_WEB_DIST_DIR ? { distDir: process.env.JINXED_WEB_DIST_DIR } : {}),
   // Workspace package shipped as TypeScript sources (generated API types + thin fetch wrapper).
   transpilePackages: ['@jinxed/api-client'],
+  // Client Router Cache (WP-09 review, ADR-0025 §4): every page is force-dynamic and per identity, so a soft
+  // navigation must never reuse a cached RSC payload. dynamic: 0 is pinned explicitly (it is the Next 15 default,
+  // the gate runs `next dev`, and a future default change must not silently re-enable reuse); static stays at the
+  // framework minimum of 30 s and only applies to the few fully static routes (not-found, icon).
+  experimental: { staleTimes: { dynamic: 0, static: 30 } },
   async headers() {
     return [
       {

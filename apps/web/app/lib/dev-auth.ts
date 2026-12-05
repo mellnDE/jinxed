@@ -22,7 +22,7 @@ export const DEV_USERS = [
   {
     subject: 'vera',
     id: '00000000-0000-4000-8000-0000000000c1',
-    label: 'vera — Acme member, no project (fictional)',
+    label: 'vera — Acme member (fictional)',
   },
   {
     subject: 'bob',

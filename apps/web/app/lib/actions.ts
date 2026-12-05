@@ -18,6 +18,11 @@ const int = (f: FormData, k: string) => {
   const v = Number.parseInt(String(f.get(k) ?? ''), 10);
   return Number.isFinite(v) ? v : NaN;
 };
+/**
+ * The Idempotency-Key comes from the rendered form (a hidden input generated once per server render), so a retried
+ * or double-submitted form replays instead of acting twice (review minor 7). The random fallback only covers a
+ * form without one; every mutation form of the app renders a key.
+ */
 const key = (f: FormData) => {
   const k = str(f, 'idempotencyKey');
   return /^[A-Za-z0-9._:-]{8,200}$/.test(k) ? k : `web-${randomUUID()}`;
@@ -66,8 +71,9 @@ export async function killSwitch(f: FormData): Promise<void> {
   const projectId = projectOf(f);
   const back = target(f, projectId);
   const engaged = str(f, 'engaged') === 'true';
-  const reason =
-    str(f, 'reason', 500).trim() || (engaged ? 'engaged from the UI' : 'released from the UI');
+  // Explicit confirmation and a human reason are required (review minor 6): no default reason, no one-click stop.
+  const reason = str(f, 'reason', 500).trim();
+  if (str(f, 'confirm') !== 'yes' || reason.length < 3) fail(back, invalid);
   const revision = int(f, 'revision');
   const r = await call((c) =>
     c.post('/api/v1/projects/{projectId}/kill-switch', {

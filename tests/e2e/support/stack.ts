@@ -43,7 +43,8 @@ const abort = new AbortController();
 const running: Promise<unknown>[] = [];
 const agents: WorkerAgent[] = [];
 const log = (msg: string, extra: Record<string, unknown> = {}) =>
-  process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), msg, ...extra })}\n`);
+  // stderr: piped into the Playwright output (stdout is ignored), so a stuck loop or worker is diagnosable.
+  process.stderr.write(`${JSON.stringify({ at: new Date().toISOString(), msg, ...extra })}\n`);
 
 // ------------------------------------------------------------------------------------------- production loops
 const engine = new TaskEngine();

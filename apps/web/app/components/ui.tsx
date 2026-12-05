@@ -277,27 +277,51 @@ export function Table({
   children: ReactNode;
 }) {
   return (
-    // Focusable scroll region: keyboard users can scroll wide tables on small screens (WCAG 2.1.1).
-    <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={caption}>
-      <table className="w-full min-w-[32rem] text-left text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="text-xs text-muted">
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col" className="py-2 pr-3 font-medium">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
+    <>
+      {/* Focusable scroll region: keyboard users can scroll wide tables on small screens (WCAG 2.1.1). The edge
+          shadows (.scroll-cue) show that more columns are off-screen. */}
+      <div
+        className="scroll-cue relative overflow-x-auto"
+        tabIndex={0}
+        role="region"
+        aria-label={caption}
+      >
+        <table className="w-full min-w-[32rem] text-left text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead className="text-xs text-muted">
+            <tr>
+              {head.map((h) => (
+                <th key={h} scope="col" className="whitespace-nowrap py-2 pr-3 font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+      <p className="mt-1 text-xs text-muted md:hidden" aria-hidden="true">
+        Scroll sideways for more columns →
+      </p>
+    </>
   );
 }
 
-export const Td = ({ children, mono }: { children: ReactNode; mono?: boolean }) => (
-  <td className={`border-t border-border py-2 pr-3 align-top ${mono ? 'font-mono text-xs' : ''}`}>
+export const Td = ({
+  children,
+  mono,
+  className = '',
+  title,
+}: {
+  children: ReactNode;
+  mono?: boolean;
+  className?: string;
+  title?: string;
+}) => (
+  <td
+    className={`border-t border-border py-2 pr-3 align-top ${mono ? 'font-mono text-xs' : ''} ${className}`}
+    title={title}
+  >
     {children}
   </td>
 );

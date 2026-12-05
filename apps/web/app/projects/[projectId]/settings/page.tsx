@@ -79,6 +79,7 @@ export default async function SettingsPage({
           data-testid="budget-form"
         >
           <input type="hidden" name="projectId" value={p.id} />
+          <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
           <input type="hidden" name="section" value="settings" />
           <input type="hidden" name="version" value={budget.ok ? budget.data.version : 0} />
           <label>
@@ -131,6 +132,7 @@ export default async function SettingsPage({
           data-testid="member-form"
         >
           <input type="hidden" name="projectId" value={p.id} />
+          <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
           <input type="hidden" name="section" value="settings" />
           <label>
             <span className="block text-muted">User</span>

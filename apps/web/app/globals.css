@@ -49,3 +49,19 @@ body {
     transition: none !important;
   }
 }
+
+/*
+ * Scroll cue for wide tables (WP-09 review minor 2): edge shadows appear only on the side that has more content to
+ * scroll to (background-attachment local/scroll technique; no script). The cover gradients use the surface color.
+ */
+.scroll-cue {
+  background:
+    linear-gradient(to right, var(--jx-surface) 30%, transparent) left center / 2.5rem 100%
+      no-repeat local,
+    linear-gradient(to left, var(--jx-surface) 30%, transparent) right center / 2.5rem 100%
+      no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.55), transparent) left center / 0.9rem
+      100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.55), transparent) right center / 0.9rem
+      100% no-repeat scroll;
+}
