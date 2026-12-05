@@ -247,3 +247,37 @@ describe('WP-09 global aggregates', () => {
     ).toMatchObject({ access: 'member' });
   });
 });
+
+// Runs last: it adds a task to P (earlier tests count P's tasks).
+describe('WP-09 review round 1', () => {
+  it('review M2: the Context tab counts the task\u2019s input artifact references (engine key inputArtifactRefs)', async () => {
+    const refs = [`artifact:${crypto.randomUUID()}`, `artifact:${crypto.randomUUID()}@1`];
+    const id = await createTask(env, P, 'fake-scenario:success wp09 refs', {
+      inputArtifactRefs: refs,
+    });
+    const stored = await adminQuery<{ n: number }>(
+      env.api.db,
+      `SELECT jsonb_array_length(input->'inputArtifactRefs')::int AS n FROM jinxed.tasks WHERE id = $1`,
+      [id],
+    );
+    expect(stored[0]!.n).toBe(2);
+    await tick(env);
+    expect(await exec.agent.runOnce()).toMatchObject({ taskId: id });
+    const list = (await get('alice', `/api/v1/projects/${P}/sessions?taskId=${id}`)).json()
+      .items as {
+      id: string;
+    }[];
+    expect(list).toHaveLength(1);
+    const d = (await get('alice', `/api/v1/projects/${P}/sessions/${list[0]!.id}`)).json();
+    expect(d.context.inputArtifactRefs).toBe(2);
+    expect(d.task.acceptanceCriteria).toBe(2);
+    // the attempt's own reservations are bound to it (not a constant empty list)
+    const res = await adminQuery<{ c: number }>(
+      env.api.db,
+      'SELECT count(*)::int AS c FROM jinxed.budget_reservations WHERE attempt_id = $1',
+      [list[0]!.id],
+    );
+    expect(d.usage.reservations).toHaveLength(res[0]!.c);
+    await settleVerification(env, id, reviewers);
+  }, 120_000);
+});

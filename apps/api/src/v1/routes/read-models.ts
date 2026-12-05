@@ -945,7 +945,7 @@ export function readModelRoutes(app: FastifyInstance, ctx: ApiContext): void {
             }>(
               `SELECT id, title, state, kind, risk_class, classification, depth, parent_task_id, input_hash,
                       input_version, jsonb_array_length(acceptance_criteria) AS criteria,
-                      COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(input->'artifactRefs') = 'array'
+                      COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(input->'inputArtifactRefs') = 'array'
                         THEN input->'inputArtifactRefs' END), 0) AS input_refs,
                       verification_run_id, agent_instance_id
                FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
