@@ -105,8 +105,8 @@ beforeAll(async () => {
   // any task of the request's tree; blind: never read any of the tree's output; adversarial: neither blind reviewer
   // nor arbiter of the step, and no verification of a nested step below it — that would have shown it the plan), and
   // arbitrated by the project's Co-Orchestrator worker. P1's plan nests a step below another, so it needs three
-  // reviewer workers; startReviewers adds the Co worker.
-  w1.push(...(await startReviewers(env, P1, { count: 3 })));
+  // reviewer workers (five: lease order decides who takes which zone first); startReviewers adds the Co worker.
+  w1.push(...(await startReviewers(env, P1, { count: 5 })));
   w2.push(...(await startReviewers(env, P2)));
 }, 180_000);
 afterAll(async () => {
