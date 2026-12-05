@@ -155,8 +155,8 @@ export async function gitWorld(
   const inst = await api.as('alice').post(`/api/v1/projects/${pid}/git/installations`, {
     provider: 'fake',
     externalId,
-    keySecretName: 'git-app-key',
-    webhookSecretName: 'git-webhook',
+    keySecretName: 'git-app-key', // secret-scan:allow secret ref NAME, no value
+    webhookSecretName: 'git-webhook', // secret-scan:allow secret ref NAME, no value
     permissions: o.permissions ?? ['read', 'write', 'merge'],
   });
   expect(inst.statusCode, inst.body).toBe(201);
@@ -374,10 +374,10 @@ export async function issueTask(g: GitTestApi, w: GitWorld, title = 'The answer 
   expect(rec.statusCode, rec.body).toBe(200);
   const list = await g.api.as('alice').get(`/api/v1/projects/${w.pid}/git/issues`);
   const row = (
-    list.json().items as { number: number; linkedTaskId: string | null; id: string }[]
+    list.json().items as { number: number; workTaskId: string | null; id: string }[]
   ).find((i) => i.number === issue.number);
-  expect(row?.linkedTaskId, `${rec.body} ${list.body}`).toBeTruthy();
-  return { issueNumber: issue.number, issueId: row!.id, taskId: row!.linkedTaskId! };
+  expect(row?.workTaskId, `${rec.body} ${list.body}`).toBeTruthy();
+  return { issueNumber: issue.number, issueId: row!.id, taskId: row!.workTaskId! };
 }
 
 /** CI green + a human provider approval at the head, delivered by webhook. */

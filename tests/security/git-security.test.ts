@@ -271,8 +271,8 @@ describe('agent limits', () => {
     const inst = await g.api.as('arno').post(`/api/v1/projects/${w.pid}/git/installations`, {
       provider: 'fake',
       externalId: 'x-1',
-      keySecretName: 'git-app-key',
-      webhookSecretName: 'git-webhook',
+      keySecretName: 'git-app-key', // secret-scan:allow secret ref NAME, no value
+      webhookSecretName: 'git-webhook', // secret-scan:allow secret ref NAME, no value
       permissions: ['read'],
     });
     expect(inst.statusCode).toBe(403);

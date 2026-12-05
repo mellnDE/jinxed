@@ -246,8 +246,16 @@ export const ACTION_MATRIX = {
   // pass the Action Broker (policy roles per action, external scope, approvals); the database re-checks the registry
   // (owner/admin), merge intents (owner/admin/operator, human) and the SHA-bound merge gate (0025).
   'project.git.read': { scope: 'project', projectRoles: ALL_PROJECT },
-  'project.git.manage': { scope: 'project', projectRoles: PROJECT_MANAGERS, blockedWhenReadOnly: true },
-  'project.git.write': { scope: 'project', projectRoles: PROJECT_WRITERS, blockedWhenReadOnly: true },
+  'project.git.manage': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
+  'project.git.write': {
+    scope: 'project',
+    projectRoles: PROJECT_WRITERS,
+    blockedWhenReadOnly: true,
+  },
   'project.git.review': {
     scope: 'project',
     projectRoles: [...PROJECT_WRITERS, 'reviewer'],

@@ -22968,7 +22968,7 @@
                             "type": "string",
                             "nullable": true
                           },
-                          "linkedTaskId": {
+                          "workTaskId": {
                             "format": "uuid",
                             "type": "string",
                             "nullable": true
@@ -22998,7 +22998,7 @@
                           "author",
                           "triage",
                           "originTaskId",
-                          "linkedTaskId",
+                          "workTaskId",
                           "contentTrust",
                           "syncedAt",
                           "version"
@@ -23168,7 +23168,7 @@
                       "type": "string",
                       "nullable": true
                     },
-                    "linkedTaskId": {
+                    "workTaskId": {
                       "format": "uuid",
                       "type": "string",
                       "nullable": true
@@ -23198,7 +23198,7 @@
                     "author",
                     "triage",
                     "originTaskId",
-                    "linkedTaskId",
+                    "workTaskId",
                     "contentTrust",
                     "syncedAt",
                     "version"
@@ -24792,7 +24792,7 @@
                       "type": "string",
                       "nullable": true
                     },
-                    "linkedTaskId": {
+                    "workTaskId": {
                       "format": "uuid",
                       "type": "string",
                       "nullable": true
@@ -24822,7 +24822,7 @@
                     "author",
                     "triage",
                     "originTaskId",
-                    "linkedTaskId",
+                    "workTaskId",
                     "contentTrust",
                     "syncedAt",
                     "version"

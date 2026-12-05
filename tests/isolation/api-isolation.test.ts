@@ -243,6 +243,17 @@ describe('no memberships / no or invalid authentication', () => {
           expect(r.body).not.toContain(SEED.projects.acmeApp.name);
           continue;
         }
+        if (method === 'POST' && url.startsWith('/api/v1/webhooks/')) {
+          // WP-10: provider webhooks carry no user identity; the provider signature over the raw body is the
+          // credential (ADR-0024). Without a configured provider the route answers 503 GIT_NOT_CONFIGURED; with one,
+          // an unsigned delivery is 401 WEBHOOK_REJECTED (tests/security/git-security.test.ts › webhooks). Identity
+          // headers never change that, and nothing about a project is revealed.
+          const r = await api.app.inject({ method: 'POST', url, headers, payload: {} });
+          expect([401, 503], `${method} ${url}`).toContain(r.statusCode);
+          expect(['WEBHOOK_REJECTED', 'GIT_NOT_CONFIGURED']).toContain(r.json().reason);
+          expect(r.body).not.toContain(SEED.projects.acmeApp.name);
+          continue;
+        }
         const r = await api.app.inject({
           method: method as 'GET',
           url,

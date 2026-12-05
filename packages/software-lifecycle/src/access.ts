@@ -18,7 +18,7 @@ import {
 } from './store';
 
 /** Secret purposes (registered on the secret_refs rows by the operator). */
-export const PURPOSE_PROVIDER_TOKEN = 'git.provider.token';
+export const PURPOSE_PROVIDER_TOKEN = 'git.provider.token'; // secret-scan:allow secret purpose NAME, no value
 export const PURPOSE_WEBHOOK_VERIFY = 'git.webhook.verify';
 
 export interface GitRuntime {

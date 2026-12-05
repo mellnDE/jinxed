@@ -4903,8 +4903,6 @@ export interface paths {
                                 /** Format: uuid */
                                 id: string;
                                 labels: string[];
-                                /** Format: uuid */
-                                linkedTaskId: string | null;
                                 number: number;
                                 /** Format: uuid */
                                 originTaskId: string | null;
@@ -4920,6 +4918,8 @@ export interface paths {
                                     priority: string;
                                 };
                                 version: number;
+                                /** Format: uuid */
+                                workTaskId: string | null;
                             }[];
                             /** Format: uuid */
                             nextCursor: string | null;
@@ -5023,8 +5023,6 @@ export interface paths {
                             /** Format: uuid */
                             id: string;
                             labels: string[];
-                            /** Format: uuid */
-                            linkedTaskId: string | null;
                             number: number;
                             /** Format: uuid */
                             originTaskId: string | null;
@@ -5040,6 +5038,8 @@ export interface paths {
                                 priority: string;
                             };
                             version: number;
+                            /** Format: uuid */
+                            workTaskId: string | null;
                         };
                     };
                 };
@@ -5487,8 +5487,6 @@ export interface paths {
                             /** Format: uuid */
                             id: string;
                             labels: string[];
-                            /** Format: uuid */
-                            linkedTaskId: string | null;
                             number: number;
                             /** Format: uuid */
                             originTaskId: string | null;
@@ -5504,6 +5502,8 @@ export interface paths {
                                 priority: string;
                             };
                             version: number;
+                            /** Format: uuid */
+                            workTaskId: string | null;
                         };
                     };
                 };

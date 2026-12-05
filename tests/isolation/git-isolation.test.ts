@@ -130,8 +130,8 @@ describe('agents and provider credentials stay in their project', () => {
     const r = await g.api.as('alice').post(`/api/v1/projects/${B.pid}/git/installations`, {
       provider: 'fake',
       externalId: A.externalId,
-      keySecretName: 'git-app-key-of-a',
-      webhookSecretName: 'git-webhook',
+      keySecretName: 'git-app-key-of-a', // secret-scan:allow secret ref NAME, no value
+      webhookSecretName: 'git-webhook', // secret-scan:allow secret ref NAME, no value
       permissions: ['read'],
     });
     expect(r.statusCode).toBeGreaterThanOrEqual(400);

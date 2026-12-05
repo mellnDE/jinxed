@@ -143,10 +143,10 @@ describe('issues', () => {
     expect(g.provider.calls.get('commentIssue')).toBe(1);
     const task = await g.api.as('arno').post(`${issueUrl}/task`);
     expect(task.statusCode, task.body).toBe(201);
-    expect(task.json().linkedTaskId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(task.json().workTaskId).toMatch(/^[0-9a-f-]{36}$/);
     // idempotent: the same issue never gets a second task
     const again = await g.api.as('arno').post(`${issueUrl}/task`);
-    expect(again.json().linkedTaskId).toBe(task.json().linkedTaskId);
+    expect(again.json().workTaskId).toBe(task.json().workTaskId);
     // a user of another organization sees nothing
     expect((await g.api.as('bob').get(issueUrl)).statusCode).toBe(404);
   });
