@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import pg from 'pg';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { appendAuditEvent } from '@jinxed/audit';
 import { SEED, withScope } from '@jinxed/persistence';
 import { SYSTEM_PRINCIPAL_ID, sendMessage, type Lease } from '@jinxed/task-engine';
 import { RUNNER_PRINCIPAL_ID, TrustedRunner, VerificationService } from '@jinxed/verification';
@@ -909,7 +910,9 @@ describe('WP-08 review round 1: zone exclusivity covers the execution tree; only
     const rB = await createAgent(api.db, 'blind');
     const rC = await createAgent(api.db, 'adv');
     const S = await executed(pid, exec);
-    // blind + adversarial reviews submitted, bundle built; no Co worker yet, so the arbitration task waits
+    // the project's Co worker is enrolled but not driven: the arbitration task waits for it
+    const co = await coAgentFor(api, pid);
+    // blind + adversarial reviews submitted, bundle built
     await driveVerification(api, engine, pid, S.id, [rB, rC], {
       co: false,
       until: () => false,
@@ -930,7 +933,6 @@ describe('WP-08 review round 1: zone exclusivity covers the execution tree; only
     // independent of the Co-only routing, the C holder is in zone conflict for D (and the arbiter for C)
     expect(await conflict(pid, rC, S.id, 'D_ARBITRATION')).toBe(true);
     // a Co worker takes no ordinary work (it never executes or reviews)
-    const co = await coAgentFor(api, pid);
     const ordinary = await inScope(pool, ALICE, pid, (s) =>
       engine.createTask(s, newTask('ordinary work')),
     );
@@ -965,4 +967,136 @@ describe('WP-08 review round 1: zone exclusivity covers the execution tree; only
     );
     expect(forged).toMatchObject({ code: 'JX409', message: 'ARBITER_NOT_INDEPENDENT' });
   }, 180_000);
+
+  it('review round 2: with no Co-Orchestrator worker enrolled the run escalates (CO_UNAVAILABLE) instead of waiting', async () => {
+    const pid = await project();
+    const exec = await createAgent(api.db, 'exec');
+    const rB = await createAgent(api.db, 'blind');
+    const rC = await createAgent(api.db, 'adv');
+    const S = await executed(pid, exec);
+    await driveVerification(api, engine, pid, S.id, [rB, rC], {
+      co: false,
+      until: () => false,
+      maxSteps: 4,
+    });
+    const run = await runOf(S.id);
+    expect(run).toMatchObject({ status: 'ESCALATED', reason_codes: ['CO_UNAVAILABLE'] });
+    expect(await vtask(run.id, 'arbiter')).toBeUndefined();
+  }, 120_000);
+
+  it('review round 2: a verification task input is never readable through the task API; an audited input read contaminates', async () => {
+    const pid = await project([{ user: 'arno', roles: ['contributor'] }]);
+    const ARNO = SEED.users.arno.id;
+    const VERA = SEED.users.vera.id;
+    const X = await createAgent(api.db, 'child-exec');
+    const Y = await createAgent(api.db, 'parent-exec');
+    const rB = await createAgent(api.db, 'blind');
+    const P = await inScope(pool, ALICE, pid, (s) =>
+      engine.createTask(s, newTask('parent P', { budget: { tokens: 3000, costMicros: 0 } })),
+    );
+    const C = await inScope(pool, ALICE, pid, (s) => engine.delegate(s, P.id, newTask('child C')));
+    await asSystem(pool, pid, (s) => engine.tick(s));
+    const SECRET = 'CHILD-SOLUTION-TEXT-7f3a';
+    await executeWithOutput(api, engine, X, pid, (await lease(X, pid, C.id))!, SECRET);
+    await executeWithOutput(api, engine, Y, pid, (await lease(Y, pid, P.id))!);
+    // the child's blind review locks; its adversarial task (brief = candidate summary + refs) is pending
+    await driveVerificationAll(api, engine, pid, [C.id], [rB], {
+      co: false,
+      until: () => false,
+      maxSteps: 3,
+    });
+    const runC = await runOf(C.id);
+    const adv = (await vtask(runC.id, 'adversarial_reviewer'))!;
+    expect(String((adv.input as { details?: string }).details)).toContain(SECRET);
+    // the reviewer's repro: arno reads the pending adversarial task — detail (arno) and list (alice) are redacted
+    const one = await api.as('arno').get(`/api/v1/projects/${pid}/tasks/${adv.id}`);
+    expect(one.statusCode, one.body).toBe(200);
+    expect(one.json().input).toEqual({ goal: expect.any(String), redacted: 'VERIFICATION_INPUT' });
+    expect(one.body).not.toContain(SECRET);
+    const list = await api.as('alice').get(`/api/v1/projects/${pid}/tasks?limit=200`);
+    expect(list.statusCode).toBe(200);
+    const item = (list.json().items as { id: string }[]).find((t) => t.id === adv.id);
+    expect(item).toMatchObject({ input: { redacted: 'VERIFICATION_INPUT' } });
+    expect(JSON.stringify(item)).not.toContain(SECRET);
+    expect(JSON.stringify(item)).not.toContain(runC.candidate_digest);
+    // … so nothing was disclosed (no input read recorded) and arno is still independent of the parent
+    const reads = await adminQuery<{ n: number }>(
+      api.db,
+      `SELECT count(*)::int AS n FROM jinxed.audit_events WHERE actor_id = $1 AND action = 'task.input_read'`,
+      [ARNO],
+    );
+    expect(reads[0]!.n).toBe(0);
+    expect(await conflict(pid, ARNO, P.id, 'B_BLIND')).toBe(false);
+    // an input read that DID happen (the audited holder path / any future read path) contaminates: arno for the
+    // parent (other task of the tree), vera for a later round of the same subject
+    const inputRead = (actorId: string, taskId: string) =>
+      withScope(pool, { principalId: actorId, organizationId: ACME, projectIds: [pid] }, (q) =>
+        appendAuditEvent(q, {
+          stream: { kind: 'project', organizationId: ACME, projectId: pid },
+          actorId,
+          action: 'task.input_read',
+          resourceId: `task:${taskId}`,
+          resourceVersion: null,
+          decision: 'SUCCEEDED',
+          reasonCodes: [],
+          correlationId: null,
+        }),
+      );
+    await inputRead(ARNO, adv.id);
+    await inputRead(VERA, adv.id);
+    expect(await conflict(pid, ARNO, P.id, 'B_BLIND')).toBe(true);
+    expect(await conflict(pid, VERA, C.id, 'B_BLIND')).toBe(true);
+    const refusedAssign = await api
+      .as('alice')
+      .post(`/api/v1/projects/${pid}/verification/runs/${(await runOf(P.id)).id}/reviewers`, {
+        reviewerId: ARNO,
+      });
+    expect(refusedAssign.statusCode, refusedAssign.body).toBe(409);
+    expect(refusedAssign.json().error.details).toEqual({ reason: 'REVIEWER_CONTAMINATED' });
+  }, 180_000);
+
+  it('review round 2 (MINOR): the Co role grant cannot be smuggled in through the grant setting', async () => {
+    const pid = await project();
+    const h = () => createHash('sha256').update(randomUUID()).digest('hex');
+    const smuggle = `SELECT set_config('jinxed.serves_role_grant', 'co_orchestrator', true)`;
+    // the 7-argument issuance is no longer executable by the runtime role
+    const seven = await refused(
+      inScope(pool, ALICE, pid, async (s) => {
+        await s.q.query(smuggle);
+        await s.q.query(
+          `SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, 'container', 600, $3, 'fake', NULL)`,
+          [ACME, [pid], h()],
+        );
+      }),
+    );
+    expect(seven.code).toBe('42501');
+    // the 8-argument issuance without a role grant issues an ordinary token, whatever the caller set before
+    const ordinary = await inScope(pool, ALICE, pid, async (s) => {
+      await s.q.query(smuggle);
+      return (
+        await s.q.query<{ o_id: string }>(
+          `SELECT o_id FROM jinxed.worker_enrollment_token_create($1, $2, 'container', 600, $3, 'fake', NULL, NULL)`,
+          [ACME, [pid], h()],
+        )
+      ).rows[0]!.o_id;
+    });
+    // a direct insert with the setting is refused (no INSERT privilege for the runtime role)
+    const direct = await refused(
+      inScope(pool, ALICE, pid, async (s) => {
+        await s.q.query(smuggle);
+        await s.q.query(
+          `INSERT INTO jinxed.worker_enrollment_tokens (organization_id, project_ids, sandbox_tier, token_hash,
+             expires_at, created_by) VALUES ($1, $2, 'container', $3, now() + interval '1 hour', $4)`,
+          [ACME, [pid], h(), ALICE],
+        );
+      }),
+    );
+    expect(direct.code).toBe('42501');
+    const rows = await adminQuery<{ serves_role: string | null }>(
+      api.db,
+      'SELECT serves_role FROM jinxed.worker_enrollment_tokens WHERE id = $1',
+      [ordinary],
+    );
+    expect(rows).toEqual([{ serves_role: null }]);
+  }, 60_000);
 });
