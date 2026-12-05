@@ -60,6 +60,7 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       'paths.ts',
       'port.ts',
       'token.ts',
+      'tree.ts',
       'webhook.ts',
     ]);
     const gitPkg = JSON.parse(

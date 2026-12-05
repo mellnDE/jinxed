@@ -421,8 +421,8 @@ describe('review round 1 minors', () => {
       },
       { 'idempotency-key': newKey() },
     );
-    expect(r.statusCode, r.body).toBe(400);
-    expect(r.json().error.details.reason).toBe('USE_GIT_MERGE_ROUTE');
+    expect(r.statusCode, r.body).toBe(403);
+    expect(r.json().error.details.reasonCodes).toEqual(['USE_GIT_MERGE_ROUTE']);
     const n = await adminQuery<{ n: number }>(
       g.api.db,
       'SELECT count(*)::int AS n FROM jinxed.git_merge_attempts WHERE pull_request_id = $1',
