@@ -87,6 +87,26 @@ override a failed gate. The database is the last line: the TypeScript service is
     completes once); a reviewer process killed mid-review leaves no review/lock, the lease expires and another
     reviewer completes.
 
+11. **Review round 2 (migration 0024).**
+    - The input of verification and Co-Orchestrator tasks (adversarial brief with candidate summary / artifact refs /
+      locked blind checks, the arbiter's bundle, a plan under review) is never returned by the task API (detail,
+      list, create/update responses) except to the holder of the task's ACTIVE attempt; that read is audited
+      (`task.input_read`) and counts — like a result read — as an output read of the subject tree and as a plan
+      exposure (lease, assignment and lock rule; `sawExecutionSolution` / `sawExecutionPlan`). Task events, the SSE
+      feed and artifacts never carry task input; the worker gateway hands it to the lease holder only.
+    - Only the 8-argument token issuance is callable; the role-grant setting is honoured only inside the definer
+      body, so a caller cannot obtain a Co token by setting it before another path.
+    - No Co-Orchestrator worker enrolled when a bundle is ready: the run is ESCALATED (`CO_UNAVAILABLE`, a human
+      decides on the bundle) instead of waiting for its deadline.
+    - Decision: a blind reviewer of a **sibling** may blind-review the subject. A blind brief is the frozen INPUT of
+      its subject (written by the parent's plan); it contains no execution output and no plan of the subject itself,
+      and the subject's own blind reviewer receives the subject's input anyway. Blind work about a descendant, any
+      non-blind verification work about the tree and any work in the tree stay excluded.
+    - Decision: a run whose baseline's pinned runner image is absent on the scheduler host WAITS (logged
+      `runner.image_unavailable`, runbook) and is never accepted. It is not blocked automatically: image presence is
+      a host-local, transient fact of one scheduler, not a property of the run, and blocking would need a runner
+      principal write path for an infrastructure condition. The run's deadline still ends it.
+
 ## Consequences
 
 - Completion of every task now requires the verification path; existing suites drive it with in-process FAKE
