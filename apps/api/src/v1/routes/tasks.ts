@@ -147,7 +147,23 @@ const optionalKeyIfMatch = Type.Object({
   ...ifMatchHeader.properties,
 });
 
-const toTask = (t: TaskRow) => ({
+/**
+ * WP-08 review round 2: the input of verification / Co-Orchestrator work carries execution output and plan material
+ * (the adversarial brief: candidate summary, artifact refs, locked blind checks; the arbiter's bundle; a plan under Co
+ * review). It is never returned by the task API — except to the holder of the task's ACTIVE attempt, whose read is
+ * audited (`task.input_read`, counted as an exposure of the subject tree, migration 0024).
+ */
+const protectedInput = (t: TaskRow) =>
+  t.verification_role !== null || t.orchestration_role === 'co_orchestrator';
+const redactedInput = (t: TaskRow) => ({
+  goal:
+    typeof (t.input as { goal?: unknown }).goal === 'string'
+      ? (t.input as { goal: string }).goal
+      : '',
+  redacted: 'VERIFICATION_INPUT',
+});
+
+const toTask = (t: TaskRow, inputVisible = false) => ({
   id: t.id,
   projectId: t.project_id,
   parentTaskId: t.parent_task_id,
@@ -156,7 +172,7 @@ const toTask = (t: TaskRow) => ({
   origin: t.origin,
   title: t.title,
   kind: t.kind,
-  input: t.input,
+  input: protectedInput(t) && !inputVisible ? redactedInput(t) : t.input,
   inputSnapshot: { version: t.input_version, hash: t.input_hash },
   acceptanceCriteria: t.acceptance_criteria,
   requestedCapabilities: t.requested_capabilities,
@@ -227,6 +243,36 @@ async function loadTaskView(p: ProjectCtx, taskId: string): Promise<TaskRow> {
  * WP-08: reading a task RESULT (execution output) is recorded, so a principal that saw the output of a subject tree can
  * never become its blind reviewer (jinxed.principal_read_subject_output, migration 0021, re-checked at the blind lock).
  */
+/**
+ * Protected inputs (see `protectedInput`) the caller may read: only tasks whose ACTIVE attempt the caller holds. Each
+ * such read is audited.
+ */
+async function visibleProtectedInputs(
+  req: FastifyRequest,
+  p: ProjectCtx,
+  rows: TaskRow[],
+): Promise<Set<string>> {
+  const ids = rows.filter(protectedInput).map((t) => t.id);
+  if (ids.length === 0) return new Set();
+  const held = await p.q.query<{ task_id: string }>(
+    `SELECT task_id FROM jinxed.task_attempts
+      WHERE organization_id = $1 AND project_id = $2 AND task_id = ANY ($3::uuid[]) AND holder_id = $4
+        AND status = 'ACTIVE'`,
+    [p.organizationId, p.project.id, ids, requirePrincipal(req).id],
+  );
+  const visible = new Set(held.rows.map((r) => r.task_id));
+  for (const t of rows) {
+    if (!visible.has(t.id)) continue;
+    await audit(scopeOf(req, p), {
+      action: 'task.input_read',
+      resourceId: `task:${t.id}`,
+      resourceVersion: t.version,
+      decision: 'SUCCEEDED',
+    });
+  }
+  return visible;
+}
+
 async function auditResultReads(
   req: FastifyRequest,
   p: ProjectCtx,
@@ -343,7 +389,11 @@ export function taskRoutes(app: FastifyInstance, ctx: ApiContext): void {
           ).rows;
           const page = pageOf(rows, limit);
           await auditResultReads(req, p, page.items);
-          return { nextCursor: page.nextCursor, items: page.items.map(toTask) };
+          const visible = await visibleProtectedInputs(req, p, page.items);
+          return {
+            nextCursor: page.nextCursor,
+            items: page.items.map((t) => toTask(t, visible.has(t.id))),
+          };
         },
       );
     },
@@ -364,10 +414,11 @@ export function taskRoutes(app: FastifyInstance, ctx: ApiContext): void {
         async (p) => {
           const row = await loadTaskView(p, req.params.taskId);
           await auditResultReads(req, p, [row]);
-          return row;
+          const visible = await visibleProtectedInputs(req, p, [row]);
+          return { row, visible: visible.has(row.id) };
         },
       );
-      return reply.header('etag', etag(t.version)).send(toTask(t));
+      return reply.header('etag', etag(t.row.version)).send(toTask(t.row, t.visible));
     },
   );
 
