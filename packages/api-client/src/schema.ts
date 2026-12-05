@@ -4669,7 +4669,7 @@ export interface paths {
                     "application/json": {
                         externalId: string;
                         keySecretName: string;
-                        permissions: ("read" | "write" | "merge" | "release")[];
+                        permissions: ("read" | "write" | "merge")[];
                         provider: "fake" | "github";
                         webhookSecretName: string;
                     };

@@ -21225,7 +21225,8 @@
                   },
                   "permissions": {
                     "minItems": 1,
-                    "maxItems": 4,
+                    "maxItems": 3,
+                    "uniqueItems": true,
                     "type": "array",
                     "items": {
                       "anyOf": [
@@ -21245,12 +21246,6 @@
                           "type": "string",
                           "enum": [
                             "merge"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "release"
                           ]
                         }
                       ]
