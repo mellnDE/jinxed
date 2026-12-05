@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-04 (WP-06 non-live APPROVE, G06 BLOCKED on credentials; WP-08 started).
+Last updated: 2026-12-05 (WP-08 implementation complete → REVIEW; ci:check exit 0 at 5e8887a).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -16,17 +16,18 @@ Last updated: 2026-12-04 (WP-06 non-live APPROVE, G06 BLOCKED on credentials; WP
 
 ## Status by work package
 
-| WP                            | Status                         | Notes                                                                                           |
-| ----------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| WP-00 Bootstrap               | VERIFIED                       | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
-| WP-01 Contracts + validation  | VERIFIED; live PoCs BLOCKED    | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
-| WP-02 Identity/Org/Project    | VERIFIED                       | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
-| WP-03 Security foundation     | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
-| WP-04 Task engine/bus/budget  | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
-| WP-05 Worker + FakeHarness    | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
-| WP-07 Orchestrator/delegation | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
-| WP-06 Native harnesses        | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
-| WP-08 … WP-14                 | TODO                           | strictly after the previous gate                                                                |
+| WP                             | Status                         | Notes                                                                                           |
+| ------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| WP-00 Bootstrap                | VERIFIED                       | review APPROVE (3 rounds); evidence `docs/evidence/ci-check-121337c0565f.json`                  |
+| WP-01 Contracts + validation   | VERIFIED; live PoCs BLOCKED    | contracts v1 frozen (manifest + golden fixtures), ADR-0001..0013, `docs/integrations/*`         |
+| WP-02 Identity/Org/Project     | VERIFIED                       | review APPROVE (2 rounds) + migration 0006 follow-up; evidence in docs/implementation-status.md |
+| WP-03 Security foundation      | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at 6f057a8; migrations 0007–0010                     |
+| WP-04 Task engine/bus/budget   | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at def3c82; migrations 0011–0013                     |
+| WP-05 Worker + FakeHarness     | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
+| WP-07 Orchestrator/delegation  | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
+| WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
+| WP-08 Verification/arbitration | REVIEW                         | ci:check exit 0 at 5e8887a; migrations 0021–0022, ADR-0023; independent review pending          |
+| WP-09 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
@@ -42,11 +43,16 @@ Last updated: 2026-12-04 (WP-06 non-live APPROVE, G06 BLOCKED on credentials; WP
   accounts approval, 0600 credentials file, three binaries, `JINXED_LIVE=1`). Latent obligations before wiring a native
   adapter into a production worker: ADR-0022 › "Obligations before any production worker wires a native adapter".
   Dev DB `jinxed` migrated through 0020.
-- WP-08 (implementation agent, branch claude/lucid-mayer-7f91if): migration 0021 + packages verification/evidence/
-  arbitration + verification API committed (41d5b5b, 84f268c, e6285b3). Self-report acceptance removed; existing suites
-  drive completion through independent reviewers (`tests/support/worker.ts` startReviewers/settleVerification,
-  `tests/support/verification.ts` in-process reviewers). Next: G08/adversarial/isolation/chaos tests, docs (ADR-0023),
-  ci:check, evidence. Dev DB `jinxed` is still at 0020 (0021 applies fresh; no recreate needed).
+- WP-08 → REVIEW (implementation complete, not yet independently reviewed): migrations 0021 + 0022 (server-derived
+  Independence Profile, DB-checked bundle + `independent` gate), packages verification/evidence/arbitration,
+  verification API, trusted runner, ADR-0023, runbook `verification.md`; suites G08 integration, runner, blind
+  isolation, adversarial, chaos (`tests/chaos/verification-crash.test.ts`). Evidence
+  `docs/evidence/ci-check-5e8887a50b6d.json`. Known gaps: ADR-0023 › Known gaps (arbiter may equal the adversarial
+  reviewer until D leases are routed to the Co instance — WP-12; Git SHA binding — WP-10). WP-07 suites now enroll
+  two extra reviewer workers per project (verification needs independent principals). Commits after 684ad48 are
+  local, NOT pushed. Next: independent WP-08 review (separate context), then push and G08 sign-off.
+- Dev DB `jinxed` is at 0020; 0021–0022 apply forward (`pnpm db:migrate`), no recreate needed. ci:check ran on the
+  scratch DB `jx_wp08_ci` (env overrides `JINXED_DB_ADMIN_URL` / `JINXED_DB_APP_URL`).
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
@@ -105,6 +111,9 @@ Last updated: 2026-12-04 (WP-06 non-live APPROVE, G06 BLOCKED on credentials; WP
   with 0018 triggers need `set_config('jinxed.org_id', …)` in the same transaction, else the definer read sees nothing
   and the gate refuses even fake definitions (fail closed).
 - Postgres ARE regex repetition bound max is 255 (`{1,300}` fails at runtime) → use `length()` checks.
+- WP-08: the independence gate first counted an adversarial reviewer's earlier ARBITRATION session as "not own
+  session" — that failed the adversarial replay test (one fake reviewer did C and D across rounds); arbitration sessions are now a
+  documented gap (ADR-0023), not part of the gate. Adding an arbiter≠reviewer rule needs D-lease routing first.
 - Human governance changes through the preset matrix would lock Observe projects forever → governance path is
   separate (four-eyes approval for loosening, direct tightening; ADR-0016).
 
@@ -126,5 +135,5 @@ Last updated: 2026-12-04 (WP-06 non-live APPROVE, G06 BLOCKED on credentials; WP
 
 ## Next steps (in order)
 
-1. WP-08 → WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. WP-08 independent review → WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.
