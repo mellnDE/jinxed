@@ -308,6 +308,12 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.orchestration_current_revision(uuid,uuid)',
         'jinxed.orchestration_request_waiting(uuid,uuid,uuid)',
         'jinxed.agent_definition_retire(uuid,uuid,integer)',
+        // WP-10 (0025): Git RLS write helpers (invoker, read-only) and the system-only definer entry points
+        // (webhook routing by provider repository id → ids only; polling due projects)
+        'jinxed.git_caller_may_write(uuid,uuid,uuid)',
+        'jinxed.git_caller_is_manager(uuid,uuid)',
+        'jinxed.git_webhook_route(text,text)',
+        'jinxed.git_due_projects(integer)',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',
