@@ -29140,6 +29140,22 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "principal": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind"
+                      ]
+                    },
                     "organizations": {
                       "type": "array",
                       "items": {
@@ -29683,6 +29699,7 @@
                   },
                   "required": [
                     "generatedAt",
+                    "principal",
                     "organizations",
                     "totals",
                     "portfolio"

@@ -73,6 +73,8 @@ const PortfolioEntry = Type.Object({
 
 const GlobalOverview = Type.Object({
   generatedAt: DateTime,
+  /** The caller's own principal id (lets the UI disable self-approval; the database refuses it regardless). */
+  principal: Type.Object({ id: Uuid, kind: Type.String() }),
   organizations: Type.Array(
     Type.Object({
       id: Uuid,
@@ -730,7 +732,13 @@ export function readModelRoutes(app: FastifyInstance, ctx: ApiContext): void {
         )
           totals.oldestQueuedSeconds = a.oldestQueuedSeconds;
       }
-      return { generatedAt: new Date().toISOString(), organizations, totals, portfolio };
+      return {
+        generatedAt: new Date().toISOString(),
+        principal: { id: principal.id, kind: principal.kind },
+        organizations,
+        totals,
+        portfolio,
+      };
     },
   );
 

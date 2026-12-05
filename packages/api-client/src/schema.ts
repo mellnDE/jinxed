@@ -217,6 +217,11 @@ export interface paths {
                                 /** Format: uuid */
                                 workspaceId: string;
                             }[];
+                            principal: {
+                                /** Format: uuid */
+                                id: string;
+                                kind: string;
+                            };
                             /** @description Sums over MEMBER projects only; metadata-only projects never contribute. */
                             totals: {
                                 activeAgents: number;

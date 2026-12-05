@@ -155,6 +155,7 @@ describe('WP-09 global aggregates', () => {
     expect(r.statusCode, r.body).toBe(200);
     const o = r.json();
     const alice = SEED.users.alice.id;
+    expect(o.principal).toEqual({ id: alice, kind: 'human' });
     const member = await adminQuery<{ project_id: string }>(
       env.api.db,
       `SELECT project_id FROM jinxed.project_memberships WHERE user_id = $1 AND revoked_at IS NULL`,
