@@ -7,6 +7,7 @@ import { artifactRoutes } from './routes/artifacts';
 import { assignmentRoutes } from './routes/assignments';
 import { contextRoutes } from './routes/contexts';
 import { eventRoutes } from './routes/events';
+import { gitRoutes } from './routes/git';
 import { governanceRoutes } from './routes/governance';
 import { memberRoutes } from './routes/members';
 import { orchestrationRoutes } from './routes/orchestration';
@@ -64,5 +65,6 @@ export function v1Plugin(ctx: ApiContext) {
     workerRoutes(app, ctx);
     orchestrationRuntimeRoutes(app, ctx);
     verificationRoutes(app, ctx);
+    gitRoutes(app, ctx);
   };
 }

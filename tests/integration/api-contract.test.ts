@@ -68,6 +68,13 @@ describe('API contract (OpenAPI)', () => {
           expect(method, path).toBe('post');
           continue;
         }
+        if (path.startsWith('/api/v1/webhooks/')) {
+          // WP-10 provider webhooks (ADR-0024): authenticated ONLY by the provider signature over the raw body;
+          // replays are made safe by the delivery-id dedup, not by Idempotency-Key.
+          expect(op.security, `${method} ${path}`).toEqual([]);
+          expect(method, path).toBe('post');
+          continue;
+        }
         if (method === 'post') expect(headers, `${method} ${path}`).toContain('idempotency-key');
         if (method === 'patch' || method === 'delete') {
           expect(headers, `${method} ${path}`).toContain('if-match');

@@ -49,6 +49,8 @@ export async function createTestApi(
     rateLimit?: { max: number; timeWindowMs: number };
     /** WP-05 worker gateway options. */
     worker?: NonNullable<ApiDeps['worker']>;
+    /** WP-10 Git providers (FakeGitProvider in tests; never a real provider). */
+    git?: NonNullable<ApiDeps['git']>;
   } = {},
 ): Promise<TestApi> {
   const db = await createTestDatabase({ seed: true });
@@ -81,6 +83,7 @@ export async function createTestApi(
       rateLimit: opts.rateLimit ?? { max: 100_000, timeWindowMs: 60_000 },
       secrets,
       artifacts: { store: objects.store, scanner: new FakeScanner() },
+      ...(opts.git ? { git: opts.git } : {}),
       // Tests send many unauthenticated requests from one IP: the per-IP unauthenticated-failure guard is relaxed
       // unless a test configures it (tests/security/worker-review-r1.test.ts › MINOR 10 exercises the defaults' logic).
       worker: {

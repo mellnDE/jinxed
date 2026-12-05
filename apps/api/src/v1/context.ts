@@ -2,6 +2,8 @@ import type { ActionBroker } from '@jinxed/action-broker';
 import type { ArtifactGateway, ObjectStore, Scanner } from '@jinxed/artifact-gateway';
 import type { AuthzPrincipal } from '@jinxed/authz';
 import type { SecretBroker } from '@jinxed/secret-broker';
+import type { GitProviderRegistry } from '@jinxed/git-provider';
+import type { GitLifecycleService } from '@jinxed/software-lifecycle';
 import type { Authenticator, PrincipalDirectory } from '@jinxed/identity';
 import type { Logger } from '@jinxed/observability';
 import type pg from 'pg';
@@ -40,6 +42,11 @@ export interface ApiDeps {
     unauthenticated?: UnauthGuardOptions;
   };
   rateLimit?: { max: number; timeWindowMs: number };
+  /**
+   * WP-10 Git lifecycle (ADR-0024). Absent → the git routes and the webhook endpoint answer 503 and the broker has no
+   * provider executors (git/issue/pr/review/release actions are refused as UNSUPPORTED_ACTION).
+   */
+  git?: { providers: GitProviderRegistry; timeoutMs?: number };
 }
 
 export interface ApiContext {
@@ -50,6 +57,8 @@ export interface ApiContext {
   sse: SseOptions;
   broker: ActionBroker;
   artifacts: ArtifactGateway | null;
+  /** WP-10: null when no provider is configured (routes answer 503 DEPENDENCY_UNAVAILABLE). */
+  git: GitLifecycleService | null;
 }
 
 /** A denial to be written to the tamper-evident audit store when the response is sent (own transaction). */

@@ -80,6 +80,9 @@ importers:
       '@jinxed/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@jinxed/git-provider':
+        specifier: workspace:*
+        version: link:../../packages/git-provider
       '@jinxed/identity':
         specifier: workspace:*
         version: link:../../packages/identity
@@ -98,6 +101,9 @@ importers:
       '@jinxed/secret-broker':
         specifier: workspace:*
         version: link:../../packages/secret-broker
+      '@jinxed/software-lifecycle':
+        specifier: workspace:*
+        version: link:../../packages/software-lifecycle
       '@jinxed/task-engine':
         specifier: workspace:*
         version: link:../../packages/task-engine
@@ -621,6 +627,9 @@ importers:
       '@jinxed/evidence':
         specifier: workspace:*
         version: link:../packages/evidence
+      '@jinxed/git-provider':
+        specifier: workspace:*
+        version: link:../packages/git-provider
       '@jinxed/harness-adapters':
         specifier: workspace:*
         version: link:../packages/harness-adapters
@@ -642,6 +651,9 @@ importers:
       '@jinxed/secret-broker':
         specifier: workspace:*
         version: link:../packages/secret-broker
+      '@jinxed/software-lifecycle':
+        specifier: workspace:*
+        version: link:../packages/software-lifecycle
       '@jinxed/task-engine':
         specifier: workspace:*
         version: link:../packages/task-engine

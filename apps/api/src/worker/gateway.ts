@@ -46,6 +46,9 @@ import {
 import type pg from 'pg';
 import { ErrorBody } from '../v1/schemas';
 import { UnauthGuard, type UnauthGuardOptions } from './unauth-guard';
+import { gitLeaseRoutes } from './git-routes';
+import type { ActionBroker } from '@jinxed/action-broker';
+import type { GitLifecycleService } from '@jinxed/software-lifecycle';
 
 /**
  * Worker gateway (WP-05, G05, ADR-0020): the ONLY interface of the execution plane. Mounted as a SIBLING of /api/v1
@@ -71,6 +74,9 @@ export interface WorkerGatewayOptions {
   fetchAllowlist?: readonly string[];
   /** Per-IP limits for unauthenticated failures (sampled audit + aggregated counts + 429), see `UnauthGuard`. */
   unauthenticated?: UnauthGuardOptions;
+  /** WP-10: the API's Action Broker (with the provider executors) and Git lifecycle; absent → git routes answer 503. */
+  broker?: ActionBroker | null;
+  git?: GitLifecycleService | null;
 }
 
 interface WorkerIdentity {
@@ -885,6 +891,17 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           });
           return r;
         }),
+    );
+
+    gitLeaseRoutes(
+      app,
+      { broker: opts.broker ?? null, git: opts.git ?? null },
+      {
+        inLease,
+        requireValidLease,
+        staleLease,
+        workerErrors: workerErrors as never,
+      },
     );
 
     app.post<{ Body: ReportBody }>(

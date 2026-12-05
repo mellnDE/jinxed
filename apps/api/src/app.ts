@@ -5,12 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { JinxedError, type ErrorBody, type ErrorCode } from '@jinxed/contracts';
 import { ActionBroker } from '@jinxed/action-broker';
 import { ArtifactGateway } from '@jinxed/artifact-gateway';
+import { GitLifecycleService, gitExecutors } from '@jinxed/software-lifecycle';
 import type { Logger } from '@jinxed/observability';
 import { checkReadiness, type DependencyCheck, type DependencyName } from './health';
 import { DEFAULT_SSE, type ApiDeps } from './v1/context';
 import { fromDbError } from './v1/errors';
 import { v1Plugin } from './v1/plugin';
 import { workerGatewayPlugin } from './worker/gateway';
+import { webhookPlugin } from './webhooks';
 
 export interface AppDeps {
   logger: Logger;
@@ -147,6 +149,22 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         security: [{ devUser: [] }, { oidc: [] }],
       },
     });
+    // ONE broker for the user API and the worker gateway; WP-10 provider executors are injected when a Git provider
+    // registry is configured (they can never override a built-in executor).
+    const gitRuntime = api.git
+      ? {
+          providers: api.git.providers,
+          secrets: api.secrets,
+          ...(api.git.timeoutMs ? { timeoutMs: api.git.timeoutMs } : {}),
+        }
+      : null;
+    const broker = new ActionBroker({
+      secrets: api.secrets,
+      ...(gitRuntime ? { executors: gitExecutors(gitRuntime) } : {}),
+    });
+    const git = gitRuntime
+      ? new GitLifecycleService({ pool: api.pool, runtime: gitRuntime })
+      : null;
     const artifactGateway = api.artifacts
       ? new ArtifactGateway(api.artifacts.store, api.artifacts.scanner)
       : null;
@@ -157,8 +175,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         authenticator: api.authenticator,
         directory: api.directory,
         sse: { ...DEFAULT_SSE, ...api.sse },
-        broker: new ActionBroker({ secrets: api.secrets }),
+        broker,
         artifacts: artifactGateway,
+        git,
       }),
       { prefix: '/api/v1' },
     );
@@ -168,6 +187,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         pool: api.pool,
         logger: deps.logger,
         artifacts: artifactGateway,
+        broker,
+        git,
         ...(api.worker?.sessionTtlSeconds
           ? { sessionTtlSeconds: api.worker.sessionTtlSeconds }
           : {}),
@@ -176,6 +197,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       }),
       { prefix: '/api/v1/worker' },
     );
+    // Provider webhooks: no user/worker auth — authenticity is the per-installation signature (ADR-0024).
+    void app.register(webhookPlugin({ logger: deps.logger, git }), { prefix: '/api/v1/webhooks' });
   }
 
   return app;
