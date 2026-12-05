@@ -80,6 +80,12 @@ export interface Candidate {
   artifacts: CandidateArtifact[];
   provenance: Record<string, unknown> | null;
   fake: boolean;
+  /**
+   * WP-10 (ADR-0024): the Git commit of the candidate — the LAST push of the candidate attempt (server fact from
+   * git_pushes; the database derives the same head into verification_runs.candidate_head_sha). Absent when the
+   * attempt pushed nothing.
+   */
+  git?: { repositoryId: string; branch: string; headSha: string; baseSha: string };
 }
 
 interface ReviewRow {
@@ -577,12 +583,44 @@ export class VerificationService {
           )
         ).rows[0]?.f ?? null)
       : null;
+    // WP-10: the candidate is bound to the Git head the attempt pushed (server fact). An agent CLAIM of another head
+    // in its output (`output.git.headSha`) is a forged/stale candidate → blocked.
+    const push = attemptId
+      ? (
+          await s.q.query<{
+            repository_id: string;
+            branch: string;
+            new_sha: string;
+            base_sha: string;
+          }>(
+            `SELECT repository_id, branch, new_sha, base_sha FROM jinxed.git_pushes
+             WHERE organization_id = $1 AND project_id = $2 AND task_id = $3 AND attempt_id = $4
+             ORDER BY created_at DESC, id DESC LIMIT 1`,
+            [s.organizationId, s.projectId, subject.id, attemptId],
+          )
+        ).rows[0]
+      : undefined;
+    const claimed = (output.git as { headSha?: unknown } | undefined)?.headSha;
+    if (claimed !== undefined && claimed !== (push?.new_sha ?? null)) {
+      await this.#block(s, run, ['CANDIDATE_GIT_MISMATCH'], out);
+      return null;
+    }
     const candidate: Candidate = {
       attemptId,
       summary: typeof output.summary === 'string' ? output.summary.slice(0, 4000) : '',
       artifacts,
       provenance,
       fake: isFake(provenance),
+      ...(push
+        ? {
+            git: {
+              repositoryId: push.repository_id,
+              branch: push.branch,
+              headSha: push.new_sha,
+              baseSha: push.base_sha,
+            },
+          }
+        : {}),
     };
     const next = await this.#updateRun(s, run, {
       candidate_digest: digest,
@@ -594,7 +632,12 @@ export class VerificationService {
       action: 'verification.candidate_freeze',
       resourceId: `verification_run:${run.id}`,
       decision: 'SUCCEEDED',
-      payload: { candidateDigest: digest, artifacts: artifacts.length, fake: candidate.fake },
+      payload: {
+        candidateDigest: digest,
+        artifacts: artifacts.length,
+        fake: candidate.fake,
+        headSha: candidate.git?.headSha ?? null,
+      },
     });
     if (run.requires_family_separation) {
       const ok =

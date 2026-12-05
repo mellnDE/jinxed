@@ -458,6 +458,49 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/software-lifecycle:
+    dependencies:
+      '@jinxed/action-broker':
+        specifier: workspace:*
+        version: link:../action-broker
+      '@jinxed/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/git-provider':
+        specifier: workspace:*
+        version: link:../git-provider
+      '@jinxed/issue-manager':
+        specifier: workspace:*
+        version: link:../issue-manager
+      '@jinxed/persistence':
+        specifier: workspace:*
+        version: link:../persistence
+      '@jinxed/policy-engine':
+        specifier: workspace:*
+        version: link:../policy-engine
+      '@jinxed/pull-request-manager':
+        specifier: workspace:*
+        version: link:../pull-request-manager
+      '@jinxed/release-manager':
+        specifier: workspace:*
+        version: link:../release-manager
+      '@jinxed/secret-broker':
+        specifier: workspace:*
+        version: link:../secret-broker
+      '@jinxed/task-engine':
+        specifier: workspace:*
+        version: link:../task-engine
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
+    devDependencies:
+      '@types/pg':
+        specifier: 8.15.6
+        version: 8.15.6
+
   packages/task-engine:
     dependencies:
       '@jinxed/audit':
