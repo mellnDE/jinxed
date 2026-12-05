@@ -38,7 +38,8 @@ Last updated: 2026-12-05 (WP-10 → REVIEW: G10a PASS against the fake provider;
   Packages `@jinxed/git-provider`, `@jinxed/pull-request-manager`, `@jinxed/software-lifecycle`; broker executor
   injection; API `/projects/{id}/git/*`, `/api/v1/webhooks/{provider}`, worker `/leases/git/*`. Tests:
   `tests/integration/git-{g10a,api}.test.ts`, `tests/{security,chaos,isolation,adversarial}/git-*.test.ts`, helpers
-  `tests/support/git.ts`. Gaps: docs/implementation-status.md › WP-10 evidence. ci:check scratch DB `jx_wp10_ci`.
+  `tests/support/git.ts`. Gaps: docs/implementation-status.md › WP-10 evidence. ci:check exit 0 at `a77a6c8`
+  (`docs/evidence/ci-check-a77a6c8b650c.json`, scratch DB `jx_wp10_ci`).
 - WP-10 gotchas: agents cannot see `FOR UPDATE` rows under RLS (no registry row lock in executors); policy runs before
   the executor, so a re-merge first needs approval then gets ALREADY_MERGED; the DB merge-attempt trigger refuses
   agents with JX409 before RLS.

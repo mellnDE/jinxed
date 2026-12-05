@@ -16,7 +16,7 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | WP-07 | Project orchestrator & delegation          | VERIFIED                                             | G07 passed                   | review APPROVE (round 2); see “WP-07 evidence”                                           |
 | WP-08 | Verification, evidence, arbitration        | VERIFIED                                             | G08 PASS                     | independent review APPROVE (round 3); migrations 0021–0024; ci:check exit 0 at `f171502` |
 | WP-09 | Command centers + deep inspection          | TODO                                                 | G09                          |                                                                                          |
-| WP-10 | Git provider / issues / PRs                | REVIEW (G10a fake PASS; G10b live BLOCKED)           | G10a ✔ (fake) / G10b BLOCKED | see “WP-10 evidence”; GitHub adapter unverified; independent review pending              |
+| WP-10 | Git provider / issues / PRs                | REVIEW (G10a fake PASS; G10b live BLOCKED)           | G10a ✔ (fake) / G10b BLOCKED | see “WP-10 evidence”; ci:check exit 0 at `a77a6c8`; GitHub unverified; review pending    |
 | WP-11 | Security operations + maintenance          | TODO                                                 | G11                          |                                                                                          |
 | WP-12 | Hybrid execution, hardening, core release  | TODO                                                 | G12                          | requires G06/G10b (live)                                                                 |
 | WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                                                 | G13                          |                                                                                          |
@@ -238,7 +238,12 @@ reconcile, issues, pull-requests, merge-eligibility, merge, merge-attempts, rele
   trusted runner → CI → human approval → four-eyes merge → task COMPLETED); blockers in the security, chaos, isolation
   and adversarial suites (CI fail, stale SHA, missing approval, protected path, webhook replay/spoof, revoked scope,
   provider timeout, uncertain merge, T-005).
-- `pnpm ci:check`: see the evidence file listed in PROJECT_STATE.md / `docs/evidence/` for the WP-10 head.
+- `pnpm ci:check` **exit 0** at `a77a6c8` (clean tree, scratch DB `jx_wp10_ci`): `docs/evidence/ci-check-a77a6c8b650c.json`,
+  `smoke-dist-a77a6c8b650c.json`, `audit-verify-a77a6c8b650c.json` (unit 941, contracts 186, integration 132, isolation
+  77, security 180, adversarial 46, chaos 16; 0 skipped; load/e2e/live NOT_RUN). The first run at `da0e24d` failed
+  (format, secret scan of secret REF names, and two isolation sweeps: the anonymous-identity sweep did not know the
+  signature-authenticated webhook route; the no-link-property sweep caught `linkedTaskId`) — fixed in `a77a6c8`
+  (webhook exemption asserts 401/503 without project data; field renamed `workTaskId`; no assertion relaxed).
 - Protected changes: new SECURITY DEFINER functions owned by `jinxed_definer` in the EXECUTE allowlist
   (`tests/isolation/db-guards.test.ts`); `action_executions.executor` constraint widened to `git.provider.*`;
   verification candidate binds `candidate_head_sha` from `git_pushes` (closes ADR-0023's Git gap; T-014 SHA part).
