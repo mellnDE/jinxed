@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-05 (WP-08 implementation complete → REVIEW; ci:check exit 0 at 5e8887a).
+Last updated: 2026-12-05 (WP-08 review round 1 fixed → re-review; ci:check exit 0 at 1d53088).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -26,7 +26,7 @@ Last updated: 2026-12-05 (WP-08 implementation complete → REVIEW; ci:check exi
 | WP-05 Worker + FakeHarness     | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
 | WP-07 Orchestrator/delegation  | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
-| WP-08 Verification/arbitration | REVIEW                         | ci:check exit 0 at 5e8887a; migrations 0021–0022, ADR-0023; independent review pending          |
+| WP-08 Verification/arbitration | REVIEW                         | round 1 fixed (0023); ci:check exit 0 at 1d53088; re-review pending                             |
 | WP-09 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
@@ -43,16 +43,19 @@ Last updated: 2026-12-05 (WP-08 implementation complete → REVIEW; ci:check exi
   accounts approval, 0600 credentials file, three binaries, `JINXED_LIVE=1`). Latent obligations before wiring a native
   adapter into a production worker: ADR-0022 › "Obligations before any production worker wires a native adapter".
   Dev DB `jinxed` migrated through 0020.
-- WP-08 → REVIEW (implementation complete, not yet independently reviewed): migrations 0021 + 0022 (server-derived
-  Independence Profile, DB-checked bundle + `independent` gate), packages verification/evidence/arbitration,
-  verification API, trusted runner, ADR-0023, runbook `verification.md`; suites G08 integration, runner, blind
-  isolation, adversarial, chaos (`tests/chaos/verification-crash.test.ts`). Evidence
-  `docs/evidence/ci-check-5e8887a50b6d.json`. Known gaps: ADR-0023 › Known gaps (arbiter may equal the adversarial
-  reviewer until D leases are routed to the Co instance — WP-12; Git SHA binding — WP-10). WP-07 suites now enroll
-  two extra reviewer workers per project (verification needs independent principals). Commits after 684ad48 are
-  local, NOT pushed. Next: independent WP-08 review (separate context), then push and G08 sign-off.
-- Dev DB `jinxed` is at 0020; 0021–0022 apply forward (`pnpm db:migrate`), no recreate needed. ci:check ran on the
-  scratch DB `jx_wp08_ci` (env overrides `JINXED_DB_ADMIN_URL` / `JINXED_DB_APP_URL`).
+- WP-08 → REVIEW, review round 1 (REQUEST_CHANGES) fixed: migration 0023 (0021/0022 frozen — pushed through
+  e610525) adds tree-wide zone exclusivity (`principal_zone_conflict`, profile re-derived over the tree, descendants'
+  verification = saw the plan), operator Co-Orchestrator role grant (token `servesRole` → `workers.serves_role`,
+  Co work only to Co workers and nothing else to them; Co decisions need a non-conflicted Co worker), criterion-specific
+  `claims_guard`, plan/question read audits counted as plan exposure, blind `*_for` org checks. TS: `deriveClaims`
+  needs a supported finding, duplicate artifact names blocked, runner gated on the baseline's pinned image. Commits
+  4009642..1d53088 + docs commit, local, NOT pushed. Evidence `docs/evidence/ci-check-1d53088d7c15.json`;
+  resolutions table in docs/implementation-status.md › "Review round 1". Next: WP-08 re-review.
+- Test consequence: every verified project needs a Co worker (`startReviewers` adds one, `startCoWorker`,
+  in-process `coAgentFor` auto-added by `driveVerification`) and nested trees need more independent reviewers
+  (a reviewer of a child never reviews its parent; lease order decides zones → be generous).
+- Dev DB `jinxed`: migrated by the coordinator (picked up a draft 0023; coordinator reconciles the checksum). Never
+  touch it; ci:check runs on scratch DB `jx_wp08_ci` (env overrides `JINXED_DB_ADMIN_URL` / `JINXED_DB_APP_URL`).
 - Runtime services never load `JINXED_NATS_ADMIN_PASSWORD` (`loadEnv(cwd, { provisioning: true })` only for
   bus:provision and the test harness); behind a proxy set `JINXED_API_TRUST_PROXY`.
 - NATS dev identities: `jinxed_control` / `jinxed_consumer` (restricted, own inbox prefixes) and `jinxed_admin`
@@ -111,9 +114,12 @@ Last updated: 2026-12-05 (WP-08 implementation complete → REVIEW; ci:check exi
   with 0018 triggers need `set_config('jinxed.org_id', …)` in the same transaction, else the definer read sees nothing
   and the gate refuses even fake definitions (fail closed).
 - Postgres ARE regex repetition bound max is 255 (`{1,300}` fails at runtime) → use `length()` checks.
-- WP-08: the independence gate first counted an adversarial reviewer's earlier ARBITRATION session as "not own
-  session" — that failed the adversarial replay test (one fake reviewer did C and D across rounds); arbitration sessions are now a
-  documented gap (ADR-0023), not part of the gate. Adding an arbiter≠reviewer rule needs D-lease routing first.
+- WP-08: counting arbitration sessions in the adversarial `independentSession` only works with Co-only D routing
+  (done in 0023); without it one fake reviewer did C and D and the replay test failed.
+- Calling definer functions (e.g. `principal_zone_conflict`) as admin without the scope GUCs returns false (definer
+  RLS sees nothing) — set `jinxed.principal_id/org_id/project_ids` in the same transaction.
+- A runner "sentinel" against `process.exit(0)` in candidate code was rejected: in-process code can print it too
+  (documented baseline requirement instead).
 - Human governance changes through the preset matrix would lock Observe projects forever → governance path is
   separate (four-eyes approval for loosening, direct tightening; ADR-0016).
 
@@ -135,5 +141,5 @@ Last updated: 2026-12-05 (WP-08 implementation complete → REVIEW; ci:check exi
 
 ## Next steps (in order)
 
-1. WP-08 independent review → WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. WP-08 re-review (round 1 fixes) → WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.
