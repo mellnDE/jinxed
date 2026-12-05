@@ -86,7 +86,9 @@ const errCode = (e: unknown): string =>
     ? e.reason
     : isGitProviderError(e)
       ? `PROVIDER_${e.code}`
-      : 'INTERNAL_ERROR';
+      : /^[0-9A-Z]{5}$/.test(String((e as { code?: unknown } | null)?.code))
+        ? `DB_${String((e as { code: string }).code)}`
+        : 'INTERNAL_ERROR';
 
 /**
  * The Git lifecycle (ADR-0024): repository registry, agent snapshots, issue sync/triage/task links, PR reconciliation,

@@ -64,7 +64,9 @@ const strList = (v: unknown, maxItems: number, maxLen: number): string[] => {
 const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
 async function repoOf(s: GitScope, p: ParsedResource): Promise<RepositoryRow> {
-  const repo = await loadRepository(s, p.repositoryId, { lock: true });
+  // No row lock: agents may read but never update the registry (RLS hides rows from FOR UPDATE/SHARE). A concurrent
+  // revocation is still caught: the token mint re-reads the installation and the DB guards re-check the repository.
+  const repo = await loadRepository(s, p.repositoryId);
   if (!repo) throw new ExecutorRefusal('REPOSITORY_NOT_FOUND');
   if (repo.status !== 'active') throw new ExecutorRefusal('REPOSITORY_NOT_ACTIVE');
   return repo;

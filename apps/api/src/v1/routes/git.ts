@@ -228,9 +228,7 @@ const MergeExecuted = Type.Object({
 // ---------------------------------------------------------------------------------------------------------------
 // Bodies
 
-const PermissionGroup = Type.Union(
-  ['read', 'write', 'merge', 'release'].map((p) => Type.Literal(p)),
-);
+const PermissionGroup = Type.Union(['read', 'write', 'merge'].map((p) => Type.Literal(p)));
 const SecretName = Type.String({ pattern: '^[a-z0-9][a-z0-9_.-]{0,99}$' });
 const CreateInstallation = Type.Object(
   {
@@ -238,7 +236,7 @@ const CreateInstallation = Type.Object(
     externalId: Type.String({ pattern: '^[A-Za-z0-9_-]{1,64}$' }),
     keySecretName: SecretName,
     webhookSecretName: SecretName,
-    permissions: Type.Array(PermissionGroup, { minItems: 1, maxItems: 4 }),
+    permissions: Type.Array(PermissionGroup, { minItems: 1, maxItems: 3, uniqueItems: true }),
   },
   { additionalProperties: false },
 );
