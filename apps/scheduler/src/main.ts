@@ -5,7 +5,7 @@ import { TaskEngine } from '@jinxed/task-engine';
 import { OrchestrationLoop, OrchestrationService } from '@jinxed/orchestration';
 import { S3Client } from '@aws-sdk/client-s3';
 import { createS3ObjectStore } from '@jinxed/artifact-gateway';
-import { ContainerSandbox, DEFAULT_SANDBOX_IMAGE } from '@jinxed/worker-runtime';
+import { ContainerSandbox } from '@jinxed/worker-runtime';
 import {
   RunnerLoop,
   TrustedRunner,
@@ -90,9 +90,17 @@ const verification = new VerificationLoop(
   new VerificationService({ engine: new TaskEngine({ logger }), logger }),
   { logger },
 );
-// WP-08: the trusted deterministic runner (own principal, container sandbox). Without a container runtime with the
-// pinned image it is NOT started: runs that need runner evidence then wait and are never accepted (fail closed).
-const runnerAvailable = ContainerSandbox.available(DEFAULT_SANDBOX_IMAGE);
+// WP-08: the trusted deterministic runner (own principal, container sandbox). Without a container runtime it is NOT
+// started; with one, each run is executed only when ITS baseline's pinned runner image (test_baselines.runner_image)
+// is present (review round 1, minor b) — otherwise the run waits and is never accepted (fail closed).
+const runnerAvailable = ContainerSandbox.runtimeAvailable();
+const presentImages = new Set<string>();
+const imageAvailable = (image: string) => {
+  if (presentImages.has(image)) return true;
+  const ok = ContainerSandbox.available(image);
+  if (ok) presentImages.add(image);
+  return ok;
+};
 const runner = runnerAvailable
   ? new RunnerLoop(
       new TrustedRunner({
@@ -110,12 +118,12 @@ const runner = runnerAvailable
           cfg.s3.artifactBucket,
         ),
         logger,
+        imageAvailable,
       }),
       { logger },
     )
   : null;
-if (!runner)
-  logger.warn('runner.unavailable', { reason: 'container runtime or pinned image missing' });
+if (!runner) logger.warn('runner.unavailable', { reason: 'container runtime missing' });
 logger.info('scheduler started', { dbUp: await pingDb(pool), tickMs });
 loop.start(tickMs);
 orchestration.start(tickMs);

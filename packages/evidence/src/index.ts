@@ -11,8 +11,9 @@ import type {
  *
  * Rules:
  * - software tasks: a criterion is `verified` only when EVERY protected runner check of the baseline exited 0 on the
- *   exact candidate and the adversarial review does not contradict it; `contradicted` when a check failed or the
- *   review contradicts it; otherwise `insufficient`.
+ *   exact candidate AND the adversarial review explicitly supports THAT criterion (exit-0 checks alone never verify a
+ *   criterion — WP-08 review round 1; the DB `claims_guard`, migration 0023, enforces the same); `contradicted` when a
+ *   check failed or the review contradicts it; otherwise (finding `insufficient` or missing) `insufficient`.
  * - general tasks: `supported` only when the adversarial review supports it with at least one evidence ref that is a
  *   hash-checked artifact of the candidate; `contradicted` when the review contradicts it; else `insufficient`.
  */
@@ -90,6 +91,9 @@ export function deriveClaims(i: {
     if (i.kind === 'software') {
       if (!runnerAllPassed || f?.verdict === 'contradicted') {
         return { criterion, statement, status: 'contradicted', evidenceKeys: runnerKeys };
+      }
+      if (f?.verdict !== 'supported') {
+        return { criterion, statement, status: 'insufficient', evidenceKeys: [] };
       }
       return { criterion, statement, status: 'verified', evidenceKeys: runnerKeys };
     }

@@ -559,6 +559,12 @@ export class VerificationService {
       }
       artifacts.push({ ref: `artifact:${id}`, versionId: id, sha256: o.o_sha256, name: o.o_name });
     }
+    // review round 1 (minor a): the runner materialises the candidate as `candidate/<name>` — two artifacts with the
+    // same name (or one listed twice) would silently overwrite each other, so such a candidate is refused at freeze
+    if (new Set(artifacts.map((a) => a.name)).size !== artifacts.length) {
+      await this.#block(s, run, ['CANDIDATE_ARTIFACT_DUPLICATE_NAME'], out);
+      return null;
+    }
     const provenance =
       output.provenance && typeof output.provenance === 'object'
         ? (output.provenance as Record<string, unknown>)

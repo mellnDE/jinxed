@@ -27,6 +27,11 @@ export interface TrustedRunnerOptions {
   workRoot?: string;
   /** Sandbox factory per pinned image (default: ContainerSandbox, tier `container`, `--network none`). */
   sandboxFor?: (image: string) => Sandbox;
+  /**
+   * Is the run's PINNED baseline image (test_baselines.runner_image) present? A run whose image is missing is left
+   * due (no report: it waits and is never accepted — fail closed); default: always (the sandbox factory decides).
+   */
+  imageAvailable?: (image: string) => boolean;
   limits?: { wallMs?: number; cpuMs?: number; memoryMb?: number };
   logger?: Logger;
   /** Chaos hook: called after the checks ran and before the reports are persisted. */
@@ -185,6 +190,10 @@ export class TrustedRunner {
     if (!w) return false;
     const pending = w.checks.filter((c) => !w.done.has(c.name));
     if (pending.length === 0) return false;
+    if (this.o.imageAvailable && !this.o.imageAvailable(w.image)) {
+      this.o.logger?.warn('runner.image_unavailable', { runId, image: w.image });
+      return false;
+    }
     const reports: RunnerCheckReport[] = [];
     const base = {
       schemaVersion: 1 as const,
@@ -219,7 +228,10 @@ export class TrustedRunner {
       }
       const baselineNames = new Set(w.files.map((f) => f.path.split('/').pop()!));
       const shadowing = w.artifacts.some((a) => baselineNames.has(a.name));
-      if (!integrity) reports.push(...refused('candidate_integrity_failure'));
+      // two candidate artifacts with one name would overwrite each other in `candidate/` (the service refuses such
+      // a candidate at freeze — review round 1, minor a; this is the runner's own fail-closed check)
+      const duplicate = new Set(w.artifacts.map((a) => a.name)).size !== w.artifacts.length;
+      if (!integrity || duplicate) reports.push(...refused('candidate_integrity_failure'));
       else if (shadowing) reports.push(...refused('protected_path_modified'));
       else reports.push(...(await this.#execute(w, pending, bytes, base)));
     }

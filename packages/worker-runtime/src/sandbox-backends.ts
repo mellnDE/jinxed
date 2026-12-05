@@ -274,6 +274,15 @@ export class ContainerSandbox implements Sandbox {
     }
   }
 
+  /** True when the docker CLI can reach a daemon (no image requirement). */
+  static runtimeAvailable(docker = 'docker'): boolean {
+    const r = spawnSync(docker, ['version', '--format', '{{.Server.Version}}'], {
+      stdio: 'ignore',
+      timeout: 10_000,
+    });
+    return r.status === 0;
+  }
+
   /** True when the docker CLI can reach a daemon and the pinned image is present locally. */
   static available(image = DEFAULT_SANDBOX_IMAGE, docker = 'docker'): boolean {
     const r = spawnSync(docker, ['image', 'inspect', '--format', '{{.Id}}', image], {

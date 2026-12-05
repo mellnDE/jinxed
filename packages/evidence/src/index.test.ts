@@ -74,7 +74,7 @@ describe('claim derivation', () => {
     ).toBe('contradicted');
   });
 
-  it('software: verified only when every baseline check exited 0', () => {
+  it('software: verified only when every baseline check exited 0 AND the criterion is explicitly supported', () => {
     const r = (exitCode: number | null) => ({
       reportId: 'r1',
       reportHash: H,
@@ -89,9 +89,33 @@ describe('claim derivation', () => {
         artifacts: [],
         runner: [r(0)],
         expectedChecks: 1,
-        adversarial: null,
+        adversarial: review('supported', []),
       }).claims[0]!.status,
     ).toBe('verified');
+    // review round 1 (MAJOR 3): green checks alone never verify a criterion — an `insufficient` finding, a missing
+    // finding for the criterion, or no review at all stays `insufficient` (and the run is not ACCEPTED)
+    for (const adversarial of [review('insufficient', []), null]) {
+      const d = deriveClaims({
+        kind: 'software',
+        criteria: ['c'],
+        artifacts: [],
+        runner: [r(0)],
+        expectedChecks: 1,
+        adversarial,
+      });
+      expect(d.claims[0]!.status).toBe('insufficient');
+      expect(claimsSupported('software', d.claims)).toBe(false);
+    }
+    const twoCriteria = deriveClaims({
+      kind: 'software',
+      criteria: ['c0', 'c1'],
+      artifacts: [],
+      runner: [r(0)],
+      expectedChecks: 1,
+      adversarial: review('supported', []), // a finding for criterion 0 only
+    });
+    expect(twoCriteria.claims.map((c) => c.status)).toEqual(['verified', 'insufficient']);
+    expect(claimsSupported('software', twoCriteria.claims)).toBe(false);
     expect(
       deriveClaims({
         kind: 'software',
