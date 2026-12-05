@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import { ActionBroker, type SubmitOutcome } from '@jinxed/action-broker';
 import { FakeGitProvider, taskBranchName, type FakeDelivery } from '@jinxed/git-provider';
@@ -409,5 +409,83 @@ export async function mergeWithApproval(
     .post(url, { expectedHeadSha, approvalId }, { 'idempotency-key': key });
   return { first, final, approvalId };
 }
+
+/** issue → task → agent push + PR → WP-08 verification (COMPLETED) → CI + human approval (unless disabled). */
+export async function readyPr(
+  g: GitTestApi,
+  w: GitWorld,
+  o: {
+    title?: string;
+    changes?: Record<string, string>;
+    ci?: 'success' | 'failure' | 'in_progress' | false;
+    approval?: boolean;
+  } = {},
+) {
+  const { taskId, issueId } = await issueTask(g, w, o.title ?? `Issue ${randomUUID().slice(0, 8)}`);
+  const work = await agentWorks(g, w, taskId, o.changes ? { changes: o.changes } : {});
+  expect(await verify(g, w, taskId)).toBe('COMPLETED');
+  if (o.ci !== false) {
+    g.provider.simulateCheck(w.providerRepoId, work.headSha, 'ci/test', o.ci ?? 'success');
+  }
+  if (o.approval !== false) {
+    g.provider.simulateReview(w.providerRepoId, work.prNumber, 'octo-reviewer', 'APPROVED');
+  }
+  for (const r of await deliverWebhooks(g)) expect(r.status, JSON.stringify(r)).toBeLessThan(300);
+  return { ...work, issueId };
+}
+
+export async function eligibility(g: GitTestApi, w: GitWorld, pullRequestId: string, sha?: string) {
+  const r = await g.api
+    .as('alice')
+    .get(
+      `/api/v1/projects/${w.pid}/git/pull-requests/${pullRequestId}/merge-eligibility${sha ? `?expectedHeadSha=${sha}` : ''}`,
+    );
+  expect(r.statusCode, r.body).toBe(200);
+  return r.json().report as { eligible: boolean; reasons: string[] };
+}
+
+/**
+ * Signs a fake-provider delivery with the world's webhook secret (the PROVIDER side of the signature; used by the
+ * spoof/replay tests to forge deliveries that are correctly signed but stale, or signed with another secret).
+ */
+export async function signFake(
+  g: GitTestApi,
+  w: GitWorld,
+  body: Buffer,
+  o: { ts?: number; deliveryId?: string; event?: string; secretRef?: string } = {},
+) {
+  const ref = o.secretRef ?? w.hookRef;
+  const h = await g.api.secrets.resolve(ref, 'git.webhook.verify', {
+    organizationId: ACME,
+    projectId: w.pid,
+    principalId: ALICE,
+  });
+  const ts = o.ts ?? Math.floor(Date.now() / 1000);
+  try {
+    const sig = h.use('git.webhook.verify', (m) =>
+      createHmac('sha256', m)
+        .update(Buffer.concat([Buffer.from(`${ts}.`), body]))
+        .digest('hex'),
+    );
+    const id = o.deliveryId ?? `forged-${randomUUID()}`;
+    return {
+      deliveryId: id,
+      event: o.event ?? 'issues',
+      body,
+      headers: {
+        'content-type': 'application/json',
+        'x-jinxed-fake-delivery': id,
+        'x-jinxed-fake-event': o.event ?? 'issues',
+        'x-jinxed-fake-timestamp': String(ts),
+        'x-jinxed-fake-signature': `sha256=${sig}`,
+      },
+    } satisfies FakeDelivery;
+  } finally {
+    await g.api.secrets.revoke(h.handleId);
+  }
+}
+
+export const reasonsOf = (r: { json(): { error?: { details?: { reasonCodes?: string[] } } } }) =>
+  r.json().error?.details?.reasonCodes ?? [];
 
 export { SEED };
