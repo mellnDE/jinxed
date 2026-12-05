@@ -316,6 +316,27 @@ const scopeOf = (req: FastifyRequest, p: ProjectCtx): EngineScope => ({
   correlationId: req.id,
 });
 
+/**
+ * WP-08 review round 1 (MAJOR 4): reading a plan or a clarification question exposes the execution PLAN of the
+ * request's tree, so it is recorded (one event per distinct request, resource `task:<request id>`): a principal that
+ * read it can never become a blind reviewer of a task of that tree and is reported `sawExecutionPlan`
+ * (jinxed.principals_read_tree_plan_before, migration 0023).
+ */
+async function auditPlanReads(
+  req: FastifyRequest,
+  p: ProjectCtx,
+  action: 'orchestration.plan_read' | 'orchestration.question_read',
+  rows: readonly { request_task_id: string }[],
+): Promise<void> {
+  for (const requestTaskId of new Set(rows.map((r) => r.request_task_id))) {
+    await audit(scopeOf(req, p), {
+      action,
+      resourceId: `task:${requestTaskId}`,
+      decision: 'SUCCEEDED',
+    });
+  }
+}
+
 const DB_REFUSALS: Record<
   string,
   { code: 'CONFLICT' | 'FORBIDDEN' | 'NOT_FOUND'; reason: string }
@@ -435,6 +456,7 @@ export function orchestrationRuntimeRoutes(app: FastifyInstance, ctx: ApiContext
              AND ($3::uuid IS NULL OR p.request_task_id = $3) ORDER BY p.created_at DESC, p.id LIMIT 200`,
             [p.organizationId, p.project.id, req.query.requestTaskId ?? null],
           );
+          await auditPlanReads(req, p, 'orchestration.plan_read', rows.rows);
           return { items: rows.rows.map(toPlan) };
         },
       ),
@@ -462,6 +484,7 @@ export function orchestrationRuntimeRoutes(app: FastifyInstance, ctx: ApiContext
             [p.organizationId, p.project.id, req.params.planId],
           );
           if (!r.rows[0]) throw notFound();
+          await auditPlanReads(req, p, 'orchestration.plan_read', r.rows);
           return toPlan(r.rows[0]);
         },
       );
@@ -547,6 +570,7 @@ export function orchestrationRuntimeRoutes(app: FastifyInstance, ctx: ApiContext
            ORDER BY created_at DESC, id LIMIT 200`,
             [p.organizationId, p.project.id],
           );
+          await auditPlanReads(req, p, 'orchestration.question_read', rows.rows);
           return { items: rows.rows.map(toQuestion) };
         },
       ),
