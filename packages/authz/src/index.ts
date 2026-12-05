@@ -242,6 +242,27 @@ export const ACTION_MATRIX = {
     projectRoles: PROJECT_MANAGERS,
     blockedWhenReadOnly: true,
   },
+  // WP-10: Git repository registry, issues, pull requests, merges, releases (ADR-0024). Provider writes additionally
+  // pass the Action Broker (policy roles per action, external scope, approvals); the database re-checks the registry
+  // (owner/admin), merge intents (owner/admin/operator, human) and the SHA-bound merge gate (0025).
+  'project.git.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.git.manage': { scope: 'project', projectRoles: PROJECT_MANAGERS, blockedWhenReadOnly: true },
+  'project.git.write': { scope: 'project', projectRoles: PROJECT_WRITERS, blockedWhenReadOnly: true },
+  'project.git.review': {
+    scope: 'project',
+    projectRoles: [...PROJECT_WRITERS, 'reviewer'],
+    blockedWhenReadOnly: true,
+  },
+  'project.git.merge': {
+    scope: 'project',
+    projectRoles: ['project_owner', 'project_admin', 'operator'],
+    blockedWhenReadOnly: true,
+  },
+  'project.git.reconcile': {
+    scope: 'project',
+    projectRoles: ['project_owner', 'project_admin', 'operator'],
+    blockedWhenReadOnly: true,
+  },
   'organization.agents.read': { scope: 'org', orgRoles: ALL_ORG },
   'organization.agents.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
 } as const satisfies Record<string, Rule>;

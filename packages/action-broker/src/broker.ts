@@ -17,7 +17,7 @@ import {
 } from '@jinxed/policy-engine';
 import type { SecretBroker } from '@jinxed/secret-broker';
 import { budgetState, checkLease, type LeaseRef } from '@jinxed/task-engine';
-import { executorFor } from './executors';
+import { checkInjectedExecutors, executorFor, isExecutorRefusal, type Executor } from './executors';
 import { loadProjectPolicyState, type ProjectPolicyState } from './policy-context';
 
 /**
@@ -93,6 +93,8 @@ export type SubmitOutcome =
 export interface BrokerDeps {
   secrets: SecretBroker;
   now?: () => Date;
+  /** WP-10: provider executors for git./issue./pr./review./release. actions (never overrides a built-in). */
+  executors?: Readonly<Record<string, Executor>>;
 }
 
 export interface BrokerCall {
@@ -327,8 +329,10 @@ export async function lockKillSwitch(
 
 export class ActionBroker {
   readonly #now: () => Date;
+  readonly #injected: Readonly<Record<string, Executor>>;
   constructor(private readonly deps: BrokerDeps) {
     this.#now = deps.now ?? (() => new Date());
+    this.#injected = checkInjectedExecutors(deps.executors ?? {});
   }
 
   async submit(call: BrokerCall, input: SubmitInput): Promise<SubmitOutcome> {
@@ -426,7 +430,7 @@ export class ActionBroker {
     }
 
     // 5. Execute (internal/fake only) and record.
-    const executor = executorFor(req.action);
+    const executor = executorFor(req.action, this.#injected);
     if (!executor) {
       const decision = deny(second.decision.policyRevision, 'EXECUTOR_UNAVAILABLE');
       await this.#audit(call, req, 'DENY', decision.reasonCodes, decision.policyRevision);
@@ -448,6 +452,9 @@ export class ActionBroker {
         secrets: this.deps.secrets,
         taskId: req.taskId,
         attemptId: call.lease && call.lease.taskId === req.taskId ? call.lease.attemptId : null,
+        resourceVersion: req.resourceVersion ?? null,
+        principalKind: principal.kind,
+        correlationId: call.correlationId ?? null,
       });
       await q.query('RELEASE SAVEPOINT jx_executor');
     } catch (err) {
@@ -456,6 +463,21 @@ export class ActionBroker {
       // the denial is recorded like any other policy denial (fail closed, audited).
       if (err instanceof JinxedError && err.code === 'BUDGET_EXCEEDED') {
         const decision = deny(second.decision.policyRevision, 'BUDGET_EXCEEDED');
+        await this.#audit(call, req, 'DENY', decision.reasonCodes, decision.policyRevision);
+        return { status: 'denied', decision };
+      }
+      // WP-10: a precondition re-checked by the executor right before the side effect failed (merge gate, stale
+      // head, provider refusal): nothing was executed; recorded as an audited denial with the executor's reason.
+      if (isExecutorRefusal(err)) {
+        const extra = Array.isArray(err.details['reasons'])
+          ? (err.details['reasons'] as unknown[]).filter(
+              (x): x is string => typeof x === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(x),
+            )
+          : [];
+        const decision: PolicyDecision = {
+          ...deny(second.decision.policyRevision, err.reason),
+          reasonCodes: [...new Set([err.reason, ...extra])].slice(0, 20),
+        };
         await this.#audit(call, req, 'DENY', decision.reasonCodes, decision.policyRevision);
         return { status: 'denied', decision };
       }

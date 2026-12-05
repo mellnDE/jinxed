@@ -24,7 +24,35 @@ export interface ExecutorContext {
   /** WP-04: task + attempt of a task-bound action (attempt only with a valid lease of the caller). */
   taskId?: string | null;
   attemptId?: string | null;
+  /** WP-10: the resource version the request (and any approval) is bound to, e.g. the expected PR head SHA. */
+  resourceVersion?: string | null;
+  /** WP-10: principal kind and roles (executors re-check e.g. that only humans merge). */
+  principalKind?: string;
+  correlationId?: string | null;
 }
+
+/**
+ * WP-10: an executor's REFUSAL — a precondition re-checked right before the side effect no longer holds (merge gate,
+ * stale head, provider refused / unavailable). The broker rolls the executor back and records an audited DENY with
+ * this reason code (fail closed, like BUDGET_EXCEEDED); nothing was executed.
+ */
+export class ExecutorRefusal extends Error {
+  constructor(
+    readonly reason: string,
+    message = 'executor refused the action',
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = 'ExecutorRefusal';
+  }
+}
+export const isExecutorRefusal = (e: unknown): e is ExecutorRefusal => e instanceof ExecutorRefusal;
+
+/**
+ * WP-10: actions that a deployment may route to injected provider executors (BrokerDeps.executors). Built-in
+ * executors can never be replaced, and nothing outside these families can be injected.
+ */
+export const INJECTABLE_ACTION_RE = /^(git|issue|pr|review|release)\.[a-z_.]+$/;
 
 export interface Executor {
   readonly id: string;
@@ -173,5 +201,24 @@ export const EXECUTORS: Readonly<Record<string, Executor>> = Object.freeze({
   'fake.model.invoke': fakeModelInvoke,
 });
 
-export const executorFor = (action: string): Executor | undefined =>
-  Object.hasOwn(EXECUTORS, action) ? EXECUTORS[action] : undefined;
+export const executorFor = (
+  action: string,
+  injected: Readonly<Record<string, Executor>> = {},
+): Executor | undefined =>
+  Object.hasOwn(EXECUTORS, action)
+    ? EXECUTORS[action]
+    : INJECTABLE_ACTION_RE.test(action) && Object.hasOwn(injected, action)
+      ? injected[action]
+      : undefined;
+
+/** Validates an injected executor map (constructor of the broker): fail fast on overrides / foreign actions. */
+export function checkInjectedExecutors(
+  m: Readonly<Record<string, Executor>>,
+): Readonly<Record<string, Executor>> {
+  for (const k of Object.keys(m)) {
+    if (Object.hasOwn(EXECUTORS, k) || !INJECTABLE_ACTION_RE.test(k)) {
+      throw new Error(`executor for ${k} cannot be injected`);
+    }
+  }
+  return Object.freeze({ ...m });
+}

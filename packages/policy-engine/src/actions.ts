@@ -103,6 +103,8 @@ export const ACTION_REGISTRY: Readonly<Record<string, ActionSpec>> = Object.free
   }),
   'issue.create': spec('issue_write', { external: true, maxClassification: 'internal' }),
   'issue.update': spec('issue_write', { external: true, maxClassification: 'internal' }),
+  /** WP-10: comment on an issue (same matrix row as issue writes). */
+  'issue.comment': spec('issue_write', { external: true, maxClassification: 'internal' }),
   'pr.create': spec('pr_write', {
     external: true,
     baseRisk: 'medium',
@@ -113,6 +115,8 @@ export const ACTION_REGISTRY: Readonly<Record<string, ActionSpec>> = Object.free
     baseRisk: 'medium',
     maxClassification: 'confidential',
   }),
+  /** WP-10: comment on a pull request (PR write). */
+  'pr.comment': spec('pr_write', { external: true, maxClassification: 'internal' }),
   'review.publish': spec('review_publish', { external: true, maxClassification: 'internal' }),
   'pr.merge': spec('merge', {
     external: true,
