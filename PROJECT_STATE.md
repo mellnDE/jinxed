@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-05 (WP-10 review round 1 REQUEST_CHANGES fixed — migration 0027; awaiting round 2).
+Last updated: 2026-12-05 (WP-10 VERIFIED for G10a — review APPROVE round 2; G10b BLOCKED; next WP-09).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -27,12 +27,16 @@ Last updated: 2026-12-05 (WP-10 review round 1 REQUEST_CHANGES fixed — migrati
 | WP-07 Orchestrator/delegation  | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
 | WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
-| WP-10 Git provider/issues/PRs  | REVIEW; G10b BLOCKED           | round 1 fixed (0027); G10a PASS (fake); migrations 0025–0027, ADR-0024; GitHub unverified       |
+| WP-10 Git provider/issues/PRs  | VERIFIED (G10a); G10b BLOCKED  | review APPROVE (2 rounds); ci:check exit 0 at aadfb62; migrations 0025–0027, ADR-0024           |
 | WP-09, WP-11 … WP-14           | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-10 → REVIEW (independent review pending). Commits 69cf9dd.. on `claude/lucid-mayer-7f91if` (not pushed).
+- WP-10 VERIFIED for G10a (review APPROVE, round 2; all commits pushed through e577748; dev DB `jinxed` migrated
+  through 0027). G10b BLOCKED (runbook `docs/runbooks/live-git-g10b.md`). Accepted minors with owners:
+  docs/implementation-status.md › WP-10 "Review round 2" — notably: verify the merge result / require base up to
+  date before any real merge (G10b), GitHub readTree symlinks/submodules + per-blob calls (G10b), runner file mode (WP-12).
+- History: WP-10 implementation commits 69cf9dd..a8a3cb3.
   Migrations 0025 (registry, pushes, mirrors, merge attempts, webhook receipts, links, releases, guards, verification
   head-SHA binding) + 0026 (guard fixes; executor constraint `git.provider.*`) — 0025 is committed: fix forward only.
   Packages `@jinxed/git-provider`, `@jinxed/pull-request-manager`, `@jinxed/software-lifecycle`; broker executor
@@ -174,5 +178,5 @@ Last updated: 2026-12-05 (WP-10 review round 1 REQUEST_CHANGES fixed — migrati
 
 ## Next steps (in order)
 
-1. Independent review round 2 of WP-10 (G10a); then WP-09 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. WP-09 (UI) → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.

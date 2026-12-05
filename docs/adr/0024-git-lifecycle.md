@@ -146,3 +146,11 @@ operator-approved GitHub installation, so every end-to-end proof has to run agai
   but not proven constant-time end to end, and the audit coalescing window is per process; T-018 (webhook replay) is
   mitigated by signature + body/delivery dedup + payload-never-trusted, not by a signed timestamp on GitHub; reviewer
   permissions are read at mirror time (a later downgrade counts after the next reconcile).
+
+## Accepted gaps — review round 2 (APPROVE)
+
+- The merge result is not verified: a base branch that moved after verification does not block the gate. Before
+  any real merge (G10b) require "branch up to date" (`behindBy == 0`) or verify the combined tree.
+- GitHub `readTree` skips symlinks/submodules/unsafe paths without marking truncation, and reads one blob per call
+  (G10b).
+- The trusted runner writes candidate files as 0644, dropping the executable bit covered by the digest (WP-12).
