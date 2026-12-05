@@ -286,8 +286,10 @@ describe('G08: a pending blind reviewer sees nothing of its subject, on every re
 
     // adversarial review after the lock: an independent worker reads the candidate artifacts (audited) and the Co
     // arbitrates — the human blind report was the locked one
-    const [rev] = await startReviewers(env, P, { count: 1 });
-    const t = await settleVerification(env, S.id, [rev!]);
+    // (startReviewers also enrolls the project's Co-Orchestrator worker: arbitration is leased to it only)
+    const revs = await startReviewers(env, P, { count: 1 });
+    const rev = revs[0];
+    const t = await settleVerification(env, S.id, revs);
     expect(t.state).toBe('COMPLETED');
     const reads = await adminQuery<{ resource_id: string }>(
       env.api.db,
@@ -335,6 +337,63 @@ describe('G08: a pending blind reviewer sees nothing of its subject, on every re
       detail: 'test cleanup',
       usage: null,
     });
+  }, 120_000);
+});
+
+describe('WP-08 review round 1 (MAJOR 4): reading the plan of a tree contaminates a blind reviewer', () => {
+  it('a member who read the orchestration plan / questions of the tree is refused as its human blind reviewer', async () => {
+    const S = await subject('fake-scenario:success plan reader subject');
+    const control = await subject('fake-scenario:success plan reader control');
+    // the request's plan + one clarification question (admin fixture, as the Primary would have written them)
+    const c0 = new pg.Client({ connectionString: env.api.db.adminUrl });
+    await c0.connect();
+    try {
+      await c0.query('BEGIN');
+      await c0.query(`SET LOCAL session_replication_role = 'replica'`);
+      const plan = await c0.query<{ id: string }>(
+        `INSERT INTO jinxed.orchestration_plans (organization_id, project_id, request_task_id, round,
+           source_attempt_id, primary_instance_id, primary_session_id, profile_revision, kind, status,
+           proposal_digest, created_by)
+         SELECT organization_id, project_id, id, 1, $2, $3, $4, 1, 'questions', 'NEEDS_INPUT', repeat('a', 64), $5
+           FROM jinxed.tasks WHERE id = $1 RETURNING id`,
+        [S.id, randomUUID(), randomUUID(), randomUUID(), SEED.users.alice.id],
+      );
+      await c0.query(
+        `INSERT INTO jinxed.orchestration_questions (organization_id, project_id, plan_id, request_task_id, key, text)
+         SELECT organization_id, project_id, $2, id, 'q1', 'which output format?' FROM jinxed.tasks WHERE id = $1`,
+        [S.id, plan.rows[0]!.id],
+      );
+      await c0.query('COMMIT');
+    } finally {
+      await c0.end();
+    }
+    // arno reads the plan list of the request (audited: orchestration.plan_read, resource task:<request>)
+    const plans = await env.api
+      .as('arno')
+      .get(`/api/v1/projects/${P}/orchestration/plans?requestTaskId=${S.id}`);
+    expect(plans.statusCode, plans.body).toBe(200);
+    expect(plans.json().items).toHaveLength(1);
+    // alice reads the clarification questions (audited: orchestration.question_read)
+    const qs = await env.api.as('alice').get(`/api/v1/projects/${P}/orchestration/questions`);
+    expect(qs.statusCode, qs.body).toBe(200);
+    const audited = await adminQuery<{ actor_id: string; action: string }>(
+      env.api.db,
+      `SELECT actor_id, action FROM jinxed.audit_events
+        WHERE project_id = $1 AND resource_id = $2 AND action LIKE 'orchestration.%_read' ORDER BY action`,
+      [P, `task:${S.id}`],
+    );
+    expect(audited).toEqual([
+      { actor_id: SEED.users.arno.id, action: 'orchestration.plan_read' },
+      { actor_id: SEED.users.alice.id, action: 'orchestration.question_read' },
+    ]);
+    // both are refused as blind reviewers of that tree …
+    for (const who of [ARNO, SEED.users.alice.id]) {
+      const r = await assign(S.run.id, who);
+      expect(r.statusCode, r.body).toBe(409);
+      expect(r.json().error.details).toEqual({ reason: 'REVIEWER_CONTAMINATED' });
+    }
+    // … but remain eligible for a tree whose plan they never read (control)
+    expect((await assign(control.run.id, ARNO)).statusCode).toBe(201);
   }, 120_000);
 });
 

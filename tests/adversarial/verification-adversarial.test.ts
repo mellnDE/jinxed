@@ -22,7 +22,14 @@ import {
   newTask,
   setBudget,
 } from '../support/tasks';
-import { driveVerification, executeWithOutput, fakeProposal } from '../support/verification';
+import {
+  coAgentFor,
+  driveVerification,
+  driveVerificationAll,
+  executeWithOutput,
+  fakeProposal,
+  type ReviewerBehaviour,
+} from '../support/verification';
 
 // WP-08 adversarial suite: the executor (or anyone short of the trusted platform path) tries to influence, forge,
 // replay or self-approve a verification. Engine path with in-process FAKE reviewers (tests/support/verification.ts);
@@ -472,7 +479,7 @@ describe('WP-08 adversarial: forged test results and a tampered baseline', () =>
   const CHECK = Buffer.from('process.exit(0);\n');
 
   /** software subject with a protected baseline, driven until the run waits for the trusted runner */
-  async function softwareRun() {
+  async function softwareRun(behaviour: ReviewerBehaviour = {}) {
     const pid = await project();
     await inScope(pool, ALICE, pid, (s) =>
       s.q.query(
@@ -496,13 +503,14 @@ describe('WP-08 adversarial: forged test results and a tampered baseline', () =>
     const rC = await createAgent(api.db, 'adv');
     const S = await executed(pid, exec, 'software output', { kind: 'software' });
     await driveVerification(api, engine, pid, S.id, [rB, rC], {
+      behaviour,
       until: () => false,
       maxSteps: 3,
     });
     const run = await runOf(S.id);
     expect(run).toMatchObject({ status: 'OPEN', bundle_hash: null });
     expect(run.test_baseline_hash).toMatch(/^[0-9a-f]{64}$/);
-    return { pid, exec, S, run };
+    return { pid, exec, rB, rC, S, run };
   }
 
   const report = (run: Awaited<ReturnType<typeof runOf>>, over: Record<string, unknown> = {}) => ({
@@ -739,4 +747,222 @@ describe('WP-08 adversarial: forged test results and a tampered baseline', () =>
     expect(after).toMatchObject({ status: 'BLOCKED', outcome: 'BLOCKED' });
     expect(after.reason_codes).toEqual(expect.arrayContaining(['BASELINE_TAMPERED']));
   }, 120_000);
+
+  it('review round 1 (MAJOR 3): passing checks never verify a criterion the adversarial review does not support', async () => {
+    const cases: ReviewerBehaviour[] = [
+      { adversarial: 'insufficient' },
+      { adversarialCriteria: [0] },
+    ];
+    for (const behaviour of cases) {
+      const { pid, S, run, rB, rC } = await softwareRun(behaviour);
+      // every baseline check PASSED on the exact candidate (the trusted runner's bound report)
+      await insertReport(pid, RUNNER_PRINCIPAL_ID, run.id, report(run), 'runner');
+      // the bundle is built; the arbiter waits (no Co worker yet)
+      await driveVerification(api, engine, pid, S.id, [rB, rC], {
+        behaviour,
+        co: false,
+        until: () => false,
+        maxSteps: 3,
+      });
+      const built = await adminQuery<{ gates_passed: boolean | null }>(
+        api.db,
+        'SELECT gates_passed FROM jinxed.verification_runs WHERE id = $1',
+        [run.id],
+      );
+      expect(built).toEqual([{ gates_passed: false }]);
+      const claims = await adminQuery<{ criterion: number; status: string }>(
+        api.db,
+        'SELECT criterion, status FROM jinxed.claims WHERE run_id = $1 ORDER BY criterion',
+        [run.id],
+      );
+      // an `insufficient` finding, or no finding for the criterion: insufficient — never verified by green checks
+      expect(claims).toEqual(
+        behaviour.adversarial === 'insufficient'
+          ? [
+              { criterion: 0, status: 'insufficient' },
+              { criterion: 1, status: 'insufficient' },
+            ]
+          : [
+              { criterion: 0, status: 'verified' },
+              { criterion: 1, status: 'insufficient' },
+            ],
+      );
+      // the DB refuses a `verified` claim without the criterion's `supported` finding, runner evidence or not
+      const ev = await adminQuery<{ id: string }>(
+        api.db,
+        'SELECT id FROM jinxed.evidence WHERE run_id = $1 AND runner_report_id IS NOT NULL',
+        [run.id],
+      );
+      expect(ev).toHaveLength(1);
+      const forged = await refused(
+        asSystem(pool, pid, (s) =>
+          s.q.query(
+            `INSERT INTO jinxed.claims (organization_id, project_id, run_id, candidate_digest, criterion, statement,
+               claim_type, source, status, evidence_ids, created_by)
+             VALUES ($1, $2, $3, $4, 1, 'forged', 'acceptance_criterion', 'forged', 'verified', $5::uuid[], $6)`,
+            [ACME, pid, run.id, run.candidate_digest, [ev[0]!.id], SYSTEM_PRINCIPAL_ID],
+          ),
+        ),
+      );
+      expect(forged.code).toBe('JX409');
+      expect(forged.message).toMatch(/supported adversarial finding/);
+      // even a Co arbiter that accepts everything never makes this candidate ACCEPTED
+      await driveVerification(api, engine, pid, S.id, [rB, rC], {
+        behaviour: { ...behaviour, arbiter: 'ACCEPT' },
+        until: () => false,
+        maxSteps: 3,
+      });
+      const after = await runOf(S.id, 1);
+      expect(after.outcome).not.toBe('ACCEPTED');
+      expect(
+        (
+          await adminQuery<{ state: string }>(
+            api.db,
+            'SELECT state FROM jinxed.tasks WHERE id = $1',
+            [S.id],
+          )
+        )[0]!.state,
+      ).not.toBe('COMPLETED');
+    }
+  }, 240_000);
+});
+
+const lease = (who: string, pid: string, taskId: string) =>
+  inScope(pool, who, pid, (s) => engine.acquire(s, { ttlSeconds: 60, taskId }));
+/** jinxed.principal_zone_conflict as the DB evaluates it inside a scoped system transaction (definer RLS applies). */
+const conflict = async (pid: string, who: string, subject: string, zone: string) => {
+  const c = new pg.Client({ connectionString: api.db.adminUrl });
+  await c.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(
+      `SELECT set_config('jinxed.principal_id', $1, true), set_config('jinxed.org_id', $2, true),
+              set_config('jinxed.project_ids', $3, true)`,
+      [SYSTEM_PRINCIPAL_ID, ACME, pid],
+    );
+    const r = await c.query<{ c: boolean }>(
+      'SELECT jinxed.principal_zone_conflict($1, $2, $3, $4, $5) AS c',
+      [ACME, pid, who, subject, zone],
+    );
+    await c.query('COMMIT');
+    return r.rows[0]!.c;
+  } finally {
+    await c.end();
+  }
+};
+
+describe('WP-08 review round 1: zone exclusivity covers the execution tree; only the Co worker arbitrates', () => {
+  it('BLOCKER 1: the executor of a child never reviews / arbitrates its parent, the parent executor never the child', async () => {
+    const pid = await project();
+    const X = await createAgent(api.db, 'child-exec');
+    const Y = await createAgent(api.db, 'parent-exec');
+    const R1 = await createAgent(api.db, 'r1');
+    const R2 = await createAgent(api.db, 'r2');
+    // a reviewer of the child saw the parent's plan (the child's brief IS the parent's decomposition), so the parent
+    // needs reviewers that never verified the child: four independent reviewers for this two-level tree
+    const R3 = await createAgent(api.db, 'r3');
+    const R4 = await createAgent(api.db, 'r4');
+    const P = await inScope(pool, ALICE, pid, (s) =>
+      engine.createTask(s, newTask('parent P', { budget: { tokens: 3000, costMicros: 0 } })),
+    );
+    const C = await inScope(pool, ALICE, pid, (s) => engine.delegate(s, P.id, newTask('child C')));
+    await asSystem(pool, pid, (s) => engine.tick(s));
+    // X executes the child, Y the parent (Y stands for any principal with work in the tree, e.g. the Primary)
+    await executeWithOutput(api, engine, X, pid, (await lease(X, pid, C.id))!);
+    await executeWithOutput(api, engine, Y, pid, (await lease(Y, pid, P.id))!);
+    const svc = new VerificationService({ engine });
+    await asSystem(pool, pid, (s) => svc.tickProject(s));
+    await asSystem(pool, pid, (s) => engine.tick(s));
+    for (const [who, subject] of [
+      [X, P.id],
+      [Y, C.id],
+    ] as const) {
+      // the exact repro: the blind review of the other task of the tree is never leased to them
+      const blind = (await vtask((await runOf(subject)).id, 'blind_reviewer'))!;
+      expect(await lease(who, pid, blind.id)).toBeNull();
+      for (const zone of ['B_BLIND', 'C_ADVERSARIAL', 'D_ARBITRATION']) {
+        expect(await conflict(pid, who, subject, zone), `${zone} ${subject}`).toBe(true);
+      }
+    }
+    // X and Y are offered FIRST for every verification task of the tree: neither ever gets one; the independent
+    // reviewers and the project's Co worker complete both
+    const end = await driveVerificationAll(api, engine, pid, [C.id, P.id], [X, Y, R1, R2, R3, R4], {
+      until: (st) => st === 'COMPLETED',
+      maxSteps: 30,
+    });
+    expect(end).toEqual(['COMPLETED', 'COMPLETED']);
+    const held = await adminQuery<{ n: number }>(
+      api.db,
+      `SELECT count(*)::int AS n FROM jinxed.task_attempts a JOIN jinxed.tasks t ON t.id = a.task_id
+        WHERE t.verification_subject_id = ANY ($1::uuid[]) AND a.holder_id = ANY ($2::uuid[])`,
+      [
+        [P.id, C.id],
+        [X, Y],
+      ],
+    );
+    expect(held[0]!.n).toBe(0);
+  }, 180_000);
+
+  it('MAJOR 2: the adversarial reviewer never arbitrates; arbitration only on the Co worker, which takes nothing else', async () => {
+    const pid = await project();
+    const exec = await createAgent(api.db, 'exec');
+    const rB = await createAgent(api.db, 'blind');
+    const rC = await createAgent(api.db, 'adv');
+    const S = await executed(pid, exec);
+    // blind + adversarial reviews submitted, bundle built; no Co worker yet, so the arbitration task waits
+    await driveVerification(api, engine, pid, S.id, [rB, rC], {
+      co: false,
+      until: () => false,
+      maxSteps: 4,
+    });
+    const run = await runOf(S.id);
+    expect(run.bundle_hash).toMatch(/^[0-9a-f]{64}$/);
+    const arb = (await vtask(run.id, 'arbiter'))!;
+    const adv = await adminQuery<{ holder_id: string }>(
+      api.db,
+      `SELECT a.holder_id FROM jinxed.task_attempts a JOIN jinxed.tasks t ON t.id = a.task_id
+        WHERE t.verification_run_id = $1 AND t.verification_role = 'adversarial_reviewer'`,
+      [run.id],
+    );
+    expect(adv.map((a) => a.holder_id)).toEqual([rC]);
+    // the C holder (and the blind reviewer, and the executor) can never lease the arbitration
+    for (const who of [rC, rB, exec]) expect(await lease(who, pid, arb.id)).toBeNull();
+    // independent of the Co-only routing, the C holder is in zone conflict for D (and the arbiter for C)
+    expect(await conflict(pid, rC, S.id, 'D_ARBITRATION')).toBe(true);
+    // a Co worker takes no ordinary work (it never executes or reviews)
+    const co = await coAgentFor(api, pid);
+    const ordinary = await inScope(pool, ALICE, pid, (s) =>
+      engine.createTask(s, newTask('ordinary work')),
+    );
+    await asSystem(pool, pid, (s) => engine.tick(s));
+    expect(await lease(co, pid, ordinary.id)).toBeNull();
+    // an arbitration attempt that is not held by a Co worker (here: the system principal) never records a Co decision
+    const sys = (await asSystem(pool, pid, (s) =>
+      engine.acquire(s, { ttlSeconds: 60, taskId: arb.id }),
+    ))!;
+    const forged = await refused(
+      asSystem(pool, pid, (s) =>
+        s.q.query(
+          `INSERT INTO jinxed.arbitration_decisions (organization_id, project_id, run_id, source, decision,
+             bundle_hash, candidate_digest, input_hash, criteria_hash, policy_revision, task_id, attempt_id,
+             decided_by)
+           VALUES ($1, $2, $3, 'co', 'ACCEPT', $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            ACME,
+            pid,
+            run.id,
+            run.bundle_hash,
+            run.candidate_digest,
+            run.input_hash,
+            run.criteria_hash,
+            run.policy_revision,
+            arb.id,
+            sys.attemptId,
+            SYSTEM_PRINCIPAL_ID,
+          ],
+        ),
+      ),
+    );
+    expect(forged).toMatchObject({ code: 'JX409', message: 'ARBITER_NOT_INDEPENDENT' });
+  }, 180_000);
 });
