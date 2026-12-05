@@ -18,7 +18,7 @@
     "lint": "eslint . --max-warnings=0 && depcruise apps packages --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @jinxed/web typecheck",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/e2e/tsconfig.json --noEmit && pnpm --filter @jinxed/web typecheck",
     "build": "pnpm -r --filter './apps/*' build",
     "test:unit": "vitest run --project unit --outputFile.junit=artifacts/test-reports/junit-unit.xml",
     "test:integration": "vitest run --project integration --outputFile.junit=artifacts/test-reports/junit-integration.xml",
@@ -43,8 +43,11 @@
     "audit:checkpoint": "JINXED_PROFILE=${JINXED_PROFILE:-development} tsx packages/audit/src/cli/checkpoint.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
     "@eslint/js": "9.39.5",
+    "@playwright/test": "1.63.0",
     "@types/node": "22.20.7",
+    "@types/pg": "8.15.6",
     "dependency-cruiser": "16.10.4",
     "esbuild": "0.25.12",
     "eslint": "9.39.5",
@@ -52,7 +55,6 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "3.2.7",
-    "@types/pg": "8.15.6"
+    "vitest": "3.2.7"
   }
 }
