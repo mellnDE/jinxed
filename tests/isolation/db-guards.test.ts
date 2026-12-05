@@ -376,3 +376,64 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
     expect(r.statusCode).toBe(200);
   });
 });
+
+describe('WP-09 review round 2 (F1): every task-linked table carries a RESTRICTIVE blind read policy', () => {
+  // Columns that tie a row to a task (directly or through an attempt, session, verification run, action request or
+  // pull request). A new table with one of them and no RESTRICTIVE SELECT policy for the runtime role fails here.
+  const LINK_COLUMNS = [
+    'task_id',
+    'attempt_id',
+    'run_id',
+    'session_id',
+    'subject_task_id',
+    'request_task_id',
+    'verification_run_id',
+    'action_request_id',
+    'pull_request_id',
+  ];
+  // Justified exemptions (anything else must have a blind policy).
+  const EXEMPT: Record<string, string> = {
+    orchestration_work:
+      'scheduler bookkeeping (failure counter, timestamps; no content) readable by the system principal only',
+  };
+
+  it('no task-linked table in schema jinxed lacks a RESTRICTIVE SELECT policy for jinxed_app', async () => {
+    const c = new pg.Client({ connectionString: api.db.adminUrl });
+    await c.connect();
+    try {
+      const rows = (
+        await c.query<{ table_name: string; cols: string[]; restrictive: boolean }>(
+          `SELECT c.table_name, array_agg(c.column_name::text ORDER BY c.column_name) AS cols,
+                  EXISTS (SELECT 1 FROM pg_policies p
+                           WHERE p.schemaname = 'jinxed' AND p.tablename = c.table_name
+                             AND p.permissive = 'RESTRICTIVE' AND p.cmd IN ('SELECT', 'ALL')
+                             AND 'jinxed_app' = ANY (p.roles)) AS restrictive
+             FROM information_schema.columns c
+             JOIN information_schema.tables t ON t.table_schema = c.table_schema
+                                             AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+            WHERE c.table_schema = 'jinxed' AND c.column_name = ANY ($1::text[])
+            GROUP BY c.table_name ORDER BY c.table_name`,
+          [LINK_COLUMNS],
+        )
+      ).rows;
+      expect(rows.length).toBeGreaterThan(30);
+      const missing = rows
+        .filter((r) => !r.restrictive && !(r.table_name in EXEMPT))
+        .map((r) => `${r.table_name} (${r.cols.join(', ')})`);
+      expect(missing).toEqual([]);
+      // the exemptions are real tables and still have no read path for non-system principals
+      const exempt = rows.filter((r) => r.table_name in EXEMPT);
+      expect(exempt.map((r) => r.table_name)).toEqual(['orchestration_work']);
+      const reads = (
+        await c.query<{ qual: string }>(
+          `SELECT qual FROM pg_policies WHERE schemaname = 'jinxed' AND tablename = 'orchestration_work'
+             AND cmd = 'SELECT' AND 'jinxed_app' = ANY (roles)`,
+        )
+      ).rows;
+      expect(reads.length).toBeGreaterThan(0);
+      for (const r of reads) expect(r.qual).toContain('caller_is_system()');
+    } finally {
+      await c.end();
+    }
+  });
+});

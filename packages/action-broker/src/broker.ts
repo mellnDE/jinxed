@@ -206,8 +206,11 @@ export const APPROVAL_COLUMNS = `id, action, resource_id, resource_version, payl
   obligations, reason_codes, requested_by, status, expires_at, decided_by, decided_at, version, created_at,
   payload_preview`;
 
-/** Largest canonical payload stored as an approval preview (the DB also bounds the column). */
-const MAX_PREVIEW_BYTES = 4096;
+/**
+ * Largest canonical payload stored as an approval preview. The column bound (migration 0030) is twice this, which
+ * covers the jsonb encoding overhead. A governance payload above it is refused (never approved on the hash alone).
+ */
+export const MAX_PREVIEW_BYTES = 65_536;
 
 export function toApprovalView(r: ApprovalRow, now: Date): ApprovalView {
   // `expired` is derived: an undecided/approved approval past expires_at is reported (and treated) as expired.
@@ -314,12 +317,9 @@ export function toActionRequest(call: BrokerCall, input: SubmitInput): ActionReq
   };
 }
 
-/** The preview stored with a governance approval: the exact payload, if it is small enough (else none). */
+/** The preview stored with a governance approval: the exact payload (size checked on submit). */
 function previewOf(input: SubmitInput): Record<string, unknown> | null {
-  if (!input.previewPayload) return null;
-  return Buffer.byteLength(canonicalJson(input.payload)) <= MAX_PREVIEW_BYTES
-    ? input.payload
-    : null;
+  return input.previewPayload ? input.payload : null;
 }
 
 /** Pure evaluation against the persisted state (used by submit and by the simulate endpoint). */
@@ -536,6 +536,16 @@ export class ActionBroker {
   ): Promise<SubmitOutcome> {
     if (!IDEMPOTENCY_KEY_RE.test(input.idempotencyKey)) {
       throw new JinxedError('VALIDATION_ERROR', 'invalid idempotency key');
+    }
+    // WP-09 review round 2 (m2): an approver must see the governance payload it approves, never the hash alone.
+    if (
+      input.previewPayload &&
+      Buffer.byteLength(canonicalJson(input.payload)) > MAX_PREVIEW_BYTES
+    ) {
+      throw new JinxedError('VALIDATION_ERROR', 'governance payload too large to review', {
+        reason: 'PAYLOAD_TOO_LARGE_FOR_REVIEW',
+        maxBytes: MAX_PREVIEW_BYTES,
+      });
     }
     const { q, organizationId, projectId, principal } = call;
     const req = { ...toActionRequest(call, input), riskClass: 'critical' as const };

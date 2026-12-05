@@ -31,7 +31,8 @@ const GOAL = 'fake-scenario:success wp09 blind read-model subject';
 beforeAll(async () => {
   env = await createWorkerTestEnv();
   P = await projectWithBudget(env, 'WP09 blind read models');
-  await addMember(env.api, P, 'vera', ['viewer']);
+  // reviewer: may decide approvals in general (WP-09 review round 2 m1 checks the blind refusal in the DB)
+  await addMember(env.api, P, 'vera', ['viewer', 'reviewer']);
   exec = await startWorker(env, await issueToken(env, P), { name: 'wp09-blind-exec' });
 }, 120_000);
 afterAll(async () => {
@@ -278,6 +279,53 @@ describe('WP-09 read models: a pending blind reviewer sees nothing of its subjec
       clean(a.body);
     }
     expect((await alice.get(`/api/v1/global/activity?projectId=${P}`)).body).toContain(S);
+
+    // ---- m1 (round 2): deciding it is refused exactly like a missing approval (approval_decide re-checks the
+    // blind lock in the DB; the API's authz alone would let a reviewer through)
+    const approvalId = (
+      await adminQuery<{ id: string; version: number }>(
+        env.api.db,
+        'SELECT id, version FROM jinxed.approvals WHERE action_request_id = $1',
+        [requestId],
+      )
+    )[0]!;
+    const decide = async (id: string) => {
+      const r = await vera.post(
+        `/api/v1/projects/${P}/approvals/${id}/approve`,
+        { note: 'blind reviewer tries' },
+        {
+          'if-match': `"${approvalId.version}"`,
+          'idempotency-key': `blind-decide-${randomUUID()}`,
+        },
+      );
+      const b = r.json() as { error: Record<string, unknown> };
+      delete b.error.requestId;
+      return { status: r.statusCode, b };
+    };
+    // directly at the definer (runtime role, vera's scope): refused as not found, never a role error
+    await expect(
+      scoped(VERA, (q) =>
+        q.query('SELECT jinxed.approval_decide($1, $2, $3, true, $4, $5)', [
+          ORG,
+          P,
+          approvalId.id,
+          approvalId.version,
+          'blind reviewer tries',
+        ]),
+      ),
+    ).rejects.toMatchObject({ code: 'JX404' });
+    const mine = await decide(approvalId.id);
+    expect(mine.status).toBe(404);
+    expect(mine).toEqual(await decide(randomUUID()));
+    expect(
+      (
+        await adminQuery<{ status: string }>(
+          env.api.db,
+          'SELECT status FROM jinxed.approvals WHERE id = $1',
+          [approvalId.id],
+        )
+      )[0]!.status,
+    ).toBe('requested');
 
     // ---- approvals API: the pending approval of the subject's action is not listed
     const ap = await vera.get(`/api/v1/projects/${P}/approvals`);

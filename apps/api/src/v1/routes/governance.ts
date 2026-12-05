@@ -276,7 +276,7 @@ export function governanceRoutes(app: FastifyInstance, ctx: ApiContext): void {
               payload: { level, target: target ?? null, name, document },
               idempotencyKey: key,
               approvalId: approvalId ?? null,
-              // M1 (WP-09 review): a policy document carries no secrets; the approver sees it (if small enough)
+              // M1 (WP-09 review): a policy document carries no secrets; the approver sees it (a payload too large to review is refused by the broker)
               previewPayload: true,
             },
             async () => apply(),

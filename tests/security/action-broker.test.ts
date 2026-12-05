@@ -885,6 +885,37 @@ describe('WP-09 review M1: approval payload preview', () => {
     expect(g.json().payloadPreview).toBeNull();
   });
 
+  it('round 2 m2: a large policy document is previewed whole; one too large to review is refused', async () => {
+    const Q = await activeProject(api, 'wp09-preview-large', 'alice');
+    const doc = (rules: number) => ({
+      schemaVersion: 1,
+      rules: Array.from({ length: rules }, (_, i) => ({
+        id: `allow-${i}`,
+        effect: 'ALLOW',
+        actions: Array.from({ length: 50 }, (_, j) => `fake.${'w'.repeat(60)}_${i}_${j}`),
+        reasonCode: 'LOCAL_ALLOW',
+      })),
+    });
+    const medium = { level: 'project', name: 'allow-medium', document: doc(4) }; // ~ 14 KiB (> the old 4 KiB)
+    const r = await api
+      .as('alice')
+      .post(`/api/v1/projects/${Q}/policy/bindings`, medium, { 'idempotency-key': newKey() });
+    expect(r.statusCode, r.body).toBe(202);
+    expect(Buffer.byteLength(JSON.stringify(medium))).toBeGreaterThan(8192);
+    expect(r.json().approval.payloadPreview).toEqual({ ...medium, target: null });
+    const large = { level: 'project', name: 'allow-large', document: doc(24) }; // ~ 85 KiB
+    const refused = await api
+      .as('alice')
+      .post(`/api/v1/projects/${Q}/policy/bindings`, large, { 'idempotency-key': newKey() });
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().error.details).toMatchObject({ reason: 'PAYLOAD_TOO_LARGE_FOR_REVIEW' });
+    const pending = await admin.query<{ c: number }>(
+      `SELECT count(*)::int AS c FROM jinxed.approvals WHERE project_id = $1 AND payload_preview IS NULL`,
+      [Q],
+    );
+    expect(pending.rows[0]!.c).toBe(0); // no governance approval ever stands on the hash alone
+  });
+
   it('non-governance approvals carry no preview (agent payloads are never displayed)', async () => {
     const rows = await admin.query<{ c: number }>(
       `SELECT count(*)::int AS c FROM jinxed.approvals WHERE action NOT IN ('autonomy.modify', 'policy.modify')
