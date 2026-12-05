@@ -4,23 +4,23 @@ This file reports verified state only. It is not a second specification. Evidenc
 commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE`, plus
 `BLOCKED`, `FAILED`, `CANCELLED`.
 
-| WP    | Title                                      | Status                                               | Gate                 | Evidence / notes                                                                                 |
-| ----- | ------------------------------------------ | ---------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
-| WP-00 | Bootstrap                                  | VERIFIED                                             | G00 ✔                | see “WP-00 evidence”                                                                             |
-| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED)                         | G01 ✔                | see “WP-01 evidence”                                                                             |
-| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                                             | G02 ✔                | see “WP-02 evidence”                                                                             |
-| WP-03 | Security foundation                        | VERIFIED                                             | G03 passed           | see “WP-03 evidence”; review APPROVE (round 2)                                                   |
-| WP-04 | Durable task engine, bus, budget           | VERIFIED                                             | G04 passed           | review APPROVE (round 3); see “WP-04 evidence”                                                   |
-| WP-05 | Worker runtime + FakeHarness               | VERIFIED                                             | G05 passed           | review APPROVE (round 3); see “WP-05 evidence”                                                   |
-| WP-06 | Native harnesses                           | NON-LIVE VERIFIED; G06 BLOCKED (missing credentials) | G06 (BLOCKED)        | review APPROVE (round 2) for adapters + mock contract suite; live not run                        |
-| WP-07 | Project orchestrator & delegation          | VERIFIED                                             | G07 passed           | review APPROVE (round 2); see “WP-07 evidence”                                                   |
-| WP-08 | Verification, evidence, arbitration        | REVIEW                                               | G08 (pending review) | review rounds 1+2 fixed (migrations 0023, 0024); ci:check exit 0 at `f171502`; re-review pending |
-| WP-09 | Command centers + deep inspection          | TODO                                                 | G09                  |                                                                                                  |
-| WP-10 | Git provider / issues / PRs                | TODO                                                 | G10a/G10b            | G10b needs authorized sandbox repo                                                               |
-| WP-11 | Security operations + maintenance          | TODO                                                 | G11                  |                                                                                                  |
-| WP-12 | Hybrid execution, hardening, core release  | TODO                                                 | G12                  | requires G06/G10b (live)                                                                         |
-| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                                                 | G13                  |                                                                                                  |
-| WP-14 | Interop, adapters, scaling                 | TODO                                                 | G14                  |                                                                                                  |
+| WP    | Title                                      | Status                                               | Gate          | Evidence / notes                                                                         |
+| ----- | ------------------------------------------ | ---------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------- |
+| WP-00 | Bootstrap                                  | VERIFIED                                             | G00 ✔         | see “WP-00 evidence”                                                                     |
+| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED)                         | G01 ✔         | see “WP-01 evidence”                                                                     |
+| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                                             | G02 ✔         | see “WP-02 evidence”                                                                     |
+| WP-03 | Security foundation                        | VERIFIED                                             | G03 passed    | see “WP-03 evidence”; review APPROVE (round 2)                                           |
+| WP-04 | Durable task engine, bus, budget           | VERIFIED                                             | G04 passed    | review APPROVE (round 3); see “WP-04 evidence”                                           |
+| WP-05 | Worker runtime + FakeHarness               | VERIFIED                                             | G05 passed    | review APPROVE (round 3); see “WP-05 evidence”                                           |
+| WP-06 | Native harnesses                           | NON-LIVE VERIFIED; G06 BLOCKED (missing credentials) | G06 (BLOCKED) | review APPROVE (round 2) for adapters + mock contract suite; live not run                |
+| WP-07 | Project orchestrator & delegation          | VERIFIED                                             | G07 passed    | review APPROVE (round 2); see “WP-07 evidence”                                           |
+| WP-08 | Verification, evidence, arbitration        | VERIFIED                                             | G08 PASS      | independent review APPROVE (round 3); migrations 0021–0024; ci:check exit 0 at `f171502` |
+| WP-09 | Command centers + deep inspection          | TODO                                                 | G09           |                                                                                          |
+| WP-10 | Git provider / issues / PRs                | TODO                                                 | G10a/G10b     | G10b needs authorized sandbox repo                                                       |
+| WP-11 | Security operations + maintenance          | TODO                                                 | G11           |                                                                                          |
+| WP-12 | Hybrid execution, hardening, core release  | TODO                                                 | G12           | requires G06/G10b (live)                                                                 |
+| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                                                 | G13           |                                                                                          |
+| WP-14 | Interop, adapters, scaling                 | TODO                                                 | G14           |                                                                                          |
 
 ## Blocked live integrations (no credentials in this environment)
 
@@ -221,7 +221,7 @@ line-wrapped base64, base32 or paraphrase; reaping applies only to trees created
 owner record and are kept); no production worker wiring of a native adapter exists yet (gap 2), so the worker-side
 scan is exercised through the WorkerAgent option in the integration test.
 
-## WP-08 evidence (G08) — status REVIEW (implementation complete; independent review pending)
+## WP-08 evidence (G08) — status VERIFIED (independent review APPROVE, round 3)
 
 - Implementation: commits `41d5b5b..5e8887a` on `claude/lucid-mayer-7f91if`; migrations 0021 (verification runs,
   reviews/locks, runner reports, evidence/claims, arbitration decisions, test baselines, blind isolation, model
@@ -292,6 +292,31 @@ allow-listed with justification in `.secret-scan-history-allow`.
 | Plausible — no Co worker                                                                          | Fixed: before creating the arbitration task the service checks `jinxed.verification_co_available(org, project)` (definer, 0024); none → run ESCALATED with `CO_UNAVAILABLE` (logged `verification.co_unavailable`, code `NO_CO_WORKER`), no arbiter task. Test: "review round 2: with no Co-Orchestrator worker enrolled the run escalates (CO_UNAVAILABLE) …".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Plausible — no baseline runner image                                                              | Decision (ADR-0023 item 11): the run waits fail-closed (`runner.image_unavailable` logged, runbook row); an image can be pulled without changing the run, so escalation would discard recoverable work.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Decision — a sibling's blind reviewer blind-reviewing the subject                                 | Decision recorded in ADR-0023 item 11: allowed. A blind brief is the sibling's frozen input (written by the parent's plan) with no execution output and no plan of the subject; the subject's own blind reviewer gets the subject's input anyway. Blind work about a descendant, non-blind verification work about the tree and any work in the tree stay excluded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+### Review round 3 — APPROVE → VERIFIED
+
+Independent reviewer (separate context) re-reviewed `2cc218d..d4485fc` (migration 0024) and re-ran its round-1/2
+reproductions on throwaway `jinxed_test_*` databases: verification-task input is redacted for non-holders (detail and
+list), audited `task.input_read` and counted (assignment of a contaminated reader → 409 `REVIEWER_CONTAMINATED`); no
+remaining input path (worker gateway lease-holder only, events/outbox ids+states only, verification views without
+report bodies, contexts/artifacts permission-gated and audited, error bodies reason codes only). The Co role grant
+cannot be smuggled from `jinxed_app` (no role membership, `SET ROLE`/`SET SESSION AUTHORIZATION` refused, 6/7-arg
+token create and direct INSERT refused). `verification-g08`, `verification-blind`, `verification-adversarial`,
+`db-guards` 38/38 at HEAD; evidence `docs/evidence/ci-check-f171502275cd.json` consistent (d4485fc is docs/evidence
+only). The `.secret-scan-history-allow` entry for `13dfb46` was checked: its only hit is the test marker
+`'CHILD-SOLUTION-TEXT-7f3a'`, not a credential. No WP-07 assertion was weakened.
+
+Accepted minor findings (non-blocking, owners named):
+
+- Free-text decision comments (`GET /verification/runs/:id` › `decisions[].comment`, ≤2000 chars) are returned
+  unaudited and not counted as exposure; the arbiter sees only the bundle, so risk is low → WP-12 hardening (audit
+  like a result read, or omit from the view).
+- A non-holder reading a submitted adversarial report (`task.result_read`) is classified as `sawExecutionPlan`, not
+  `sawExecutionSolution`; the reader is still excluded as blind reviewer, only the profile classification differs →
+  WP-12.
+- Carried over and documented in ADR-0023 › Known gaps: runner reports authenticated by the session principal only
+  (WP-13), runner trusts the check process exit code (baseline requirement), Co binding per worker not per instance
+  (WP-12), Git SHA binding (WP-10).
 
 ## WP-07 evidence (G07) — status VERIFIED (independent review APPROVE, round 2)
 

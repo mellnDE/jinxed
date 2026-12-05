@@ -138,3 +138,6 @@ override a failed gate. The database is the last line: the TypeScript service is
 - Content-marker contamination detection is heuristic (exact markers / 32-char summary windows); paraphrase is caught
   only through the access-history check.
 - No real model families in this environment (fake harness only; live harnesses BLOCKED, G06).
+- Review round 3 (APPROVE) minors: free-text Co/human decision comments in the run view are returned unaudited and
+  not counted as exposure; a non-holder reading a submitted adversarial report is classified as plan exposure rather
+  than solution exposure (still excluded as blind reviewer). Both → WP-12 hardening.

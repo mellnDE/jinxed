@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-05 (WP-08 review round 2 fixed → re-review; ci:check exit 0 at f171502).
+Last updated: 2026-12-05 (WP-08 VERIFIED — review APPROVE round 3; next WP-09 ∥ WP-10).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -26,7 +26,7 @@ Last updated: 2026-12-05 (WP-08 review round 2 fixed → re-review; ci:check exi
 | WP-05 Worker + FakeHarness     | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at 2d2b902; migrations 0014–0015, ADR-0020           |
 | WP-07 Orchestrator/delegation  | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
-| WP-08 Verification/arbitration | REVIEW                         | rounds 1+2 fixed (0023, 0024); ci:check exit 0 at f171502; re-review pending                    |
+| WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
 | WP-09 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
@@ -49,14 +49,17 @@ Last updated: 2026-12-05 (WP-08 review round 2 fixed → re-review; ci:check exi
   Co work only to Co workers and nothing else to them; Co decisions need a non-conflicted Co worker), criterion-specific
   `claims_guard`, plan/question read audits counted as plan exposure, blind `*_for` org checks. TS: `deriveClaims`
   needs a supported finding, duplicate artifact names blocked, runner gated on the baseline's pinned image. Commits
-  4009642..1d53088 + docs commit, local, NOT pushed. Evidence `docs/evidence/ci-check-1d53088d7c15.json`;
+  4009642..2cc218d pushed. Evidence `docs/evidence/ci-check-1d53088d7c15.json`;
   resolutions table in docs/implementation-status.md › "Review round 1".
 - WP-08 review round 2 (REQUEST_CHANGES) fixed: migration 0024 (0023 frozen/pushed). Verification/Co task `input`
   redacted in the task API except for the current attempt holder; returned inputs audited `task.input_read` and
   counted as output/plan exposure; 7-arg token create revoked from `jinxed_app`, role-grant GUC honoured only under
   `jinxed_definer`; no Co worker → ESCALATED `CO_UNAVAILABLE`; ADR-0023 item 11 decisions (runner image absent →
-  waits; sibling blind reviewer allowed). Commits 6f0d384..f171502 + docs, local, NOT pushed. Evidence
-  `docs/evidence/ci-check-f171502275cd.json`. Next: WP-08 re-review.
+  waits; sibling blind reviewer allowed). Commits 6f0d384..d4485fc pushed. Evidence
+  `docs/evidence/ci-check-f171502275cd.json`.
+- WP-08 VERIFIED: review round 3 APPROVE. Accepted minors (decision comments unaudited; adversarial-report reads
+  classified as plan exposure) → WP-12; see docs/implementation-status.md › WP-08 "Review round 3". Dev DB `jinxed`
+  migrated through 0024.
 - Test consequence: every verified project needs a Co worker (`startReviewers` adds one, `startCoWorker`,
   in-process `coAgentFor` auto-added by `driveVerification`) and nested trees need more independent reviewers
   (a reviewer of a child never reviews its parent; lease order decides zones → be generous).
@@ -147,5 +150,5 @@ Last updated: 2026-12-05 (WP-08 review round 2 fixed → re-review; ci:check exi
 
 ## Next steps (in order)
 
-1. WP-08 re-review (round 2 fixes) → WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.
