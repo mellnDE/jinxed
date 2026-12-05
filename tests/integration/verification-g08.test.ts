@@ -138,6 +138,26 @@ describe('G08: independent verification is the only way to complete a task', () 
       fake: { executor: true, reviewers: true },
       gatesPassed: true,
       candidateDigest: run!.candidate_digest,
+      gates: { independent: true },
+      // Independence Profile derived by the DB from identities / access history (0022), never self-declared
+      independence: {
+        blind: {
+          sawExecutionSolution: false,
+          sawExecutionPlan: false,
+          independentSession: true,
+          independentWorkspace: true,
+          independentSources: 'unknown',
+          contaminationDetected: false,
+        },
+        adversarial: {
+          sawExecutionSolution: true,
+          sawExecutionPlan: false,
+          independentSession: true,
+          independentSources: 'unknown',
+          contaminationDetected: false,
+        },
+        contaminatedReviews: 0,
+      },
     });
 
     // the verification API exposes the run, its claims and evidence (fake marked) to project members
@@ -402,7 +422,12 @@ describe('G08: model-family separation (critical profile) and fake marking', () 
     expect(t.state).toBe('VERIFYING');
     const [run] = await runsOf(id);
     expect(run).toMatchObject({ status: 'ESCALATED', requires_human: true, gates_passed: true });
-    expect(run!.bundle).toMatchObject({ independence: { separateModelFamily: 'yes' } });
+    expect(run!.bundle).toMatchObject({
+      independence: {
+        blind: { separateModelFamily: 'yes', contaminationDetected: false },
+        adversarial: { separateModelFamily: 'yes', contaminationDetected: false },
+      },
+    });
     const ok = await env.api
       .as('alice')
       .post(

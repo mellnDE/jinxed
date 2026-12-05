@@ -18232,6 +18232,9 @@
                               },
                               "policyCurrent": {
                                 "type": "boolean"
+                              },
+                              "independent": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -18246,6 +18249,172 @@
                           },
                           "gatesPassed": {
                             "type": "boolean",
+                            "nullable": true
+                          },
+                          "independence": {
+                            "type": "object",
+                            "properties": {
+                              "blind": {
+                                "type": "object",
+                                "properties": {
+                                  "sawExecutionSolution": {
+                                    "type": "boolean"
+                                  },
+                                  "sawExecutionPlan": {
+                                    "type": "boolean"
+                                  },
+                                  "independentSession": {
+                                    "type": "boolean"
+                                  },
+                                  "independentWorkspace": {
+                                    "type": "boolean"
+                                  },
+                                  "separateModelFamily": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "independentSources": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "contaminationDetected": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "sawExecutionSolution",
+                                  "sawExecutionPlan",
+                                  "independentSession",
+                                  "independentWorkspace",
+                                  "separateModelFamily",
+                                  "independentSources",
+                                  "contaminationDetected"
+                                ],
+                                "nullable": true
+                              },
+                              "adversarial": {
+                                "type": "object",
+                                "properties": {
+                                  "sawExecutionSolution": {
+                                    "type": "boolean"
+                                  },
+                                  "sawExecutionPlan": {
+                                    "type": "boolean"
+                                  },
+                                  "independentSession": {
+                                    "type": "boolean"
+                                  },
+                                  "independentWorkspace": {
+                                    "type": "boolean"
+                                  },
+                                  "separateModelFamily": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "independentSources": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "contaminationDetected": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "sawExecutionSolution",
+                                  "sawExecutionPlan",
+                                  "independentSession",
+                                  "independentWorkspace",
+                                  "separateModelFamily",
+                                  "independentSources",
+                                  "contaminationDetected"
+                                ],
+                                "nullable": true
+                              },
+                              "contaminatedReviews": {
+                                "type": "integer"
+                              },
+                              "scoring": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "blind",
+                              "adversarial",
+                              "contaminatedReviews",
+                              "scoring"
+                            ],
                             "nullable": true
                           },
                           "version": {
@@ -18278,6 +18447,7 @@
                           "bundleHash",
                           "gates",
                           "gatesPassed",
+                          "independence",
                           "version",
                           "createdAt"
                         ]
@@ -18524,6 +18694,9 @@
                         },
                         "policyCurrent": {
                           "type": "boolean"
+                        },
+                        "independent": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -18538,6 +18711,172 @@
                     },
                     "gatesPassed": {
                       "type": "boolean",
+                      "nullable": true
+                    },
+                    "independence": {
+                      "type": "object",
+                      "properties": {
+                        "blind": {
+                          "type": "object",
+                          "properties": {
+                            "sawExecutionSolution": {
+                              "type": "boolean"
+                            },
+                            "sawExecutionPlan": {
+                              "type": "boolean"
+                            },
+                            "independentSession": {
+                              "type": "boolean"
+                            },
+                            "independentWorkspace": {
+                              "type": "boolean"
+                            },
+                            "separateModelFamily": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "independentSources": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "contaminationDetected": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "sawExecutionSolution",
+                            "sawExecutionPlan",
+                            "independentSession",
+                            "independentWorkspace",
+                            "separateModelFamily",
+                            "independentSources",
+                            "contaminationDetected"
+                          ],
+                          "nullable": true
+                        },
+                        "adversarial": {
+                          "type": "object",
+                          "properties": {
+                            "sawExecutionSolution": {
+                              "type": "boolean"
+                            },
+                            "sawExecutionPlan": {
+                              "type": "boolean"
+                            },
+                            "independentSession": {
+                              "type": "boolean"
+                            },
+                            "independentWorkspace": {
+                              "type": "boolean"
+                            },
+                            "separateModelFamily": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "independentSources": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "contaminationDetected": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "sawExecutionSolution",
+                            "sawExecutionPlan",
+                            "independentSession",
+                            "independentWorkspace",
+                            "separateModelFamily",
+                            "independentSources",
+                            "contaminationDetected"
+                          ],
+                          "nullable": true
+                        },
+                        "contaminatedReviews": {
+                          "type": "integer"
+                        },
+                        "scoring": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "blind",
+                        "adversarial",
+                        "contaminatedReviews",
+                        "scoring"
+                      ],
                       "nullable": true
                     },
                     "version": {
@@ -18687,6 +19026,7 @@
                     "bundleHash",
                     "gates",
                     "gatesPassed",
+                    "independence",
                     "version",
                     "createdAt",
                     "lockHash",
@@ -19922,6 +20262,9 @@
                         },
                         "policyCurrent": {
                           "type": "boolean"
+                        },
+                        "independent": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -19936,6 +20279,172 @@
                     },
                     "gatesPassed": {
                       "type": "boolean",
+                      "nullable": true
+                    },
+                    "independence": {
+                      "type": "object",
+                      "properties": {
+                        "blind": {
+                          "type": "object",
+                          "properties": {
+                            "sawExecutionSolution": {
+                              "type": "boolean"
+                            },
+                            "sawExecutionPlan": {
+                              "type": "boolean"
+                            },
+                            "independentSession": {
+                              "type": "boolean"
+                            },
+                            "independentWorkspace": {
+                              "type": "boolean"
+                            },
+                            "separateModelFamily": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "independentSources": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "contaminationDetected": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "sawExecutionSolution",
+                            "sawExecutionPlan",
+                            "independentSession",
+                            "independentWorkspace",
+                            "separateModelFamily",
+                            "independentSources",
+                            "contaminationDetected"
+                          ],
+                          "nullable": true
+                        },
+                        "adversarial": {
+                          "type": "object",
+                          "properties": {
+                            "sawExecutionSolution": {
+                              "type": "boolean"
+                            },
+                            "sawExecutionPlan": {
+                              "type": "boolean"
+                            },
+                            "independentSession": {
+                              "type": "boolean"
+                            },
+                            "independentWorkspace": {
+                              "type": "boolean"
+                            },
+                            "separateModelFamily": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "independentSources": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "yes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "contaminationDetected": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "sawExecutionSolution",
+                            "sawExecutionPlan",
+                            "independentSession",
+                            "independentWorkspace",
+                            "separateModelFamily",
+                            "independentSources",
+                            "contaminationDetected"
+                          ],
+                          "nullable": true
+                        },
+                        "contaminatedReviews": {
+                          "type": "integer"
+                        },
+                        "scoring": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "blind",
+                        "adversarial",
+                        "contaminatedReviews",
+                        "scoring"
+                      ],
                       "nullable": true
                     },
                     "version": {
@@ -19968,6 +20477,7 @@
                     "bundleHash",
                     "gates",
                     "gatesPassed",
+                    "independence",
                     "version",
                     "createdAt"
                   ]

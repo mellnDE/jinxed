@@ -11,6 +11,8 @@ import { combine, gatesPassed, type Gates } from '@jinxed/arbitration';
 import {
   claimsSupported,
   deriveClaims,
+  independenceSatisfied,
+  type RunIndependence,
   type CandidateArtifact,
   type RunnerFact,
 } from '@jinxed/evidence';
@@ -1032,6 +1034,15 @@ export class VerificationService {
     const blind = reviews.find((r) => r.kind === 'BLIND' && r.status === 'LOCKED');
     const advRow = reviews.find((r) => r.kind === 'ADVERSARIAL' && r.status === 'SUBMITTED');
     const family = run.requires_family_separation ? await this.#familiesSeparated(s, run) : true;
+    // Independence Profile: derived by the DB from server-known identities / access history (0022), never from a
+    // reviewer's statement; the bundle guard re-derives it and refuses any difference.
+    const independence =
+      (
+        await s.q.query<{ p: RunIndependence | null }>(
+          'SELECT jinxed.verification_independence($1, $2, $3) AS p',
+          [s.organizationId, s.projectId, run.id],
+        )
+      ).rows[0]?.p ?? null;
     const gates: Gates = {
       blindLocked: true,
       adversarialReviewed: true,
@@ -1043,6 +1054,7 @@ export class VerificationService {
       claimsSupported: claimsSupported(subject.kind, derived.claims),
       familySeparated: family,
       policyCurrent: rev === run.policy_revision,
+      independent: independenceSatisfied(independence),
     };
     const fakeReviewers = [blind?.fake, advRow?.fake].some((f) => f !== false);
     const bundle = {
@@ -1074,10 +1086,7 @@ export class VerificationService {
       gatesPassed: gatesPassed(gates),
       // Fake profiles are marked in the bundle the arbiter sees and in the stored evidence.
       fake: { executor: candidate.fake, reviewers: fakeReviewers },
-      independence: {
-        blind: blind ? { sawExecutionSolution: false, contaminationDetected: false } : null,
-        separateModelFamily: run.requires_family_separation ? (family ? 'yes' : 'no') : 'unknown',
-      },
+      independence,
     };
     const next = await this.#updateRun(s, run, {
       bundle,

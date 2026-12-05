@@ -8105,12 +8105,35 @@ export interface paths {
                                     blindLocked: boolean;
                                     claimsSupported: boolean;
                                     familySeparated: boolean;
+                                    independent?: boolean;
                                     policyCurrent: boolean;
                                     runnerPassed: boolean;
                                 } | null;
                                 gatesPassed: boolean | null;
                                 /** Format: uuid */
                                 id: string;
+                                independence: {
+                                    adversarial: {
+                                        contaminationDetected: boolean;
+                                        independentSession: boolean;
+                                        independentSources: "yes" | "no" | "unknown";
+                                        independentWorkspace: boolean;
+                                        sawExecutionPlan: boolean;
+                                        sawExecutionSolution: boolean;
+                                        separateModelFamily: "yes" | "no" | "unknown";
+                                    } | null;
+                                    blind: {
+                                        contaminationDetected: boolean;
+                                        independentSession: boolean;
+                                        independentSources: "yes" | "no" | "unknown";
+                                        independentWorkspace: boolean;
+                                        sawExecutionPlan: boolean;
+                                        sawExecutionSolution: boolean;
+                                        separateModelFamily: "yes" | "no" | "unknown";
+                                    } | null;
+                                    contaminatedReviews: number;
+                                    scoring: string;
+                                } | null;
                                 inputHash: string;
                                 outcome: ("ACCEPTED" | "CHANGES_REQUESTED" | "REJECTED" | "BLOCKED" | "HUMAN_ESCALATION") | (never | null);
                                 policyRevision: string;
@@ -8247,12 +8270,35 @@ export interface paths {
                                 blindLocked: boolean;
                                 claimsSupported: boolean;
                                 familySeparated: boolean;
+                                independent?: boolean;
                                 policyCurrent: boolean;
                                 runnerPassed: boolean;
                             } | null;
                             gatesPassed: boolean | null;
                             /** Format: uuid */
                             id: string;
+                            independence: {
+                                adversarial: {
+                                    contaminationDetected: boolean;
+                                    independentSession: boolean;
+                                    independentSources: "yes" | "no" | "unknown";
+                                    independentWorkspace: boolean;
+                                    sawExecutionPlan: boolean;
+                                    sawExecutionSolution: boolean;
+                                    separateModelFamily: "yes" | "no" | "unknown";
+                                } | null;
+                                blind: {
+                                    contaminationDetected: boolean;
+                                    independentSession: boolean;
+                                    independentSources: "yes" | "no" | "unknown";
+                                    independentWorkspace: boolean;
+                                    sawExecutionPlan: boolean;
+                                    sawExecutionSolution: boolean;
+                                    separateModelFamily: "yes" | "no" | "unknown";
+                                } | null;
+                                contaminatedReviews: number;
+                                scoring: string;
+                            } | null;
                             inputHash: string;
                             lockHash: string | null;
                             outcome: ("ACCEPTED" | "CHANGES_REQUESTED" | "REJECTED" | "BLOCKED" | "HUMAN_ESCALATION") | (never | null);
@@ -8514,12 +8560,35 @@ export interface paths {
                                 blindLocked: boolean;
                                 claimsSupported: boolean;
                                 familySeparated: boolean;
+                                independent?: boolean;
                                 policyCurrent: boolean;
                                 runnerPassed: boolean;
                             } | null;
                             gatesPassed: boolean | null;
                             /** Format: uuid */
                             id: string;
+                            independence: {
+                                adversarial: {
+                                    contaminationDetected: boolean;
+                                    independentSession: boolean;
+                                    independentSources: "yes" | "no" | "unknown";
+                                    independentWorkspace: boolean;
+                                    sawExecutionPlan: boolean;
+                                    sawExecutionSolution: boolean;
+                                    separateModelFamily: "yes" | "no" | "unknown";
+                                } | null;
+                                blind: {
+                                    contaminationDetected: boolean;
+                                    independentSession: boolean;
+                                    independentSources: "yes" | "no" | "unknown";
+                                    independentWorkspace: boolean;
+                                    sawExecutionPlan: boolean;
+                                    sawExecutionSolution: boolean;
+                                    separateModelFamily: "yes" | "no" | "unknown";
+                                } | null;
+                                contaminatedReviews: number;
+                                scoring: string;
+                            } | null;
                             inputHash: string;
                             outcome: ("ACCEPTED" | "CHANGES_REQUESTED" | "REJECTED" | "BLOCKED" | "HUMAN_ESCALATION") | (never | null);
                             policyRevision: string;

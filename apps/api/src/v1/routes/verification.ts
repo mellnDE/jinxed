@@ -6,6 +6,7 @@ import {
   CLAIM_STATUSES,
   EVIDENCE_TYPES,
   JinxedError,
+  IndependenceProfile,
 } from '@jinxed/contracts';
 import { audit, type EngineScope } from '@jinxed/task-engine';
 import type { Action } from '@jinxed/authz';
@@ -47,6 +48,15 @@ const GatesView = Type.Object({
   claimsSupported: Type.Boolean(),
   familySeparated: Type.Boolean(),
   policyCurrent: Type.Boolean(),
+  independent: Type.Optional(Type.Boolean()),
+});
+/** Server-derived (DB, migration 0022) Independence Profile of the deciding reviews; no score, unknown ≠ satisfied. */
+const ProfileView = Type.Object(IndependenceProfile.properties); // no $id: used twice in one response schema
+const IndependenceView = Type.Object({
+  blind: Nullable(ProfileView),
+  adversarial: Nullable(ProfileView),
+  contaminatedReviews: Type.Integer(),
+  scoring: Type.String(),
 });
 const RunView = Type.Object({
   id: Uuid,
@@ -70,6 +80,7 @@ const RunView = Type.Object({
   bundleHash: Nullable(Sha),
   gates: Nullable(GatesView),
   gatesPassed: Nullable(Type.Boolean()),
+  independence: Nullable(IndependenceView),
   version: Type.Integer(),
   createdAt: DateTime,
 });
@@ -224,12 +235,14 @@ interface RunRow {
   bundle_hash: string | null;
   gates: Static<typeof GatesView> | null;
   gates_passed: boolean | null;
+  independence: Static<typeof IndependenceView> | null;
   version: number;
   created_at: Date;
 }
 const RUN_COLS = `id, subject_task_id, round, profile, status, outcome, reason_codes, input_hash, criteria_hash,
   snapshot_hash, policy_revision, requires_runner, requires_family_separation, requires_human, test_baseline_id,
-  test_baseline_hash, candidate_digest, candidate, bundle_hash, gates, gates_passed, version, created_at`;
+  test_baseline_hash, candidate_digest, candidate, bundle_hash, gates, gates_passed, bundle -> 'independence' AS independence,
+  version, created_at`;
 const toRun = (r: RunRow): Static<typeof RunView> => ({
   id: r.id,
   subjectTaskId: r.subject_task_id,
@@ -252,6 +265,7 @@ const toRun = (r: RunRow): Static<typeof RunView> => ({
   bundleHash: r.bundle_hash,
   gates: r.gates,
   gatesPassed: r.gates_passed,
+  independence: r.independence ?? null,
   version: r.version,
   createdAt: iso(r.created_at)!,
 });

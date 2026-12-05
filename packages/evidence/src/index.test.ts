@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AdversarialReviewReport } from '@jinxed/contracts';
-import { claimsSupported, deriveClaims } from './index';
+import type { AdversarialReviewReport, IndependenceProfile } from '@jinxed/contracts';
+import {
+  claimsSupported,
+  deriveClaims,
+  independenceSatisfied,
+  type RunIndependence,
+} from './index';
 
 const H = 'a'.repeat(64);
 const art = {
@@ -128,5 +133,59 @@ describe('claim derivation', () => {
         adversarial: null,
       }).claims[0]!.status,
     ).toBe('contradicted');
+  });
+});
+
+describe('independence gate (mirror of jinxed.verification_independent)', () => {
+  const blind = {
+    sawExecutionSolution: false,
+    sawExecutionPlan: false,
+    independentSession: true,
+    independentWorkspace: true,
+    separateModelFamily: 'unknown',
+    independentSources: 'unknown',
+    contaminationDetected: false,
+  } satisfies IndependenceProfile as IndependenceProfile;
+  const adversarial: IndependenceProfile = { ...blind, sawExecutionSolution: true };
+  const run = (b = blind, a = adversarial): RunIndependence => ({
+    blind: b,
+    adversarial: a,
+    contaminatedReviews: 0,
+    scoring: 'rules-v1',
+  });
+
+  it('holds for an uncontaminated blind review and an adversarial review that saw only the candidate', () => {
+    expect(independenceSatisfied(run())).toBe(true);
+  });
+
+  it('unknown workspace / family / sources are reported, not counted as satisfied, and not gated here', () => {
+    const p = run(
+      { ...blind, independentWorkspace: false },
+      { ...adversarial, separateModelFamily: 'no' },
+    );
+    expect(independenceSatisfied(p)).toBe(true);
+  });
+
+  it.each([
+    ['blind saw the solution', { sawExecutionSolution: true }],
+    ['blind saw the plan', { sawExecutionPlan: true }],
+    ['blind shared a session', { independentSession: false }],
+    ['blind contaminated', { contaminationDetected: true }],
+  ])('fails when %s', (_n, patch) => {
+    expect(independenceSatisfied(run({ ...blind, ...patch }))).toBe(false);
+  });
+
+  it.each([
+    ['adversarial saw the plan', { sawExecutionPlan: true }],
+    ['adversarial shared a session', { independentSession: false }],
+    ['adversarial contaminated', { contaminationDetected: true }],
+  ])('fails when %s', (_n, patch) => {
+    expect(independenceSatisfied(run(blind, { ...adversarial, ...patch }))).toBe(false);
+  });
+
+  it('fails closed without a profile of either review', () => {
+    expect(independenceSatisfied(null)).toBe(false);
+    expect(independenceSatisfied({ ...run(), blind: null })).toBe(false);
+    expect(independenceSatisfied({ ...run(), adversarial: null })).toBe(false);
   });
 });

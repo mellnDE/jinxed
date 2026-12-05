@@ -1,4 +1,8 @@
-import type { AdversarialReviewReport, RunnerCheckKind } from '@jinxed/contracts';
+import type {
+  AdversarialReviewReport,
+  IndependenceProfile,
+  RunnerCheckKind,
+} from '@jinxed/contracts';
 
 /**
  * Evidence / claim derivation (WP-08, spec §9.2). Pure and deterministic: the verification service feeds it ONLY
@@ -129,4 +133,38 @@ export function claimsSupported(
 ): boolean {
   const want = kind === 'software' ? 'verified' : 'supported';
   return claims.length > 0 && claims.every((c) => c.status === want);
+}
+
+/**
+ * Independence of the deciding reviews (spec §9.2), DERIVED by the database from server-known identities and access
+ * history (migration 0022 `jinxed.verification_independence`) — never from a reviewer's own statement. There is no
+ * score; `unknown` never counts as satisfied.
+ */
+export interface RunIndependence {
+  blind: IndependenceProfile | null;
+  adversarial: IndependenceProfile | null;
+  contaminatedReviews: number;
+  scoring: string;
+}
+
+/**
+ * The `independent` gate (mirrors `jinxed.verification_independent`, which the DB re-checks on the bundle): the blind
+ * reviewer saw neither the execution solution nor its plan, worked in its own session and is uncontaminated; the
+ * adversarial reviewer (who sees the candidate by design) saw no plan, worked in its own session and is
+ * uncontaminated. Workspace, model family and sources are reported, not gated here (family separation is its own gate
+ * where the profile requires it).
+ */
+export function independenceSatisfied(i: RunIndependence | null): boolean {
+  const b = i?.blind;
+  const a = i?.adversarial;
+  if (!b || !a) return false;
+  return (
+    !b.sawExecutionSolution &&
+    !b.sawExecutionPlan &&
+    b.independentSession &&
+    !b.contaminationDetected &&
+    !a.sawExecutionPlan &&
+    a.independentSession &&
+    !a.contaminationDetected
+  );
 }

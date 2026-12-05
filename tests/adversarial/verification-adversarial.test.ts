@@ -8,6 +8,7 @@ import { SEED, withScope } from '@jinxed/persistence';
 import { SYSTEM_PRINCIPAL_ID, sendMessage, type Lease } from '@jinxed/task-engine';
 import { RUNNER_PRINCIPAL_ID, TrustedRunner, VerificationService } from '@jinxed/verification';
 import { DEFAULT_SANDBOX_IMAGE } from '@jinxed/worker-runtime';
+import { independenceSatisfied, type RunIndependence } from '@jinxed/evidence';
 import { createTestApi, type TestApi } from '../support/api';
 import { activeProject, addMember } from '../support/governance';
 import {
@@ -321,6 +322,70 @@ describe('WP-08 adversarial: the executor cannot influence its verification', ()
     expect(await driveVerification(api, engine, pid, S.id, [])).toBe('COMPLETED');
   }, 120_000);
 
+  it('independence is derived, not declared: an adversarial reviewer holding the execution context fails the gate', async () => {
+    const pid = await project();
+    const exec = await createAgent(api.db, 'exec');
+    const rB = await createAgent(api.db, 'blind');
+    const rC = await createAgent(api.db, 'adv');
+    const S = await executed(pid, exec, 'context leak');
+    // out-of-band: the adversarial reviewer holds a permission on the executor's zone-A context (its plan / notes).
+    // The zone-C lease check does not look at contexts; the server-derived profile does.
+    const ctx = await adminQuery<{ id: string }>(
+      api.db,
+      `INSERT INTO jinxed.contexts (organization_id, project_id, agent_instance_id, session_id, zone, name, created_by,
+         task_id, attempt_id)
+       VALUES ($1, $2, 'exec-agent', $3, 'A_EXECUTION', 'exec-plan', $4, $5, $3) RETURNING id`,
+      [ACME, pid, S.lease.attemptId, exec, S.id],
+    );
+    // (admin connection with the project scope set in the same transaction: the zone guard reads the context)
+    const admin = new pg.Client({ connectionString: api.db.adminUrl });
+    await admin.connect();
+    try {
+      await admin.query('BEGIN');
+      await admin.query(
+        `SELECT set_config('jinxed.principal_id', $1, true), set_config('jinxed.org_id', $2, true),
+                set_config('jinxed.project_ids', $3, true)`,
+        [exec, ACME, pid],
+      );
+      await admin.query(
+        `INSERT INTO jinxed.context_permissions (organization_id, project_id, context_id, principal_id, access,
+           granted_by) VALUES ($1, $2, $3, $4, 'read', $5)`,
+        [ACME, pid, ctx[0]!.id, rC, exec],
+      );
+      await admin.query('COMMIT');
+    } finally {
+      await admin.end();
+    }
+    // the arbiter follows the gates (accepts iff they passed): the independence gate fails → changes requested
+    expect(
+      await driveVerification(api, engine, pid, S.id, [rB, rC], {
+        until: (x) => x !== 'VERIFYING',
+      }),
+    ).toMatch(/READY|QUEUED|CHANGES_REQUESTED/);
+    const run = (
+      await adminQuery<{
+        outcome: string;
+        reason_codes: string[];
+        gates_passed: boolean;
+        bundle: { gates: { independent: boolean }; independence: RunIndependence };
+      }>(
+        api.db,
+        `SELECT outcome, reason_codes, gates_passed, bundle FROM jinxed.verification_runs
+          WHERE subject_task_id = $1 ORDER BY round LIMIT 1`,
+        [S.id],
+      )
+    )[0]!;
+    expect(run.bundle.independence.adversarial).toMatchObject({
+      sawExecutionSolution: true,
+      sawExecutionPlan: true,
+      contaminationDetected: false,
+    });
+    expect(run.bundle.independence.blind).toMatchObject({ sawExecutionPlan: false });
+    expect(run.bundle.gates.independent).toBe(false);
+    expect(run).toMatchObject({ outcome: 'CHANGES_REQUESTED', gates_passed: false });
+    expect(run.reason_codes).toContain('GATE_NOT_INDEPENDENT');
+  }, 180_000);
+
   it('replay: an old verdict / bundle never binds to a new revision of the output', async () => {
     const pid = await project();
     const exec = await createAgent(api.db, 'exec');
@@ -533,6 +598,88 @@ describe('WP-08 adversarial: forged test results and a tampered baseline', () =>
       [run.id],
     );
     expect(rows[0]!.n).toBe(1);
+  }, 120_000);
+
+  it('a forged Independence Profile (self-declared stub, or a gate that disagrees with the record) never binds', async () => {
+    const { pid, run } = await softwareRun();
+    const derived = (
+      await asSystem(pool, pid, (s) =>
+        s.q.query<{ p: Record<string, unknown> }>(
+          'SELECT jinxed.verification_independence($1, $2, $3) AS p',
+          [ACME, pid, run.id],
+        ),
+      )
+    ).rows[0]!.p;
+    // derived from the record: the blind review is locked, its reviewer never saw the execution
+    expect(derived).toMatchObject({
+      blind: {
+        sawExecutionSolution: false,
+        contaminationDetected: false,
+        independentSources: 'unknown',
+      },
+      adversarial: { sawExecutionSolution: true, contaminationDetected: false },
+    });
+    // only the system may read it
+    const other = await createAgent(api.db, 'peek');
+    const peek = await refused(
+      inScope(pool, other, pid, (s) =>
+        s.q.query('SELECT jinxed.verification_independence($1, $2, $3)', [ACME, pid, run.id]),
+      ),
+    );
+    expect(peek.code).toBe('JX404');
+    const gates = {
+      blindLocked: true,
+      adversarialReviewed: true,
+      runnerPassed: false,
+      claimsSupported: false,
+      familySeparated: true,
+      policyCurrent: true,
+    };
+    const setBundle = (independence: unknown, independent: boolean) =>
+      asSystem(pool, pid, (s) =>
+        s.q.query(
+          `UPDATE jinxed.verification_runs SET bundle = $2::jsonb, bundle_hash = repeat('0', 64), gates = $3::jsonb,
+             gates_passed = false, version = version + 1 WHERE id = $1`,
+          [
+            run.id,
+            JSON.stringify({ runId: run.id, independence, gates: { ...gates, independent } }),
+            JSON.stringify({ ...gates, independent }),
+          ],
+        ),
+      );
+    // the pre-0022 constant stub (self-declared, not derived) is refused
+    const stub = await refused(
+      setBundle({ blind: { sawExecutionSolution: false, contaminationDetected: false } }, true),
+    );
+    expect(stub.code).toBe('JX409');
+    // any edit of the derived profile (here: an extra contaminated review hidden / added) is refused
+    const hidden = await refused(
+      setBundle(
+        { ...derived, contaminatedReviews: (derived.contaminatedReviews as number) + 1 },
+        true,
+      ),
+    );
+    expect(hidden.code).toBe('JX409');
+    // the derived profile with a gate value that contradicts the rule is refused
+    const gate = await refused(setBundle(derived, false));
+    expect(gate.code).toBe('JX409');
+    // the DB rule and the TypeScript gate agree
+    const rule = await adminQuery<{ ok: boolean; bad: boolean; none: boolean }>(
+      api.db,
+      `SELECT jinxed.verification_independent($1::jsonb) AS ok,
+              jinxed.verification_independent(jsonb_set($1::jsonb, '{blind,sawExecutionPlan}', 'true')) AS bad,
+              jinxed.verification_independent('{}'::jsonb) AS none`,
+      [JSON.stringify(derived)],
+    );
+    expect(rule[0]).toEqual({ ok: true, bad: false, none: false });
+    expect(independenceSatisfied(derived as unknown as RunIndependence)).toBe(true);
+    // nothing was written: the run still waits for the trusted runner with no bundle
+    const after = await adminQuery<{ bundle_hash: string | null; status: string }>(
+      api.db,
+      'SELECT bundle_hash, status FROM jinxed.verification_runs WHERE id = $1',
+      [run.id],
+    );
+    expect(after[0]).toEqual({ bundle_hash: null, status: 'OPEN' });
   }, 120_000);
 
   it('a tampered protected baseline is detected by the runner and blocks the run (never executed)', async () => {

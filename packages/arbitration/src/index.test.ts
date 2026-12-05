@@ -8,6 +8,7 @@ const ok: Gates = {
   claimsSupported: true,
   familySeparated: true,
   policyCurrent: true,
+  independent: true,
 };
 
 describe('arbitration rules', () => {

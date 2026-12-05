@@ -18,6 +18,8 @@ export interface Gates {
   familySeparated: boolean;
   /** The current policy revision equals the one the run was frozen with. */
   policyCurrent: boolean;
+  /** The server-derived Independence Profile of the blind and adversarial review holds (DB-checked, 0022). */
+  independent: boolean;
 }
 
 export const GATE_REASONS: Readonly<Record<keyof Gates, string>> = Object.freeze({
@@ -27,6 +29,7 @@ export const GATE_REASONS: Readonly<Record<keyof Gates, string>> = Object.freeze
   claimsSupported: 'GATE_CLAIMS_UNSUPPORTED',
   familySeparated: 'GATE_FAMILY_NOT_SEPARATED',
   policyCurrent: 'GATE_POLICY_REVISION_CHANGED',
+  independent: 'GATE_NOT_INDEPENDENT',
 });
 
 export function gatesPassed(g: Gates): boolean {
