@@ -41,7 +41,8 @@ Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; b
   `docs/implementation-status.md` › WP-09 › Review round 1). Read-model API (`read-models.ts`, overview set-based),
   web (`apps/web/app/**`), G09 gate (`tests/e2e/`: `support/stack.ts` real API + loops + docker FAKE workers, control
   :4612, logs to stderr; `next dev` :4611 `JINXED_WEB_DIST_DIR=.next-e2e`; API :4610). Scratch DB `jx_wp09_ci` (never
-  the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. Next: round-2 review of WP-09.
+  the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. ci:check exit 0 at `c3dc0fd`
+  (`docs/evidence/ci-check-c3dc0fd015fc.json`, e2e 10/10). Next: round-2 review of WP-09.
   Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
   `caret: 'initial'` (else hydration warnings); sr-only text inside scroll containers needs a positioned wrapper;
   long DEV identity labels widen the top-bar select (capped at 16rem); `ORDER BY x` binds to a SELECT alias `x` first

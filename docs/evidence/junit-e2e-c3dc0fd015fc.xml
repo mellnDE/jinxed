@@ -1,0 +1,64 @@
+<testsuites id="" name="" tests="10" failures="0" skipped="0" errors="0" time="112.87243000000001">
+<testsuite name="g09.spec.ts" timestamp="2026-12-05T22:26:52.279Z" hostname="" tests="10" failures="0" skipped="0" time="96.97" errors="0">
+<testcase name="G09 command centers › mode labels: real API data, DEV identity and FAKE providers are labelled" classname="g09.spec.ts" time="0.926">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › create and activate two projects, assign profiles and roles (UI only)" classname="g09.spec.ts" time="34.97">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › submit a task, follow live events, drill into sessions and verification" classname="g09.spec.ts" time="23.699">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › Beta: a task without workers stays queued; git surfaces are honestly unavailable" classname="g09.spec.ts" time="9.972">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › global aggregates equal the API and the database" classname="g09.spec.ts" time="2.578">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › switching project leaks no data of the previous project" classname="g09.spec.ts" time="5.074">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › unauthorized deep links are blocked (UI and API)" classname="g09.spec.ts" time="8.098">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › an approval is bound to the exact action; mobile approval works" classname="g09.spec.ts" time="9.027">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › SSE through the proxy: a dropped stream resumes from Last-Event-ID, nothing lost or duplicated" classname="g09.spec.ts" time="0.253">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="G09 command centers › a revoked member: the live stream closes (revoked), then 404 without stale content" classname="g09.spec.ts" time="2.373">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+</testsuite>
+</testsuites>
