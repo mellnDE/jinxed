@@ -6,6 +6,7 @@ import { adminQuery } from '../support/tasks';
 import {
   createWorkerTestEnv,
   issueToken,
+  startReviewers,
   startWorker,
   type TestWorker,
   type WorkerTestEnv,
@@ -47,6 +48,10 @@ beforeAll(async () => {
     await startWorker(env, await issueToken(env, P), { name: 'chaos-2' }),
     // WP-08: every child is independently verified (blind ≠ executor ≠ adversarial/arbiter) — three principals
     await startWorker(env, await issueToken(env, P), { name: 'chaos-3' }),
+    // a blind reviewer must never have read any output of the request tree (planning / Co review included) and the
+    // adversarial reviewer is neither executor nor blind reviewer: with the plan + Co review attempts, three are not
+    // always enough — two more independent workers
+    ...(await startReviewers(env, P)),
   ];
   childEnv = { PATH: process.env.PATH, NODE_OPTIONS: '', JX_CHAOS_DB_URL: env.api.db.appUrl };
 }, 180_000);

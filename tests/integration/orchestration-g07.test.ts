@@ -12,6 +12,7 @@ import { addMember } from '../support/governance';
 import {
   createWorkerTestEnv,
   issueToken,
+  startReviewers,
   startWorker,
   type TestWorker,
   type WorkerTestEnv,
@@ -100,6 +101,10 @@ beforeAll(async () => {
     await startWorker(env, await issueToken(env, P2), { name: 'p2-w1' }),
     await startWorker(env, await issueToken(env, P2), { name: 'p2-w2' }),
   ];
+  // WP-08: every step task is verified by principals independent of its execution tree (blind: never read any of
+  // the tree's output; adversarial: neither executor nor blind reviewer) — two more workers per project
+  w1.push(...(await startReviewers(env, P1)));
+  w2.push(...(await startReviewers(env, P2)));
 }, 180_000);
 afterAll(async () => {
   await env?.close();
