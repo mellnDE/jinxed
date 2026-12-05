@@ -15,7 +15,7 @@ commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIE
 | WP-06 | Native harnesses                           | NON-LIVE VERIFIED; G06 BLOCKED (missing credentials) | G06 (BLOCKED)            | review APPROVE (round 2) for adapters + mock contract suite; live not run                                           |
 | WP-07 | Project orchestrator & delegation          | VERIFIED                                             | G07 passed               | review APPROVE (round 2); see “WP-07 evidence”                                                                      |
 | WP-08 | Verification, evidence, arbitration        | VERIFIED                                             | G08 PASS                 | independent review APPROVE (round 3); migrations 0021–0024; ci:check exit 0 at `f171502`                            |
-| WP-09 | Command centers + deep inspection          | TODO                                                 | G09                      |                                                                                                                     |
+| WP-09 | Command centers + deep inspection          | REVIEW                                               | G09 PASS (local)         | Playwright gate mandatory in ci:check; see “WP-09 evidence”; ADR-0025                                               |
 | WP-10 | Git provider / issues / PRs                | VERIFIED (G10a, fake provider); G10b live BLOCKED    | G10a PASS / G10b BLOCKED | independent review APPROVE (round 2); migrations 0025–0027; ci:check exit 0 at `aadfb62`; GitHub adapter unverified |
 | WP-11 | Security operations + maintenance          | TODO                                                 | G11                      |                                                                                                                     |
 | WP-12 | Hybrid execution, hardening, core release  | TODO                                                 | G12                      | requires G06/G10b (live)                                                                                            |
@@ -221,6 +221,28 @@ Not done / limits (honest): the live suite still cannot run (G06 BLOCKED); redac
 line-wrapped base64, base32 or paraphrase; reaping applies only to trees created by this code (older trees have no
 owner record and are kept); no production worker wiring of a native adapter exists yet (gap 2), so the worker-side
 scan is exercised through the WorkerAgent option in the integration test.
+
+## WP-09 evidence (G09) — status REVIEW (independent review pending)
+
+- Implementation: commits `25df2cd..HEAD` on `claude/lucid-mayer-7f91if` (not pushed). No migration (0001–0027
+  unchanged). API additive read models (`apps/api/src/v1/routes/read-models.ts`): `/global/{overview, activity,
+sessions}`, `/projects/{id}/{sessions, sessions/{sid}, task-graph, audit/events}`; authz actions
+  `project.sessions.read`, `project.audit.read`; OpenAPI + client regenerated. Web (`apps/web`): design-system
+  primitives, shell, Global Command Center (7 pages), Project Command Center (overview, orchestration, agents & roles,
+  task graph + table, task detail, sessions, Deep Inspection with 7 tabs, verification + run detail, repositories,
+  issues & PRs, security, autonomy & policies, settings), server actions, SSE proxy. Design: ADR-0025.
+- G09 criterion → tests (`docs/test-matrix.md` › “WP-09 (G09) tests”): `tests/e2e/g09.spec.ts` (8 tests, real API +
+  Postgres + docker-sandboxed FAKE workers, `next dev`), `tests/integration/read-models-wp09.test.ts` (8 tests).
+  Screenshots (deviceScaleFactor 2): `docs/evidence/wp09/{global-dashboard, project-overview, session-inspector,
+mobile-approval}.png`.
+- `pnpm ci:check`: CI_EVIDENCE_PLACEHOLDER
+- Known gaps (honest unavailable states in the UI): security findings/scans and audit checkpoint status (WP-11);
+  provider price table and model context usage unknown; message bodies / tool parameters withheld; memory entries not
+  readable (session-bound RLS); git unavailable without a provider (503 `GIT_NOT_CONFIGURED`; G10b BLOCKED); org
+  users/teams/policy editing, notifications, maintenance windows not editable; native harnesses disabled (G06
+  BLOCKED); no production sign-in in the web app (dev identities only outside production; WP-12); the e2e stack runs
+  the scheduler without the NATS outbox relay; the e2e gate runs `next dev`, not the production build; task graph
+  capped at 500 nodes.
 
 ## WP-10 evidence (G10a) — status VERIFIED (independent review APPROVE, round 2); G10b BLOCKED
 

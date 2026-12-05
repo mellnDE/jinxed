@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-05 (WP-10 VERIFIED for G10a — review APPROVE round 2; G10b BLOCKED; next WP-09).
+Last updated: 2026-12-05 (WP-09 → REVIEW: G09 Playwright gate passes locally and is mandatory in ci:check).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -28,9 +28,18 @@ Last updated: 2026-12-05 (WP-10 VERIFIED for G10a — review APPROVE round 2; G1
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
 | WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
 | WP-10 Git provider/issues/PRs  | VERIFIED (G10a); G10b BLOCKED  | review APPROVE (2 rounds); ci:check exit 0 at aadfb62; migrations 0025–0027, ADR-0024           |
-| WP-09, WP-11 … WP-14           | TODO                           | strictly after the previous gate                                                                |
+| WP-09 Command centers          | REVIEW                         | G09 e2e gate (tests/e2e) mandatory in ci:check; ADR-0025; no migration; review pending          |
+| WP-11 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
+
+- WP-09 → REVIEW (commits 25df2cd..HEAD, NOT pushed). Read-model API (`read-models.ts`), web command centers
+  (`apps/web/app/**`), G09 Playwright gate (`tests/e2e/`: `support/stack.ts` real API + loops + docker FAKE workers,
+  control endpoint :4612; `next dev` :4611 with `JINXED_WEB_DIST_DIR=.next-e2e`; API :4610). Scratch DB `jx_wp09_ci`
+  (never the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. Next: independent review of WP-09.
+  Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
+  `caret: 'initial'` (else hydration warnings); sr-only text inside scroll containers needs a positioned wrapper;
+  docker may be down after a session restart (`dockerd &`, `pnpm infra:up`).
 
 - WP-10 VERIFIED for G10a (review APPROVE, round 2; all commits pushed through e577748; dev DB `jinxed` migrated
   through 0027). G10b BLOCKED (runbook `docs/runbooks/live-git-g10b.md`). Accepted minors with owners:

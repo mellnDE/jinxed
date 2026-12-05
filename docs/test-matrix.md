@@ -353,9 +353,26 @@ WP-06 review round 1 regressions (finding → test):
 | review round 1 M1 / M2 / minors 1–8                                                | `tests/security/git-review-round1.test.ts`; `packages/pull-request-manager/src/index.test.ts`; `packages/git-provider/src/{fake,github}.test.ts`                                                      |
 | G10b live                                                                          | **BLOCKED** — `docs/runbooks/live-git-g10b.md`                                                                                                                                                        |
 
+## WP-09 (G09) tests
+
+| G09 criterion / threat                                                                                                             | Test                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| two projects created, configured (agent definitions, role assignments, orchestration profile, budget) and activated through the UI | `tests/e2e/g09.spec.ts` › create and activate two projects                                                                                 |
+| submit a task, follow live events (SSE), drill into session (all Deep Inspection tabs) and verification (ACCEPTED, gates, reviews) | `g09.spec.ts` › submit a task, follow live events …; `tests/integration/read-models-wp09.test.ts` › sessions / session detail / task graph |
+| global aggregates correct (UI = API = database)                                                                                    | `g09.spec.ts` › global aggregates; `read-models-wp09.test.ts` › totals equal the database                                                  |
+| project switch leaks no old data (T-002)                                                                                           | `g09.spec.ts` › switching project leaks no data; `read-models-wp09.test.ts` › isolation (arno/bob)                                         |
+| unauthorized deep links blocked (UI 404 + API 404) (T-002)                                                                         | `g09.spec.ts` › unauthorized deep links; `read-models-wp09.test.ts` › audit 403/404, activity of a foreign project 404                     |
+| approval bound to the exact action; mobile approval; mismatched payload refused (T-015)                                            | `g09.spec.ts` › an approval is bound to the exact action; `tests/security/action-broker.test.ts` › four-eyes                               |
+| no premature disclosure to blind reviewers                                                                                         | `read-models-wp09.test.ts` (blind lock in the read model); blind RLS suites of WP-08 apply to every read model                             |
+| org owner sees metadata only of non-member projects                                                                                | `read-models-wp09.test.ts` › org-owner metadata-only                                                                                       |
+| accessibility (axe WCAG 2.x A/AA, serious + critical fail)                                                                         | `g09.spec.ts` (global dashboard, project overview, session inspector, verification run, mobile approval)                                   |
+| mock/real mode labelled; FAKE providers labelled                                                                                   | `g09.spec.ts` › mode labels; FAKE badge assertions in sessions / agents                                                                    |
+| missing integrations not shown as available (git 503)                                                                              | `g09.spec.ts` › Beta … git surfaces are honestly unavailable                                                                               |
+| no console / page errors                                                                                                           | `g09.spec.ts` afterEach guard                                                                                                              |
+
 ## Suites (`pnpm test:<suite>`)
 
 unit, integration, contracts, isolation (mandatory since WP-02), security, adversarial (mandatory since WP-03), chaos (mandatory since WP-04), load (vitest
-projects; a suite without tests fails), e2e (Playwright; fails as NOT_IMPLEMENTED until present), live (WP-06: `scripts/live-preflight.mjs` first —
+projects; a suite without tests fails), e2e (Playwright, mandatory since WP-09: `tests/e2e`, real API + Postgres + docker workers), live (WP-06: `scripts/live-preflight.mjs` first —
 BLOCKED with the exact missing inputs unless `JINXED_LIVE=1`, an approval reference, three CLI paths and a 0600
 credentials file are present; runbook `docs/runbooks/live-harness-g06.md`). `pnpm audit:verify:ci` (non-vacuous: fresh DB with a real audit flow, >= 3 checkpointed streams) runs in `ci:check` since WP-03.
