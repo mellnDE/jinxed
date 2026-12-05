@@ -102,6 +102,11 @@ export const Approval = Type.Object({
   decidedAt: Type.Union([DateTime, Type.Null()]),
   version: Type.Integer(),
   createdAt: DateTime,
+  payloadPreview: Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()], {
+    description:
+      'The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes ' +
+      'whose payloads carry no secrets; null for every other action (decide by the bound hash only).',
+  }),
 });
 export const ApprovalParams = Type.Object({ projectId: Uuid, approvalId: Uuid });
 export const ApprovalListQuery = Type.Object(

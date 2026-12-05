@@ -276,6 +276,8 @@ export function governanceRoutes(app: FastifyInstance, ctx: ApiContext): void {
               payload: { level, target: target ?? null, name, document },
               idempotencyKey: key,
               approvalId: approvalId ?? null,
+              // M1 (WP-09 review): a policy document carries no secrets; the approver sees it (if small enough)
+              previewPayload: true,
             },
             async () => apply(),
           );
@@ -414,6 +416,7 @@ export function governanceRoutes(app: FastifyInstance, ctx: ApiContext): void {
               // Deterministic per target revision: the approval request and the approved resubmission share it.
               idempotencyKey: `autonomy.modify:${projectId}:${next.revision}`,
               approvalId: req.body.approvalId ?? null,
+              previewPayload: true, // M1: the approver sees the preset / external action scope it approves
             },
             apply,
           );

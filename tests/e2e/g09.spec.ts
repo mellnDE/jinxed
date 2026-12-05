@@ -518,6 +518,9 @@ test.describe.serial('G09 command centers', () => {
     await mobile.goto(`/projects/${state.alpha}/autonomy#approvals`);
     const vcard = mobile.locator(`[data-approval-id="${a.id}"]`);
     await expect(vcard.locator('[data-bound="payloadHash"]')).toHaveText(a.payloadHash);
+    // M1 (review round 1): the approver sees WHAT they approve — the exact targets behind the hash.
+    await expect(vcard.getByTestId('approval-payload')).toContainText(TARGET);
+    await expect(vcard.getByTestId('approval-payload')).toContainText('"enabled": true');
     await vcard.scrollIntoViewIfNeeded();
     const box = await vcard.boundingBox();
     expect(box!.width).toBeLessThanOrEqual(390);

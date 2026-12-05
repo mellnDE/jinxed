@@ -1723,6 +1723,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -2182,6 +2186,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -2305,6 +2313,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -2429,6 +2441,10 @@ export interface paths {
                             id: string;
                             obligations: string[];
                             payloadHash: string;
+                            /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                            payloadPreview: {
+                                [key: string]: unknown;
+                            } | null;
                             policyRevision: string;
                             reasonCodes: string[];
                             /** Format: uuid */
@@ -2556,6 +2572,10 @@ export interface paths {
                             id: string;
                             obligations: string[];
                             payloadHash: string;
+                            /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                            payloadPreview: {
+                                [key: string]: unknown;
+                            } | null;
                             policyRevision: string;
                             reasonCodes: string[];
                             /** Format: uuid */
@@ -2681,6 +2701,10 @@ export interface paths {
                             id: string;
                             obligations: string[];
                             payloadHash: string;
+                            /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                            payloadPreview: {
+                                [key: string]: unknown;
+                            } | null;
                             policyRevision: string;
                             reasonCodes: string[];
                             /** Format: uuid */
@@ -2806,6 +2830,10 @@ export interface paths {
                             id: string;
                             obligations: string[];
                             payloadHash: string;
+                            /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                            payloadPreview: {
+                                [key: string]: unknown;
+                            } | null;
                             policyRevision: string;
                             reasonCodes: string[];
                             /** Format: uuid */
@@ -4041,6 +4069,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -5761,6 +5793,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -5934,6 +5970,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -6478,6 +6518,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -6651,6 +6695,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -6848,6 +6896,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -7264,6 +7316,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -7657,6 +7713,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -8299,6 +8359,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -8485,6 +8549,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */
@@ -10734,6 +10802,10 @@ export interface paths {
                                 id: string;
                                 obligations: string[];
                                 payloadHash: string;
+                                /** @description The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only). */
+                                payloadPreview: {
+                                    [key: string]: unknown;
+                                } | null;
                                 policyRevision: string;
                                 reasonCodes: string[];
                                 /** Format: uuid */

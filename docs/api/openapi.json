@@ -5906,6 +5906,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -5924,7 +5930,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -6493,6 +6500,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -6511,7 +6524,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -7179,6 +7193,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -7197,7 +7217,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -7446,6 +7467,12 @@
                           "createdAt": {
                             "format": "date-time",
                             "type": "string"
+                          },
+                          "payloadPreview": {
+                            "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                            "type": "object",
+                            "additionalProperties": {},
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -7464,7 +7491,8 @@
                           "decidedBy",
                           "decidedAt",
                           "version",
-                          "createdAt"
+                          "createdAt",
+                          "payloadPreview"
                         ]
                       }
                     },
@@ -7843,6 +7871,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -7861,7 +7895,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -8069,6 +8104,12 @@
                     "createdAt": {
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "payloadPreview": {
+                      "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -8087,7 +8128,8 @@
                     "decidedBy",
                     "decidedAt",
                     "version",
-                    "createdAt"
+                    "createdAt",
+                    "payloadPreview"
                   ]
                 }
               }
@@ -8324,6 +8366,12 @@
                     "createdAt": {
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "payloadPreview": {
+                      "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -8342,7 +8390,8 @@
                     "decidedBy",
                     "decidedAt",
                     "version",
-                    "createdAt"
+                    "createdAt",
+                    "payloadPreview"
                   ]
                 }
               }
@@ -8579,6 +8628,12 @@
                     "createdAt": {
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "payloadPreview": {
+                      "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -8597,7 +8652,8 @@
                     "decidedBy",
                     "decidedAt",
                     "version",
-                    "createdAt"
+                    "createdAt",
+                    "payloadPreview"
                   ]
                 }
               }
@@ -8834,6 +8890,12 @@
                     "createdAt": {
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "payloadPreview": {
+                      "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                      "type": "object",
+                      "additionalProperties": {},
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -8852,7 +8914,8 @@
                     "decidedBy",
                     "decidedAt",
                     "version",
-                    "createdAt"
+                    "createdAt",
+                    "payloadPreview"
                   ]
                 }
               }
@@ -23689,6 +23752,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -23707,7 +23776,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -24162,6 +24232,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -24180,7 +24256,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -24622,6 +24699,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -24640,7 +24723,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -25781,6 +25865,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -25799,7 +25889,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -26284,6 +26375,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -26302,7 +26399,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -26744,6 +26842,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -26762,7 +26866,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -27232,6 +27337,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -27250,7 +27361,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -28011,6 +28123,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -28029,7 +28147,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },
@@ -29028,6 +29147,12 @@
                         "createdAt": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "payloadPreview": {
+                          "description": "The exact payload this approval is bound to (canonical JSON re-hashes to payloadHash), for governance changes whose payloads carry no secrets; null for every other action (decide by the bound hash only).",
+                          "type": "object",
+                          "additionalProperties": {},
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -29046,7 +29171,8 @@
                         "decidedBy",
                         "decidedAt",
                         "version",
-                        "createdAt"
+                        "createdAt",
+                        "payloadPreview"
                       ]
                     }
                   },

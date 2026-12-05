@@ -182,6 +182,10 @@ describe('governance: loosening autonomy needs a second human (four-eyes)', () =
       status: 'requested',
       obligations: ['EXTERNAL_APPROVAL'],
     });
+    // WP-09 review M1: the approver sees the exact payload the approval is bound to.
+    expect(r.json().approval.payloadPreview).toEqual(body);
+    const listed = await api.as('vera').get(`/api/v1/projects/${P}/approvals/${approvalId}`);
+    expect(listed.json().payloadPreview).toEqual(body);
 
     const self = await approve(api, P, approvalId, 'alice');
     expect(self.statusCode).toBe(403);
@@ -841,5 +845,51 @@ describe('audit', () => {
     expect(
       pRows.some((r) => r.decision === 'SUCCEEDED' && r.action === 'fake.external_write'),
     ).toBe(true);
+  });
+});
+
+describe('WP-09 review M1: approval payload preview', () => {
+  it('a stored preview that does not re-hash to the bound payload hash is never shown', async () => {
+    const Q = await activeProject(api, 'wp09-preview', 'alice');
+    await addMember(api, Q, 'vera', ['project_admin']);
+    const body = {
+      preset: 'supervised',
+      externalActionScope: { enabled: true, targets: ['fake:x'] },
+    };
+    const r = await api
+      .as('alice')
+      .patch(`/api/v1/projects/${Q}/autonomy`, body, { 'if-match': '"0"' });
+    expect(r.statusCode, r.body).toBe(202);
+    const id = r.json().approval.id as string;
+    expect(r.json().approval.payloadPreview).toEqual(body);
+    // the runtime role cannot rewrite the preview (no UPDATE grant on the column)
+    const app = new pg.Client({ connectionString: api.db.appUrl });
+    await app.connect();
+    try {
+      await expect(
+        app.query(`UPDATE jinxed.approvals SET payload_preview = '{}'::jsonb WHERE id = $1`, [id]),
+      ).rejects.toThrow(/permission denied/);
+    } finally {
+      await app.end();
+    }
+    // a preview tampered with at the storage level is dropped by the API (hash check), never displayed
+    await admin.query(`UPDATE jinxed.approvals SET payload_preview = $2::jsonb WHERE id = $1`, [
+      id,
+      JSON.stringify({
+        preset: 'supervised',
+        externalActionScope: { enabled: true, targets: ['fake:other'] },
+      }),
+    ]);
+    const g = await api.as('vera').get(`/api/v1/projects/${Q}/approvals/${id}`);
+    expect(g.statusCode).toBe(200);
+    expect(g.json().payloadPreview).toBeNull();
+  });
+
+  it('non-governance approvals carry no preview (agent payloads are never displayed)', async () => {
+    const rows = await admin.query<{ c: number }>(
+      `SELECT count(*)::int AS c FROM jinxed.approvals WHERE action NOT IN ('autonomy.modify', 'policy.modify')
+         AND payload_preview IS NOT NULL`,
+    );
+    expect(rows.rows[0]!.c).toBe(0);
   });
 });

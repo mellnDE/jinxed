@@ -5,7 +5,7 @@ import {
   type PolicyDecision,
   type RiskClass,
 } from '@jinxed/contracts';
-import { appendAuditEvent, payloadDigest } from '@jinxed/audit';
+import { appendAuditEvent, canonicalJson, payloadDigest } from '@jinxed/audit';
 import type { Queryable } from '@jinxed/persistence';
 import {
   evaluate,
@@ -51,6 +51,11 @@ export interface SubmitInput {
   taskId?: string | null | undefined;
   approvalId?: string | null | undefined;
   approvalTtlSeconds?: number | undefined;
+  /**
+   * WP-09 review round 1 (M1): store the canonical payload on a requested approval so the approver sees WHAT they
+   * approve. Only for payloads that carry no secrets (governance changes); never for agent-supplied payloads.
+   */
+  previewPayload?: boolean | undefined;
 }
 
 export interface ApprovalView {
@@ -70,6 +75,8 @@ export interface ApprovalView {
   decidedAt: string | null;
   version: number;
   createdAt: string;
+  /** Canonical payload the approval is bound to; only set when it re-hashes to `payloadHash` (M1). */
+  payloadPreview: Record<string, unknown> | null;
 }
 
 export interface ExecutionView {
@@ -192,10 +199,15 @@ interface ApprovalRow {
   decided_at: Date | null;
   version: number;
   created_at: Date;
+  payload_preview: Record<string, unknown> | null;
 }
 
 export const APPROVAL_COLUMNS = `id, action, resource_id, resource_version, payload_hash, policy_revision, risk_class,
-  obligations, reason_codes, requested_by, status, expires_at, decided_by, decided_at, version, created_at`;
+  obligations, reason_codes, requested_by, status, expires_at, decided_by, decided_at, version, created_at,
+  payload_preview`;
+
+/** Largest canonical payload stored as an approval preview (the DB also bounds the column). */
+const MAX_PREVIEW_BYTES = 4096;
 
 export function toApprovalView(r: ApprovalRow, now: Date): ApprovalView {
   // `expired` is derived: an undecided/approved approval past expires_at is reported (and treated) as expired.
@@ -217,6 +229,11 @@ export function toApprovalView(r: ApprovalRow, now: Date): ApprovalView {
     decidedAt: r.decided_at ? r.decided_at.toISOString() : null,
     version: r.version,
     createdAt: r.created_at.toISOString(),
+    // Never trust a stored preview blindly: it is shown only if it is exactly the bound payload.
+    payloadPreview:
+      r.payload_preview && payloadDigest(r.payload_preview) === r.payload_hash
+        ? r.payload_preview
+        : null,
   };
 }
 
@@ -295,6 +312,14 @@ export function toActionRequest(call: BrokerCall, input: SubmitInput): ActionReq
     classification: input.classification ?? 'internal',
     idempotencyKey: input.idempotencyKey,
   };
+}
+
+/** The preview stored with a governance approval: the exact payload, if it is small enough (else none). */
+function previewOf(input: SubmitInput): Record<string, unknown> | null {
+  if (!input.previewPayload) return null;
+  return Buffer.byteLength(canonicalJson(input.payload)) <= MAX_PREVIEW_BYTES
+    ? input.payload
+    : null;
 }
 
 /** Pure evaluation against the persisted state (used by submit and by the simulate endpoint). */
@@ -585,7 +610,15 @@ export class ActionBroker {
     const now = this.#now();
     if (!input.approvalId) {
       const ttl = input.approvalTtlSeconds ?? DEFAULT_APPROVAL_TTL_SECONDS;
-      const approval = await this.#requestApproval(call, req, ev(decision), requestId, ttl, now);
+      const approval = await this.#requestApproval(
+        call,
+        req,
+        ev(decision),
+        requestId,
+        ttl,
+        now,
+        previewOf(input),
+      );
       return { status: 'approval_required', decision, approval };
     }
     const r = await consumeApproval(q, organizationId, projectId, input.approvalId, req, {
@@ -739,6 +772,7 @@ export class ActionBroker {
     requestId: string,
     ttlSeconds: number,
     now: Date,
+    preview: Record<string, unknown> | null = null,
   ): Promise<ApprovalView> {
     // A pending approval for the same principal + key + payload is returned instead of creating a duplicate.
     const existing = await call.q.query<ApprovalRow>(
@@ -770,8 +804,9 @@ export class ActionBroker {
     const r = await call.q.query<ApprovalRow>(
       `INSERT INTO jinxed.approvals
          (organization_id, project_id, action_request_id, action, resource_id, resource_version, payload_hash,
-          policy_revision, risk_class, obligations, reason_codes, requested_by, expires_at, classification)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now() + make_interval(secs => $13), $14)
+          policy_revision, risk_class, obligations, reason_codes, requested_by, expires_at, classification,
+          payload_preview)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now() + make_interval(secs => $13), $14, $15)
        RETURNING ${APPROVAL_COLUMNS}`,
       [
         req.organizationId,
@@ -788,6 +823,7 @@ export class ActionBroker {
         req.principalId,
         ttlSeconds,
         req.classification,
+        preview,
       ],
     );
     const a = r.rows[0]!;

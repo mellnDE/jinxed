@@ -295,6 +295,22 @@ function ApprovalCard({
         <strong className="font-mono">{a.action}</strong>
         <Status value={a.status} />
       </div>
+      <div className="mt-2" data-testid="approval-payload">
+        <div className="text-xs text-muted">
+          What you approve (the exact payload; the server checked it re-hashes to the payload hash
+          below)
+        </div>
+        {a.payloadPreview ? (
+          <pre className="mt-1 whitespace-pre-wrap break-all rounded border border-border bg-bg p-2 font-mono text-xs">
+            {JSON.stringify(a.payloadPreview, null, 2)}
+          </pre>
+        ) : (
+          <p className="mt-1 text-xs text-warning">
+            The payload of this action is not displayable (it may carry untrusted or sensitive
+            content). Decide only if you can verify the payload hash out of band.
+          </p>
+        )}
+      </div>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 break-all text-xs">
         <dt className="text-muted">Resource</dt>
         <dd className="font-mono" data-bound="resourceId">
