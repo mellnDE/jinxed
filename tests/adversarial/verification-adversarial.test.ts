@@ -996,8 +996,8 @@ describe('WP-08 review round 1: zone exclusivity covers the execution tree; only
     );
     const C = await inScope(pool, ALICE, pid, (s) => engine.delegate(s, P.id, newTask('child C')));
     await asSystem(pool, pid, (s) => engine.tick(s));
-    const SECRET = 'CHILD-SOLUTION-TEXT-7f3a';
-    await executeWithOutput(api, engine, X, pid, (await lease(X, pid, C.id))!, SECRET);
+    const CHILD_OUTPUT = 'CHILD-SOLUTION-TEXT-7f3a';
+    await executeWithOutput(api, engine, X, pid, (await lease(X, pid, C.id))!, CHILD_OUTPUT);
     await executeWithOutput(api, engine, Y, pid, (await lease(Y, pid, P.id))!);
     // the child's blind review locks; its adversarial task (brief = candidate summary + refs) is pending
     await driveVerificationAll(api, engine, pid, [C.id], [rB], {
@@ -1007,17 +1007,17 @@ describe('WP-08 review round 1: zone exclusivity covers the execution tree; only
     });
     const runC = await runOf(C.id);
     const adv = (await vtask(runC.id, 'adversarial_reviewer'))!;
-    expect(String((adv.input as { details?: string }).details)).toContain(SECRET);
+    expect(String((adv.input as { details?: string }).details)).toContain(CHILD_OUTPUT);
     // the reviewer's repro: arno reads the pending adversarial task — detail (arno) and list (alice) are redacted
     const one = await api.as('arno').get(`/api/v1/projects/${pid}/tasks/${adv.id}`);
     expect(one.statusCode, one.body).toBe(200);
     expect(one.json().input).toEqual({ goal: expect.any(String), redacted: 'VERIFICATION_INPUT' });
-    expect(one.body).not.toContain(SECRET);
+    expect(one.body).not.toContain(CHILD_OUTPUT);
     const list = await api.as('alice').get(`/api/v1/projects/${pid}/tasks?limit=200`);
     expect(list.statusCode).toBe(200);
     const item = (list.json().items as { id: string }[]).find((t) => t.id === adv.id);
     expect(item).toMatchObject({ input: { redacted: 'VERIFICATION_INPUT' } });
-    expect(JSON.stringify(item)).not.toContain(SECRET);
+    expect(JSON.stringify(item)).not.toContain(CHILD_OUTPUT);
     expect(JSON.stringify(item)).not.toContain(runC.candidate_digest);
     // … so nothing was disclosed (no input read recorded) and arno is still independent of the parent
     const reads = await adminQuery<{ n: number }>(
