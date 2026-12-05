@@ -1166,6 +1166,16 @@ export class VerificationService {
           ),
         );
       }
+      // review round 2: arbitration is leased to an operator-granted Co-Orchestrator worker only (migration 0023);
+      // with none enrolled the run would just wait for its deadline — a human decides on the bundle instead
+      const co = await s.q.query<{ ok: boolean }>(
+        'SELECT jinxed.verification_co_available($1, $2) AS ok',
+        [s.organizationId, s.projectId],
+      );
+      if (!co.rows[0]?.ok) {
+        this.o.logger?.warn('verification.co_unavailable', { runId: run.id, code: 'NO_CO_WORKER' });
+        return this.#escalate(s, run, ['CO_UNAVAILABLE'], out);
+      }
       try {
         await s.q.query('SAVEPOINT jx_arbiter');
         await this.#createVerificationTask(s, run, 'arbiter', {

@@ -242,8 +242,8 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.worker_session_binding_ok(uuid,uuid)',
         // WP-06 round 1 (0020): the 6-argument form carries the harness grant; the 5-argument WP-05 form is revoked
         // WP-08 (0021): the 7-argument form adds the operator's model-family grant; the 6-argument form is revoked
+        // WP-08 review round 2 (0024): the 7-argument form is revoked too (only the 8-argument issuance)
         // WP-08 review round 1 (0023): the 8-argument form adds the operator's Co-Orchestrator role grant
-        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text,text,text)',
         'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text,text,text,text)',
         // WP-08 (0021): digests + runner identity helpers (immutable / caller-only), blind-isolation predicates used
         // by the RESTRICTIVE read policies (definer, read-only, about the CALLER or an insert's grantee only), the
@@ -268,6 +268,7 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.zone_candidate_artifact(uuid,uuid,uuid,uuid)',
         'jinxed.verification_attempt_family(uuid,uuid,uuid)',
         'jinxed.verification_family_available(uuid,uuid,text)',
+        'jinxed.verification_co_available(uuid,uuid)',
         'jinxed.verification_review_assign(uuid,uuid,uuid,uuid)',
         'jinxed.verification_review_brief(uuid,uuid,uuid)',
         'jinxed.verification_review_submit(uuid,uuid,uuid,jsonb,integer)',

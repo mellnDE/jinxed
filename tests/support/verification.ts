@@ -202,6 +202,8 @@ export async function coAgentFor(
     });
     coAgents.set(projectId, id);
     coPrincipals.add(id);
+    // enrolled in the project right away (an enrolled Co worker is what makes arbitration available)
+    await inScope(api.db.appPool, id, projectId, async () => undefined);
   }
   return id;
 }
