@@ -1,10 +1,21 @@
-import type { GitProvider, ProviderToken } from '@jinxed/git-provider';
+import {
+  CANDIDATE_TREE_LIMITS,
+  treeDigest,
+  type GitProvider,
+  type ProviderToken,
+} from '@jinxed/git-provider';
 import {
   evaluateMergeGate,
   type MergeGateFacts,
   type MergeGateReport,
 } from '@jinxed/pull-request-manager';
-import { repoRef, type GitScope, type PullRequestRow, type RepositoryRow } from './store';
+import {
+  loadInstallation,
+  repoRef,
+  type GitScope,
+  type PullRequestRow,
+  type RepositoryRow,
+} from './store';
 
 export interface VerificationFact {
   runId: string;
@@ -12,6 +23,7 @@ export interface VerificationFact {
   outcome: string | null;
   headSha: string | null;
   repositoryId: string | null;
+  treeDigest: string | null;
 }
 
 /** The latest verification run of a task (the merge gate binds to its candidate head SHA). */
@@ -26,8 +38,10 @@ export async function latestVerification(
     outcome: string | null;
     candidate_head_sha: string | null;
     candidate_repository_id: string | null;
+    candidate_tree_digest: string | null;
   }>(
-    `SELECT id, status, outcome, candidate_head_sha, candidate_repository_id FROM jinxed.verification_runs
+    `SELECT id, status, outcome, candidate_head_sha, candidate_repository_id, candidate_tree_digest
+     FROM jinxed.verification_runs
      WHERE organization_id = $1 AND project_id = $2 AND subject_task_id = $3
      ORDER BY created_at DESC, round DESC LIMIT 1`,
     [s.organizationId, s.projectId, taskId],
@@ -40,6 +54,7 @@ export async function latestVerification(
         outcome: v.outcome,
         headSha: v.candidate_head_sha,
         repositoryId: v.candidate_repository_id,
+        treeDigest: v.candidate_tree_digest,
       }
     : null;
 }
@@ -62,6 +77,7 @@ export async function evaluateGate(
   live: { provider: GitProvider; token: ProviderToken } | null,
 ): Promise<GateResult> {
   const verification = await latestVerification(s, pr.task_id);
+  const installationBot = (await loadInstallation(s, repo.installation_id))?.bot_login ?? null;
   const task = pr.task_id
     ? ((
         await s.q.query<{ state: string }>(
@@ -77,14 +93,21 @@ export async function evaluateGate(
       const ref = repoRef(repo);
       const p = await live.provider.getPull(o, ref, pr.number);
       if (p) {
-        const [protection, diff, checks, reviews] = await Promise.all([
+        const [protection, diff, checks, reviews, tree] = await Promise.all([
           live.provider.getBranchProtection(o, ref, p.baseBranch).catch(() => null),
           live.provider.compare(o, ref, p.baseSha, p.headSha).catch(() => null),
           live.provider.listChecks(o, ref, p.headSha),
           live.provider.listReviews(o, ref, pr.number),
+          // B1: the tree AT the live head, re-hashed (must be the tree the trusted runner verified)
+          live.provider
+            .readTree(o, ref, p.headSha, CANDIDATE_TREE_LIMITS)
+            .then((t) => (t.truncated ? null : treeDigest(t.files)))
+            .catch(() => null),
         ]);
         provider = {
           headSha: p.headSha,
+          baseBranch: p.baseBranch,
+          treeDigest: tree,
           state: p.state,
           mergeable: p.mergeable,
           protection: protection
@@ -123,12 +146,14 @@ export async function evaluateGate(
       mergeState: pr.merge_state,
     },
     provider,
-    botLogins: [],
+    // M1: the installation's own provider identity never approves (besides any `[bot]` login)
+    botLogins: installationBot ? [installationBot] : [],
     verification: verification
       ? {
           outcome: verification.outcome,
           status: verification.status,
           headSha: verification.repositoryId === repo.id ? verification.headSha : null,
+          treeDigest: verification.repositoryId === repo.id ? verification.treeDigest : null,
         }
       : null,
     task,

@@ -77,6 +77,8 @@ export type ReviewerBehaviour = {
   adversarialCriteria?: number[];
   /** arbiter decision (default: ACCEPT iff the bundle's gates passed) */
   arbiter?: 'ACCEPT' | 'CHANGES_REQUESTED' | 'REJECT' | 'ESCALATE';
+  /** called with the started verification task and its lease (own transactions), before the proposal is reported */
+  onLease?: (task: TaskRow, lease: Lease, principalId: string) => Promise<void>;
 };
 
 type Details = {
@@ -166,8 +168,13 @@ export async function reviewOnce(
     if (lease) break;
   }
   if (!lease) return null;
+  let started: TaskRow | null = null;
+  if (b.onLease) {
+    started = await inScope(pool, principalId, projectId, (s) => engine.start(s, lease));
+    await b.onLease(started, lease, principalId);
+  }
   const task = await inScope(pool, principalId, projectId, async (s) => {
-    const t = await engine.start(s, lease);
+    const t = started ?? (await engine.start(s, lease));
     if (!t.verification_role) {
       throw new Error(`reviewer ${principalId} leased a non-verification task ${t.id}`);
     }

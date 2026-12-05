@@ -133,7 +133,8 @@ export async function withInstallationToken<T>(
   try {
     return await fn(provider, token);
   } finally {
-    token.revoke();
+    // revoked at the provider too (review round 1 minor 3); best effort — the token expires anyway
+    await provider.revokeToken(token).catch(() => token.revoke());
   }
 }
 

@@ -314,6 +314,8 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.git_caller_is_manager(uuid,uuid)',
         'jinxed.git_webhook_route(text,text)',
         'jinxed.git_due_projects(integer)',
+        // WP-10 review round 1 (0027): the zone C/D reviewer's read of the frozen Git candidate (lease-checked)
+        'jinxed.zone_candidate_git(uuid,uuid,uuid)',
         'jinxed.caller_org_roles(uuid)',
         'jinxed.caller_project_roles(uuid,uuid)',
         'jinxed.change_project_member(uuid,uuid,uuid,text[],integer)',

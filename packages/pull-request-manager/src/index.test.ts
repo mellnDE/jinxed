@@ -5,6 +5,8 @@ import { buildPullRequestBody, evaluateMergeGate, type MergeGateFacts } from './
 const H1 = 'a'.repeat(40);
 const H2 = 'b'.repeat(40);
 const BRANCH = 'jinxed/task-0a6e3f55-0000-4000-8000-000000000001';
+const T1 = 'c'.repeat(64);
+const T2 = 'd'.repeat(64);
 
 function facts(over: (f: MergeGateFacts) => void = () => undefined): MergeGateFacts {
   const f: MergeGateFacts = {
@@ -36,16 +38,28 @@ function facts(over: (f: MergeGateFacts) => void = () => undefined): MergeGateFa
         {
           id: '1',
           name: 'ci',
+          source: 'run:ci-app',
           status: 'completed',
           conclusion: 'success',
           sha: H1,
           completedAt: null,
         },
       ],
-      reviews: [{ id: '1', reviewer: 'human', state: 'APPROVED', commitSha: H1, submittedAt: '' }],
+      reviews: [
+        {
+          id: '1',
+          reviewer: 'human',
+          state: 'APPROVED',
+          commitSha: H1,
+          submittedAt: '',
+          reviewerPermission: 'write',
+        },
+      ],
+      baseBranch: 'main',
+      treeDigest: T1,
     },
     botLogins: ['jinxed-app[bot]'],
-    verification: { outcome: 'ACCEPTED', status: 'DECIDED', headSha: H1 },
+    verification: { outcome: 'ACCEPTED', status: 'DECIDED', headSha: H1, treeDigest: T1 },
     task: { state: 'ACCEPTED' },
     requireTaskBranch: true,
   };
@@ -93,6 +107,7 @@ describe('merge gate (T-014 / T-017)', () => {
             state: 'APPROVED',
             commitSha: H1,
             submittedAt: '',
+            reviewerPermission: 'write',
           },
         ]),
       ['APPROVALS_MISSING'],
@@ -106,8 +121,74 @@ describe('merge gate (T-014 / T-017)', () => {
           state: 'CHANGES_REQUESTED',
           commitSha: H1,
           submittedAt: '',
+          reviewerPermission: 'write',
         }),
       ['CHANGES_REQUESTED'],
+    ],
+    [
+      'M1: an approval of a login without write permission does not count',
+      (f) =>
+        (f.provider!.reviews = [
+          {
+            id: '4',
+            reviewer: 'drive-by-stranger',
+            state: 'APPROVED',
+            commitSha: H1,
+            submittedAt: '',
+            reviewerPermission: 'read',
+          },
+          {
+            id: '5',
+            reviewer: 'unknown-login',
+            state: 'APPROVED',
+            commitSha: H1,
+            submittedAt: '',
+            reviewerPermission: null,
+          },
+        ]),
+      ['APPROVALS_MISSING'],
+    ],
+    [
+      'minor 6: changes requested at an OLDER sha still block (latest decisive review per reviewer)',
+      (f) =>
+        (f.provider!.reviews as ReviewInfo[]).push({
+          id: '6',
+          reviewer: 'maintainer',
+          state: 'CHANGES_REQUESTED',
+          commitSha: H2,
+          submittedAt: '',
+          reviewerPermission: 'maintain',
+        }),
+      ['CHANGES_REQUESTED'],
+    ],
+    [
+      'minor 1: a green status never masks a failing check run of the same name',
+      (f) =>
+        (f.provider!.checks = [
+          { ...f.provider!.checks[0]!, conclusion: 'failure' },
+          { ...f.provider!.checks[0]!, id: '2', source: 'status', conclusion: 'success' },
+        ]),
+      ['CI_FAILED'],
+    ],
+    [
+      'minor 7: the live base branch differs from the mirror',
+      (f) => (f.provider!.baseBranch = 'release'),
+      ['TARGET_BRANCH_NOT_ALLOWED', 'BASE_BRANCH_CHANGED'],
+    ],
+    [
+      'B1: the tree at the head is not the verified tree',
+      (f) => (f.provider!.treeDigest = T2),
+      ['VERIFICATION_TREE_MISMATCH'],
+    ],
+    [
+      'B1: the tree at the head is unreadable',
+      (f) => (f.provider!.treeDigest = null),
+      ['TREE_UNAVAILABLE'],
+    ],
+    [
+      'B1: a verification without a tree digest never unlocks a merge',
+      (f) => (f.verification!.treeDigest = null),
+      ['VERIFICATION_TREE_MISMATCH'],
     ],
     [
       'protected path',
@@ -119,15 +200,33 @@ describe('merge gate (T-014 / T-017)', () => {
     [
       'provider unreadable',
       (f) => (f.provider = null),
-      ['MERGEABILITY_UNKNOWN', 'DIFF_UNAVAILABLE', 'BRANCH_PROTECTION_UNAVAILABLE'],
+      [
+        'MERGEABILITY_UNKNOWN',
+        'DIFF_UNAVAILABLE',
+        'BRANCH_PROTECTION_UNAVAILABLE',
+        'TREE_UNAVAILABLE',
+      ],
     ],
-    ['target branch', (f) => (f.pr.baseBranch = 'release'), ['TARGET_BRANCH_NOT_ALLOWED']],
+    [
+      'target branch',
+      (f) => {
+        f.pr.baseBranch = 'release';
+        f.provider!.baseBranch = 'release';
+      },
+      ['TARGET_BRANCH_NOT_ALLOWED'],
+    ],
     ['not a task branch', (f) => (f.pr.headBranch = 'feature/x'), ['PR_NOT_TASK_BRANCH']],
     ['fork', (f) => (f.pr.fromFork = true), ['PR_FROM_FORK']],
     ['revoked repository', (f) => (f.repository.status = 'revoked'), ['REPOSITORY_NOT_ACTIVE']],
     [
       'verification rejected',
-      (f) => (f.verification = { outcome: 'CHANGES_REQUESTED', status: 'DECIDED', headSha: H1 }),
+      (f) =>
+        (f.verification = {
+          outcome: 'CHANGES_REQUESTED',
+          status: 'DECIDED',
+          headSha: H1,
+          treeDigest: T1,
+        }),
       ['VERIFICATION_NOT_ACCEPTED'],
     ],
     ['no verification', (f) => (f.verification = null), ['VERIFICATION_MISSING']],
@@ -140,6 +239,30 @@ describe('merge gate (T-014 / T-017)', () => {
     const r = evaluateMergeGate(facts(mutate));
     expect(r.eligible).toBe(false);
     expect(r.reasons).toEqual(reasons);
+  });
+
+  it('a re-run of a check supersedes the failed run of the same source', () => {
+    const r = evaluateMergeGate(
+      facts((f) => {
+        const ok = f.provider!.checks[0]!;
+        f.provider!.checks = [{ ...ok, id: '0', conclusion: 'failure' }, ok];
+      }),
+    );
+    expect(r).toMatchObject({ eligible: true, reasons: [] });
+  });
+
+  it('a dismissed change request no longer blocks; a maintainer approval counts', () => {
+    const r = evaluateMergeGate(
+      facts((f) => {
+        const base = { commitSha: H2, submittedAt: '', reviewerPermission: 'maintain' as const };
+        (f.provider!.reviews as ReviewInfo[]).push(
+          { ...base, id: '7', reviewer: 'm', state: 'CHANGES_REQUESTED' },
+          { ...base, id: '8', reviewer: 'm', state: 'DISMISSED' },
+        );
+      }),
+    );
+    expect(r.eligible).toBe(true);
+    expect(r.approvals).toEqual({ required: 1, valid: ['human'], ignored: [] });
   });
 
   it('a new head SHA invalidates verification, CI and approvals of the old one', () => {
@@ -166,6 +289,7 @@ describe('merge gate (T-014 / T-017)', () => {
           {
             id: '9',
             name: 'ci',
+            source: 'run:ci-app',
             status: 'completed',
             conclusion: 'success',
             sha: H2,
@@ -178,6 +302,7 @@ describe('merge gate (T-014 / T-017)', () => {
           state: 'APPROVED',
           commitSha: H2,
           submittedAt: '',
+          reviewerPermission: 'admin',
         });
       }),
     );

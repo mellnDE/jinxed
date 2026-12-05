@@ -1,9 +1,11 @@
 import { ExecutorRefusal, type Executor, type ExecutorContext } from '@jinxed/action-broker';
 import {
+  CANDIDATE_TREE_LIMITS,
   isSafeRepoPath,
   protectedPathHits,
   SHA_RE,
   taskBranchName,
+  treeDigest,
   type FileChange,
 } from '@jinxed/git-provider';
 import { autonomousIssueProblems, issueDedupKey, triage } from '@jinxed/issue-manager';
@@ -18,6 +20,7 @@ import {
 } from './access';
 import { evaluateGate } from './gate';
 import {
+  asSystemPrincipal,
   audit,
   loadIssue,
   loadPullRequest,
@@ -186,10 +189,17 @@ function pushExecutor(rt: GitRuntime): Executor {
             author: AGENT_AUTHOR,
           }),
         );
+        // B1: the server digest of the tree AT the new head, read back from the provider right after the push (the
+        // candidate the runner verifies and the merge gate re-checks). Unreadable/truncated → NULL: such a head can
+        // never be verified or merged (fail closed), but the push itself is recorded.
+        const digest = await provider
+          .readTree(o, ref, res.sha, CANDIDATE_TREE_LIMITS)
+          .then((t) => (t.truncated ? null : treeDigest(t.files)))
+          .catch(() => null);
         await s.q.query(
           `INSERT INTO jinxed.git_pushes (organization_id, project_id, repository_id, task_id, attempt_id, branch,
-             parent_sha, new_sha, base_sha, changed_paths, pushed_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+             parent_sha, new_sha, base_sha, changed_paths, pushed_by, tree_digest)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
           [
             s.organizationId,
             s.projectId,
@@ -202,12 +212,14 @@ function pushExecutor(rt: GitRuntime): Executor {
             row!.base_sha,
             paths,
             s.actorId,
+            digest,
           ],
         );
         return {
           repositoryId: repo.id,
           branch,
           sha: res.sha,
+          treeDigest: digest,
           parentSha,
           baseSha: row!.base_sha,
           changedPaths: paths,
@@ -259,7 +271,9 @@ function issueCreateExecutor(rt: GitRuntime): Executor {
         const info = await call(() =>
           provider.createIssue({ token }, repoRef(repo), { title, body, labels }),
         );
-        const { row } = await upsertIssue(s, repo, info, c.taskId ?? null);
+        const { row } = await asSystemPrincipal(s, (sys) =>
+          upsertIssue(sys, repo, info, c.taskId ?? null),
+        );
         return {
           repositoryId: repo.id,
           issueId: row.id,
@@ -307,7 +321,7 @@ function issueUpdateExecutor(rt: GitRuntime): Executor {
       }
       return withRepoToken(rt, s, repo, 'write', async (provider, token) => {
         const info = await call(() => provider.updateIssue({ token }, repoRef(repo), n, patch));
-        const { row } = await upsertIssue(s, repo, info);
+        const { row } = await asSystemPrincipal(s, (sys) => upsertIssue(sys, repo, info));
         return { repositoryId: repo.id, issueId: row.id, number: n, state: info.state };
       });
     },
@@ -392,7 +406,9 @@ function prCreateExecutor(rt: GitRuntime): Executor {
             draft: c.payload['draft'] === true,
           }),
         );
-        const { row } = await upsertPullRequest(s, repo, info, taskId);
+        const { row } = await asSystemPrincipal(s, (sys) =>
+          upsertPullRequest(sys, repo, info, taskId),
+        );
         return {
           repositoryId: repo.id,
           pullRequestId: row.id,
@@ -413,7 +429,7 @@ function prUpdateExecutor(rt: GitRuntime): Executor {
       const p = parseResource(c.resourceId);
       const n = numberOf(p, 'pr');
       const repo = await repoOf(s, p);
-      const cur = await loadPullRequest(s, { repositoryId: repo.id, number: n }, { lock: true });
+      const cur = await loadPullRequest(s, { repositoryId: repo.id, number: n });
       if (!cur) throw new ExecutorRefusal('PR_NOT_FOUND');
       if (cur.merge_state === 'requested' || cur.merge_state === 'uncertain') {
         throw new ExecutorRefusal('MERGE_IN_PROGRESS');
@@ -430,7 +446,7 @@ function prUpdateExecutor(rt: GitRuntime): Executor {
       if (Object.keys(patch).length === 0) throw new ExecutorRefusal('PAYLOAD_INVALID');
       return withRepoToken(rt, s, repo, 'write', async (provider, token) => {
         const info = await call(() => provider.updatePull({ token }, repoRef(repo), n, patch));
-        const { row } = await upsertPullRequest(s, repo, info);
+        const { row } = await asSystemPrincipal(s, (sys) => upsertPullRequest(sys, repo, info));
         return { repositoryId: repo.id, pullRequestId: row.id, number: n, state: info.state };
       });
     },
@@ -485,7 +501,10 @@ function mergeExecutor(rt: GitRuntime): Executor {
       const expected = c.resourceVersion ?? '';
       if (!SHA_RE.test(expected)) throw new ExecutorRefusal('EXPECTED_HEAD_REQUIRED');
       const repo = await repoOf(s, p);
-      const pr = await loadPullRequest(s, { repositoryId: repo.id, number: n }, { lock: true });
+      // the mirror row is system-written (M2): the system takes the row lock for this transaction
+      const pr = await asSystemPrincipal(s, (sys) =>
+        loadPullRequest(sys, { repositoryId: repo.id, number: n }, { lock: true }),
+      );
       if (!pr) throw new ExecutorRefusal('PR_NOT_FOUND');
       const method = c.payload['method'] ?? repo.merge_method;
       if (method !== 'merge' && method !== 'squash' && method !== 'rebase') {
@@ -519,10 +538,13 @@ function mergeExecutor(rt: GitRuntime): Executor {
           ],
         );
         attemptId = ins.rows[0]!.id;
-        await s.q.query(
-          `UPDATE jinxed.git_pull_requests SET merge_state = 'requested'
-           WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
-          [s.organizationId, s.projectId, pr.id],
+        // bookkeeping of the guarded intent (the PR guard admits it only with this requested attempt)
+        await asSystemPrincipal(s, (sys) =>
+          sys.q.query(
+            `UPDATE jinxed.git_pull_requests SET merge_state = 'requested'
+             WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
+            [sys.organizationId, sys.projectId, pr.id],
+          ),
         );
         await s.q.query('RELEASE SAVEPOINT jx_merge_intent');
       } catch (err) {

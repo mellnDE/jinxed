@@ -76,6 +76,7 @@ const InstallationView = Type.Object({
   keySecretName: Type.String(),
   webhookSecretName: Type.String(),
   permissions: Type.Array(Type.String()),
+  botLogin: Type.Union([Type.String(), Type.Null()]),
   status: Type.String(),
   version: Type.Integer(),
   createdAt: DateTime,
@@ -183,12 +184,19 @@ const GateReportView = Type.Object({
       status: Type.String(),
     }),
   ),
-  approvals: Type.Object({ required: Type.Integer(), valid: Type.Array(Type.String()) }),
+  approvals: Type.Object({
+    required: Type.Integer(),
+    valid: Type.Array(Type.String()),
+    // M1: provider reviews that do not count (no write/maintain/admin, bots, the author, other SHA)
+    ignored: Type.Array(Type.String()),
+  }),
   protectedPathHits: Type.Array(Type.String()),
   verification: Type.Object({
     headSha: Nullable(Type.String()),
     outcome: Nullable(Type.String()),
     atHead: Type.Boolean(),
+    // B1: the verified tree digest equals the live tree at the head
+    treeMatches: Type.Boolean(),
   }),
 });
 const EligibilityView = Type.Object({
@@ -237,6 +245,10 @@ const CreateInstallation = Type.Object(
     keySecretName: SecretName,
     webhookSecretName: SecretName,
     permissions: Type.Array(PermissionGroup, { minItems: 1, maxItems: 3, uniqueItems: true }),
+    // the installation's own provider login (GitHub `<app-slug>[bot]`): its reviews never count as approvals
+    botLogin: Type.Optional(
+      Type.String({ pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,90}(\\[bot\\])?$', maxLength: 100 }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -367,6 +379,7 @@ const toInstallation = (r: InstallationRow): Static<typeof InstallationView> => 
   keySecretName: r.key_secret_name,
   webhookSecretName: r.webhook_secret_name,
   permissions: r.permissions,
+  botLogin: r.bot_login,
   status: r.status,
   version: r.version,
   createdAt: iso(r.created_at)!,
@@ -1192,19 +1205,28 @@ export function gitRoutes(app: FastifyInstance, ctx: ApiContext): void {
       const res = denyIfDenied(out);
       if (res.status === 'approval_required') return reply.status(202).send(res);
       const attemptId = String(res.execution.result['mergeAttemptId'] ?? '');
-      const attempt = UUID_RE.test(attemptId)
-        ? await run(req, projectId, 'project.git.merge', async (s) =>
-            res.replayed
-              ? ((
+      // phase 2 (after the broker committed the intent): ONE provider call, outcome recorded by the SYSTEM
+      // principal (M2: the requester cannot write merge outcomes); a replay only reads the recorded attempt
+      const attempt = !UUID_RE.test(attemptId)
+        ? null
+        : res.replayed
+          ? await run(
+              req,
+              projectId,
+              'project.git.merge',
+              async (s) =>
+                (
                   await s.q.query<MergeAttemptRow>(
                     `SELECT * FROM jinxed.git_merge_attempts WHERE organization_id = $1 AND project_id = $2
                      AND id = $3`,
                     [s.organizationId, s.projectId, attemptId],
                   )
-                ).rows[0] ?? null)
-              : git.performMerge(s, attemptId),
-          )
-        : null;
+                ).rows[0] ?? null,
+            )
+          : await git.system(
+              where.organizationId,
+              projectId,
+            )((s) => git.performMerge(s, attemptId));
       if (res.replayed) reply.header('idempotent-replayed', 'true');
       return reply.status(200).send({ ...res, mergeAttempt: attempt ? toAttempt(attempt) : null });
     },

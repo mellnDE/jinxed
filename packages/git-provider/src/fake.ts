@@ -32,10 +32,12 @@ import type {
   RepositoryInfo,
   ReviewEvent,
   ReviewInfo,
+  RepoPermission,
   ReviewState,
   TokenRequest,
   TreeSnapshot,
 } from './port';
+import { APPROVER_PERMISSIONS } from './port';
 
 /**
  * FAKE Git provider (spec §10.1 "Fake Provider für sämtliche lokalen E2E Tests"; ADR-0024). In-memory, deterministic
@@ -120,7 +122,9 @@ interface Repo {
   protection: Map<string, BranchProtection>;
   issues: Map<number, Issue>;
   pulls: Map<number, Pull>;
-  reviews: Map<number, ReviewInfo[]>;
+  reviews: Map<number, Omit<ReviewInfo, 'reviewerPermission'>[]>;
+  /** Provider-side collaborator permissions (unknown logins: `none`). */
+  collaborators: Map<string, RepoPermission>;
   checks: CheckInfo[];
   releases: ReleaseInfo[];
   nextNumber: number;
@@ -256,6 +260,7 @@ export class FakeGitProvider implements GitProvider {
       issues: new Map(),
       pulls: new Map(),
       reviews: new Map(),
+      collaborators: new Map(),
       checks: [],
       releases: [],
       nextNumber: 1,
@@ -274,6 +279,11 @@ export class FakeGitProvider implements GitProvider {
       ...p,
       allowForcePush: false,
     });
+  }
+
+  /** Provider-side repository permission of a login (who may approve). Unknown logins have `none`. */
+  setCollaborator(providerRepoId: string, login: string, permission: RepoPermission): void {
+    this.#repo(providerRepoId).collaborators.set(login, permission);
   }
 
   /** Fails the next `times` calls of `op` ('*' = any operation). */
@@ -315,6 +325,7 @@ export class FakeGitProvider implements GitProvider {
     sha: string,
     name: string,
     conclusion: CheckConclusion | 'in_progress',
+    source = 'run:fake-ci',
   ): CheckInfo {
     const repo = this.#repo(providerRepoId);
     if (!repo.commits.has(sha)) throw new Error('unknown commit');
@@ -322,6 +333,7 @@ export class FakeGitProvider implements GitProvider {
     const check: CheckInfo = {
       id: String(++this.#counter),
       name,
+      source,
       status: done ? 'completed' : 'in_progress',
       conclusion: done ? conclusion : null,
       sha,
@@ -344,13 +356,27 @@ export class FakeGitProvider implements GitProvider {
   ): ReviewInfo {
     const repo = this.#repo(providerRepoId);
     const pr = this.#pull(repo, n);
-    const r = this.#addReview(repo, pr, reviewer, state, sha ?? this.#head(repo, pr));
+    const r = this.#reviewView(
+      repo,
+      this.#addReview(repo, pr, reviewer, state, sha ?? this.#head(repo, pr)),
+    );
     this.#emitRepo(repo, 'pull_request_review', {
       action: 'submitted',
       review: { id: Number(r.id), commit_id: r.commitSha },
       pull_request: { number: n },
     });
     return r;
+  }
+
+  /** A human retargets a PR to another base branch (the merge gate compares the LIVE base). */
+  simulateBaseChange(providerRepoId: string, n: number, base: string): void {
+    const repo = this.#repo(providerRepoId);
+    const pr = this.#pull(repo, n);
+    // a new base branch is created at the default branch head (fake fixture convenience)
+    if (!repo.branches.has(base)) repo.branches.set(base, repo.branches.get(repo.defaultBranch)!);
+    pr.baseBranch = base;
+    pr.updatedAt = this.#stamp();
+    this.#emitRepo(repo, 'pull_request', this.#prPayload(repo, pr, 'edited'));
   }
 
   /** A human push (moves a PR head → new SHA; or the base branch → possible conflicts). Bypasses protection. */
@@ -408,6 +434,25 @@ export class FakeGitProvider implements GitProvider {
       expiresAt,
       this.#now,
     );
+  }
+
+  async revokeToken(token: ProviderToken): Promise<void> {
+    this.calls.set('revokeToken', (this.calls.get('revokeToken') ?? 0) + 1);
+    try {
+      const rec = token.use('fake', (v) => this.#tokens.get(v));
+      if (rec) rec.revoked = true;
+    } catch {
+      // already revoked / expired locally: nothing to do
+    } finally {
+      token.revoke();
+    }
+  }
+
+  /** Tokens minted and not revoked at the provider (tests: every call revokes its token). */
+  liveTokenCount(): number {
+    const now = this.#now().getTime();
+    return [...this.#tokens.values()].filter((t) => !t.revoked && t.expiresAt.getTime() > now)
+      .length;
   }
 
   async getRepository(o: CallOptions, ref: RepoRef): Promise<RepositoryInfo> {
@@ -653,7 +698,16 @@ export class FakeGitProvider implements GitProvider {
   async listReviews(o: CallOptions, ref: RepoRef, n: number): Promise<ReviewInfo[]> {
     const repo = this.#auth(o, ref, 'read');
     this.#pull(repo, n);
-    return (repo.reviews.get(n) ?? []).map((r) => ({ ...r }));
+    return (repo.reviews.get(n) ?? []).map((r) => this.#reviewView(repo, r));
+  }
+
+  #permissionOf(repo: Repo, login: string): RepoPermission {
+    if (login === this.#inst(repo.installationId).botLogin) return 'write';
+    return repo.collaborators.get(login) ?? 'none';
+  }
+
+  #reviewView(repo: Repo, r: Omit<ReviewInfo, 'reviewerPermission'>): ReviewInfo {
+    return { ...r, reviewerPermission: this.#permissionOf(repo, r.reviewer) };
   }
 
   async createReview(
@@ -686,7 +740,7 @@ export class FakeGitProvider implements GitProvider {
         review: { id: Number(rv.id), commit_id: rv.commitSha },
         pull_request: { number: n },
       });
-      return rv;
+      return this.#reviewView(repo, rv);
     });
   }
 
@@ -978,7 +1032,7 @@ export class FakeGitProvider implements GitProvider {
   }
 
   #addReview(repo: Repo, pr: Pull, reviewer: string, state: ReviewState, sha: string) {
-    const r: ReviewInfo = {
+    const r: Omit<ReviewInfo, 'reviewerPermission'> = {
       id: String(++this.#counter),
       reviewer,
       state,
@@ -994,18 +1048,24 @@ export class FakeGitProvider implements GitProvider {
   #protectionFailures(repo: Repo, pr: Pull, prot: BranchProtection, head: string): string[] {
     const out: string[] = [];
     for (const name of prot.requiredChecks) {
-      const latest = repo.checks.filter((c) => c.sha === head && c.name === name).at(-1);
-      if (latest?.conclusion !== 'success') out.push(`required check ${name} not successful`);
+      // latest per source (re-runs supersede), every source green
+      const bySource = new Map<string, CheckInfo>();
+      for (const c of repo.checks) if (c.sha === head && c.name === name) bySource.set(c.source, c);
+      const all = [...bySource.values()];
+      if (all.length === 0 || all.some((c) => c.conclusion !== 'success')) {
+        out.push(`required check ${name} not successful`);
+      }
     }
     if (prot.requiredApprovals > 0) {
-      const latestBy = new Map<string, ReviewInfo>();
+      const latestBy = new Map<string, Omit<ReviewInfo, 'reviewerPermission'>>();
       for (const r of repo.reviews.get(pr.number) ?? []) latestBy.set(r.reviewer, r);
       const approvals = [...latestBy.values()].filter(
         (r) =>
           r.state === 'APPROVED' &&
           r.commitSha === head &&
           r.reviewer !== pr.author &&
-          !r.reviewer.endsWith('[bot]'),
+          !r.reviewer.endsWith('[bot]') &&
+          APPROVER_PERMISSIONS.includes(this.#permissionOf(repo, r.reviewer)),
       ).length;
       if (approvals < prot.requiredApprovals) out.push('required approvals missing');
     }

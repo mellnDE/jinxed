@@ -9,6 +9,7 @@ import type {
   ReviewInfo,
 } from '@jinxed/git-provider';
 import { issueDedupKey, triage } from '@jinxed/issue-manager';
+import { SYSTEM_PRINCIPAL_ID } from '@jinxed/task-engine';
 
 /** A transaction-bound scope of the git lifecycle (RLS applies; actor = current principal). */
 export interface GitScope {
@@ -28,6 +29,8 @@ export interface InstallationRow {
   key_secret_name: string;
   webhook_secret_name: string;
   permissions: string[];
+  /** The installation's own provider identity (its reviews/comments never count as human approvals). */
+  bot_login: string | null;
   status: 'active' | 'revoked';
   version: number;
   created_by: string;
@@ -152,6 +155,33 @@ export interface ReleaseRow {
   created_by: string;
   created_at: Date;
   updated_at: Date;
+}
+
+/**
+ * Runs fn with the SYSTEM principal in the current transaction (review round 1 M2): provider mirrors (issues, PRs,
+ * reviews, checks) and merge outcomes are system-written only — RLS refuses them to humans, lease holders and merge
+ * requesters. Server code switches here ONLY to record a result the provider has just returned (or a merge intent's
+ * bookkeeping after the human's own guarded insert); the original principal is restored afterwards.
+ */
+export async function asSystemPrincipal<T>(
+  s: GitScope,
+  fn: (sys: GitScope) => Promise<T>,
+): Promise<T> {
+  if (s.actorId === SYSTEM_PRINCIPAL_ID) return fn(s);
+  const cur = (
+    await s.q.query<{ p: string | null }>(
+      "SELECT current_setting('jinxed.principal_id', true) AS p",
+    )
+  ).rows[0]?.p;
+  await s.q.query("SELECT set_config('jinxed.principal_id', $1, true)", [SYSTEM_PRINCIPAL_ID]);
+  try {
+    return await fn({ ...s, actorId: SYSTEM_PRINCIPAL_ID });
+  } finally {
+    // an aborted transaction rolls back anyway (the restore then fails and is irrelevant)
+    await s.q
+      .query("SELECT set_config('jinxed.principal_id', $1, true)", [cur ?? ''])
+      .catch(() => undefined);
+  }
 }
 
 export const repoRef = (r: RepositoryRow): RepoRef => ({
@@ -403,11 +433,11 @@ export async function upsertReviews(
     if (!/^[0-9a-f]{40}$/.test(rv.commitSha) || !/^[A-Za-z0-9_=-]{1,64}$/.test(rv.id)) continue;
     await s.q.query(
       `INSERT INTO jinxed.git_pr_reviews (organization_id, project_id, pull_request_id, provider_review_id, reviewer,
-         state, commit_sha, submitted_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         state, commit_sha, submitted_at, reviewer_permission)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (pull_request_id, provider_review_id) DO UPDATE SET state = EXCLUDED.state,
          reviewer = EXCLUDED.reviewer, commit_sha = EXCLUDED.commit_sha, submitted_at = EXCLUDED.submitted_at,
-         synced_at = now()`,
+         reviewer_permission = EXCLUDED.reviewer_permission, synced_at = now()`,
       [
         s.organizationId,
         s.projectId,
@@ -417,12 +447,13 @@ export async function upsertReviews(
         rv.state,
         rv.commitSha,
         validDate(rv.submittedAt) ?? new Date(),
+        rv.reviewerPermission,
       ],
     );
   }
 }
 
-/** System reconciler only (RLS): latest check per (sha, name). */
+/** System reconciler only (RLS): latest check per (sha, name, source) — every source of a name is kept (minor 1). */
 export async function upsertChecks(
   s: GitScope,
   repo: RepositoryRow,
@@ -432,9 +463,9 @@ export async function upsertChecks(
     if (!/^[0-9a-f]{40}$/.test(c.sha) || c.name.length < 1 || c.name.length > 200) continue;
     await s.q.query(
       `INSERT INTO jinxed.git_checks (organization_id, project_id, repository_id, sha, name, provider_check_id, status,
-         conclusion, completed_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       ON CONFLICT (repository_id, sha, name) DO UPDATE SET provider_check_id = EXCLUDED.provider_check_id,
+         conclusion, completed_at, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (repository_id, sha, name, source) DO UPDATE SET provider_check_id = EXCLUDED.provider_check_id,
          status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, completed_at = EXCLUDED.completed_at,
          synced_at = now()`,
       [
@@ -447,6 +478,7 @@ export async function upsertChecks(
         c.status,
         c.conclusion,
         c.completedAt ? validDate(c.completedAt) : null,
+        CHECK_SOURCE_RE.test(c.source) ? c.source : 'run:unknown',
       ],
     );
   }
@@ -475,6 +507,8 @@ export async function audit(
     ...(e.payload !== undefined ? { payload: e.payload } : {}),
   });
 }
+
+const CHECK_SOURCE_RE = /^(status|run:[A-Za-z0-9._-]{1,60})$/;
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

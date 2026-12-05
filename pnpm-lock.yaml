@@ -548,6 +548,9 @@ importers:
       '@jinxed/evidence':
         specifier: workspace:*
         version: link:../evidence
+      '@jinxed/git-provider':
+        specifier: workspace:*
+        version: link:../git-provider
       '@jinxed/observability':
         specifier: workspace:*
         version: link:../observability

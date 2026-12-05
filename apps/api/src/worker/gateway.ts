@@ -900,6 +900,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
         inLease,
         requireValidLease,
         staleLease,
+        deny,
         workerErrors: workerErrors as never,
       },
     );

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
 import { RunnerCheckReport, isValid, type RunnerCheckKind } from '@jinxed/contracts';
+import { isSafeRepoPath, treeDigest, type TreeFile } from '@jinxed/git-provider';
 import type { ObjectStore } from '@jinxed/artifact-gateway';
 import { appendAuditEvent } from '@jinxed/audit';
 import type { Logger } from '@jinxed/observability';
@@ -36,6 +37,24 @@ export interface TrustedRunnerOptions {
   logger?: Logger;
   /** Chaos hook: called after the checks ran and before the reports are persisted. */
   beforePersist?: (runId: string) => Promise<void> | void;
+  /**
+   * WP-10 (review round 1 B1): reads the repository tree of a Git candidate at its head from the provider (system read
+   * token; `GitLifecycleService.candidateTree`). The runner re-hashes it against the run's frozen
+   * candidate_tree_digest and runs the baseline against THAT tree. Without a reader (or while the provider is
+   * unreadable) a Git candidate is left due — never executed against anything else, never accepted (fail closed).
+   */
+  gitTrees?: (o: {
+    organizationId: string;
+    projectId: string;
+    repositoryId: string;
+    headSha: string;
+  }) => Promise<{ files: TreeFile[]; truncated: boolean }>;
+}
+
+export interface GitCandidateRef {
+  repositoryId: string;
+  headSha: string;
+  treeDigest: string | null;
 }
 
 interface Check {
@@ -58,6 +77,8 @@ interface Work {
   checks: Check[];
   files: BaselineFile[];
   tampered: boolean;
+  /** The Git commit of the candidate (server-derived at freeze), or null for an artifact-only candidate. */
+  git: GitCandidateRef | null;
   done: Set<string>;
   artifacts: {
     ref: string;
@@ -126,7 +147,11 @@ export class TrustedRunner {
         test_baseline_hash: string | null;
         candidate: {
           artifacts?: { ref: string; versionId: string; sha256: string; name: string }[];
+          git?: unknown;
         } | null;
+        candidate_repository_id: string | null;
+        candidate_head_sha: string | null;
+        candidate_tree_digest: string | null;
         status: string;
         checks: Check[];
         files: BaselineFile[];
@@ -134,6 +159,7 @@ export class TrustedRunner {
         recomputed: string;
       }>(
         `SELECT v.candidate_digest, v.candidate_attempt_id, v.test_baseline_hash, v.candidate, v.status, b.checks, b.files, b.runner_image,
+           v.candidate_repository_id, v.candidate_head_sha, v.candidate_tree_digest,
            jinxed.test_baseline_digest(b.checks, b.files, b.runner_image) AS recomputed
          FROM jinxed.verification_runs v JOIN jinxed.test_baselines b ON b.id = v.test_baseline_id
          WHERE v.organization_id = $1 AND v.project_id = $2 AND v.id = $3`,
@@ -172,6 +198,18 @@ export class TrustedRunner {
         checks: row.checks,
         files: row.files,
         tampered,
+        // the DB-derived binding decides (never the candidate JSON); a candidate that names a Git commit without the
+        // DB binding is treated as a Git candidate with no digest → integrity failure
+        git:
+          row.candidate_head_sha && row.candidate_repository_id
+            ? {
+                repositoryId: row.candidate_repository_id,
+                headSha: row.candidate_head_sha,
+                treeDigest: row.candidate_tree_digest,
+              }
+            : row.candidate?.git
+              ? { repositoryId: '', headSha: '', treeDigest: null }
+              : null,
         done: new Set(done.rows.map((d) => d.check_name)),
         artifacts: arts.map((a) => {
           const o = byId.get(a.versionId);
@@ -212,8 +250,44 @@ export class TrustedRunner {
         durationMs: 0,
         outputDigest: sha256(''),
       }));
+    // B1: a Git candidate is the TREE at the pushed head — read from the provider, re-hashed against the frozen digest
+    let tree: TreeFile[] | null = null;
+    let gitFailure = false;
+    if (w.git && !w.tampered) {
+      if (!w.git.treeDigest) gitFailure = true;
+      else if (!this.o.gitTrees) {
+        this.o.logger?.warn('runner.git_tree_reader_missing', { runId });
+        return false;
+      } else {
+        let t: { files: TreeFile[]; truncated: boolean };
+        try {
+          t = await this.o.gitTrees({
+            organizationId,
+            projectId,
+            repositoryId: w.git.repositoryId,
+            headSha: w.git.headSha,
+          });
+        } catch (err) {
+          this.o.logger?.warn('runner.git_tree_unavailable', { runId, err });
+          return false; // provider unreadable: the run stays due (never accepted meanwhile)
+        }
+        let digest: string | null = null;
+        try {
+          digest = t.truncated ? null : treeDigest(t.files);
+        } catch {
+          digest = null;
+        }
+        if (digest !== w.git.treeDigest || t.files.some((f) => !isSafeRepoPath(f.path))) {
+          gitFailure = true;
+        } else {
+          tree = t.files;
+        }
+      }
+    }
     if (w.tampered) {
       reports.push(...refused('baseline_tampered'));
+    } else if (gitFailure) {
+      reports.push(...refused('candidate_integrity_failure'));
     } else {
       // exact candidate bytes, re-hashed (never the worker's word)
       const bytes = new Map<string, Uint8Array>();
@@ -233,7 +307,7 @@ export class TrustedRunner {
       const duplicate = new Set(w.artifacts.map((a) => a.name)).size !== w.artifacts.length;
       if (!integrity || duplicate) reports.push(...refused('candidate_integrity_failure'));
       else if (shadowing) reports.push(...refused('protected_path_modified'));
-      else reports.push(...(await this.#execute(w, pending, bytes, base)));
+      else reports.push(...(await this.#execute(w, pending, bytes, base, tree)));
     }
     for (const r of reports) {
       if (!isValid(RunnerCheckReport, r)) throw new Error('runner produced an invalid report');
@@ -267,6 +341,7 @@ export class TrustedRunner {
           })),
           candidateDigest: w.candidateDigest,
           baselineHash: w.baselineHash,
+          ...(w.git ? { headSha: w.git.headSha, treeDigest: w.git.treeDigest } : {}),
         },
       });
       return inserted > 0;
@@ -281,6 +356,7 @@ export class TrustedRunner {
       RunnerCheckReport,
       'check' | 'exitCode' | 'termination' | 'durationMs' | 'outputDigest'
     >,
+    tree: TreeFile[] | null,
   ): Promise<RunnerCheckReport[]> {
     const sandbox = this.o.sandboxFor
       ? this.o.sandboxFor(w.image)
@@ -295,11 +371,29 @@ export class TrustedRunner {
         const tools = join(root, 'baseline');
         await mkdir(ws, { mode: 0o777 });
         await mkdir(tools, { mode: 0o755 });
+        // Git candidate (B1): the verified tree IS the candidate (`/workspace/candidate`), the attempt's artifacts sit
+        // beside it (`/workspace/artifacts`). Artifact-only candidates keep the WP-08 layout.
+        if (tree) {
+          await mkdir(join(ws, 'candidate'), { mode: 0o777 });
+          for (const f of tree) {
+            await writeFileInRoot(
+              ws,
+              `candidate/${f.path}`,
+              Buffer.from(f.contentBase64, 'base64'),
+              {
+                mkdirs: true,
+                mode: 0o644,
+              },
+            );
+          }
+        }
         for (const a of w.artifacts) {
-          await writeFileInRoot(ws, `candidate/${a.name}`, Buffer.from(bytes.get(a.versionId)!), {
-            mkdirs: true,
-            mode: 0o644,
-          });
+          await writeFileInRoot(
+            ws,
+            `${tree ? 'artifacts' : 'candidate'}/${a.name}`,
+            Buffer.from(bytes.get(a.versionId)!),
+            { mkdirs: true, mode: 0o644 },
+          );
         }
         for (const f of w.files) {
           await writeFileInRoot(tools, f.path, Buffer.from(f.contentBase64, 'base64'), {
@@ -317,7 +411,10 @@ export class TrustedRunner {
             {
               argv: c.argv,
               cwd: '',
-              env: sandboxEnv({ JINXED_AGENT_CANDIDATE_DIR: '/workspace/candidate' }),
+              env: sandboxEnv({
+                JINXED_AGENT_CANDIDATE_DIR: '/workspace/candidate',
+                ...(tree ? { JINXED_AGENT_ARTIFACTS_DIR: '/workspace/artifacts' } : {}),
+              }),
               network: { mode: 'none' },
               limits: {
                 wallMs: this.o.limits?.wallMs ?? 60_000,

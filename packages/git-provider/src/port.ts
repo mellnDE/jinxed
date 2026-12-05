@@ -175,12 +175,20 @@ export interface PullPatch {
 export type ReviewEvent = 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
 export type ReviewState = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
 
+/** A reviewer's permission on the repository as the PROVIDER reports it (GitHub collaborator permission / role). */
+export const REPO_PERMISSIONS = ['admin', 'maintain', 'write', 'triage', 'read', 'none'] as const;
+export type RepoPermission = (typeof REPO_PERMISSIONS)[number];
+/** Only these count as approvers (review round 1 M1: a drive-by approval of a login without write access is ignored). */
+export const APPROVER_PERMISSIONS: readonly RepoPermission[] = ['admin', 'maintain', 'write'];
+
 export interface ReviewInfo {
   id: string;
   reviewer: string;
   state: ReviewState;
   commitSha: string;
   submittedAt: string;
+  /** The reviewer's repository permission, resolved by the adapter from the provider (null = unknown → no approver). */
+  reviewerPermission: RepoPermission | null;
 }
 
 export interface MergeRequest {
@@ -216,6 +224,12 @@ export type CheckConclusion =
 export interface CheckInfo {
   id: string;
   name: string;
+  /**
+   * Where the result comes from: `run:<app>` (a check run of one CI app; its re-runs supersede each other) or
+   * `status` (a legacy commit status context). The gate requires EVERY source reporting a name to be green
+   * (review round 1 minor 1: a later green status never masks a failing check run of the same name).
+   */
+  source: string;
   status: 'queued' | 'in_progress' | 'completed';
   conclusion: CheckConclusion | null;
   sha: string;
@@ -258,6 +272,11 @@ export interface GitProvider {
 
   /** Mints a short-lived token scoped to the repositories and ONE permission group (never more than installed). */
   mintToken(req: TokenRequest, key: KeyUse): Promise<ProviderToken>;
+  /**
+   * Revokes the token at the provider (GitHub `DELETE /installation/token`) and locally. Best effort: a failure leaves
+   * the token to expire (short TTL); callers never depend on it for correctness.
+   */
+  revokeToken(token: ProviderToken): Promise<void>;
 
   getRepository(o: CallOptions, repo: RepoRef): Promise<RepositoryInfo>;
   getBranch(o: CallOptions, repo: RepoRef, branch: string): Promise<BranchInfo | null>;

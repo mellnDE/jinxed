@@ -1,3 +1,4 @@
+import { JinxedError } from '@jinxed/contracts';
 import type { FastifyInstance } from 'fastify';
 import { Type } from '@sinclair/typebox';
 import { APPROVAL_COLUMNS, toApprovalView, type ApprovalView } from '@jinxed/action-broker';
@@ -63,6 +64,17 @@ export function actionRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req, reply) => {
       const projectId = req.params.projectId;
       const key = requireIdempotencyKey(req);
+      // WP-10 review round 1 minor 8: a merge is two-phase (intent → ONE provider call → recorded outcome); only the
+      // git merge route runs phase 2. Submitting `pr.merge` here would leave an intent without its call.
+      if (req.body.action === 'pr.merge') {
+        throw new JinxedError(
+          'VALIDATION_ERROR',
+          'pr.merge is submitted through the git merge route',
+          {
+            reason: 'USE_GIT_MERGE_ROUTE',
+          },
+        );
+      }
       const out = await inProject(
         ctx,
         req,

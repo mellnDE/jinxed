@@ -21082,6 +21082,10 @@
                               "type": "string"
                             }
                           },
+                          "botLogin": {
+                            "type": "string",
+                            "nullable": true
+                          },
                           "status": {
                             "type": "string"
                           },
@@ -21100,6 +21104,7 @@
                           "keySecretName",
                           "webhookSecretName",
                           "permissions",
+                          "botLogin",
                           "status",
                           "version",
                           "createdAt"
@@ -21250,6 +21255,11 @@
                         }
                       ]
                     }
+                  },
+                  "botLogin": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,90}(\\[bot\\])?$",
+                    "maxLength": 100,
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -21313,6 +21323,10 @@
                         "type": "string"
                       }
                     },
+                    "botLogin": {
+                      "type": "string",
+                      "nullable": true
+                    },
                     "status": {
                       "type": "string"
                     },
@@ -21331,6 +21345,7 @@
                     "keySecretName",
                     "webhookSecretName",
                     "permissions",
+                    "botLogin",
                     "status",
                     "version",
                     "createdAt"
@@ -21476,6 +21491,10 @@
                         "type": "string"
                       }
                     },
+                    "botLogin": {
+                      "type": "string",
+                      "nullable": true
+                    },
                     "status": {
                       "type": "string"
                     },
@@ -21494,6 +21513,7 @@
                     "keySecretName",
                     "webhookSecretName",
                     "permissions",
+                    "botLogin",
                     "status",
                     "version",
                     "createdAt"
@@ -27411,11 +27431,18 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "ignored": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
                             "required",
-                            "valid"
+                            "valid",
+                            "ignored"
                           ]
                         },
                         "protectedPathHits": {
@@ -27437,12 +27464,16 @@
                             },
                             "atHead": {
                               "type": "boolean"
+                            },
+                            "treeMatches": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "headSha",
                             "outcome",
-                            "atHead"
+                            "atHead",
+                            "treeMatches"
                           ]
                         }
                       },
@@ -30548,6 +30579,194 @@
                     "protectedPaths",
                     "files",
                     "truncated",
+                    "fake"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/leases/git/candidate": {
+      "post": {
+        "summary": "WP-10 (review round 1 B1): the pushed change of the attempt's verification candidate — changed paths vs the base and the content of every changed file at the head, re-hashed against the frozen tree digest. Zone C/D attempts after the blind lock only; anything else (zone A/B, before the lock, foreign attempts) is an identical 404 (audited). Content is UNTRUSTED data.",
+        "tags": [
+          "worker-protocol"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "lease": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "attemptId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "fencingToken": {
+                        "pattern": "^[1-9][0-9]{0,17}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "taskId",
+                      "attemptId",
+                      "fencingToken"
+                    ]
+                  }
+                },
+                "required": [
+                  "lease"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string"
+                    },
+                    "repositoryId": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "baseSha": {
+                      "pattern": "^[0-9a-f]{40}$",
+                      "type": "string"
+                    },
+                    "headSha": {
+                      "pattern": "^[0-9a-f]{40}$",
+                      "type": "string"
+                    },
+                    "treeDigest": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "changedPaths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "contentBase64": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "mode",
+                          "contentBase64",
+                          "size"
+                        ]
+                      }
+                    },
+                    "fake": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "runId",
+                    "repositoryId",
+                    "branch",
+                    "baseSha",
+                    "headSha",
+                    "treeDigest",
+                    "changedPaths",
+                    "files",
                     "fake"
                   ]
                 }

@@ -4578,6 +4578,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: {
+                                botLogin: string | null;
                                 /** Format: date-time */
                                 createdAt: string;
                                 externalId: string;
@@ -4667,6 +4668,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        botLogin?: string;
                         externalId: string;
                         keySecretName: string;
                         permissions: ("read" | "write" | "merge")[];
@@ -4683,6 +4685,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            botLogin: string | null;
                             /** Format: date-time */
                             createdAt: string;
                             externalId: string;
@@ -4791,6 +4794,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            botLogin: string | null;
                             /** Format: date-time */
                             createdAt: string;
                             externalId: string;
@@ -6511,6 +6515,7 @@ export interface paths {
                             pullRequestId: string;
                             report: {
                                 approvals: {
+                                    ignored: string[];
                                     required: number;
                                     valid: string[];
                                 };
@@ -6527,6 +6532,7 @@ export interface paths {
                                     atHead: boolean;
                                     headSha: string | null;
                                     outcome: string | null;
+                                    treeMatches: boolean;
                                 };
                             };
                             /** Format: uuid */
@@ -13768,6 +13774,113 @@ export interface paths {
                             name: string;
                             ref: string;
                             sha256: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/leases/git/candidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** WP-10 (review round 1 B1): the pushed change of the attempt's verification candidate — changed paths vs the base and the content of every changed file at the head, re-hashed against the frozen tree digest. Zone C/D attempts after the blind lock only; anything else (zone A/B, before the lock, foreign attempts) is an identical 404 (audited). Content is UNTRUSTED data. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        lease: {
+                            attemptId: string;
+                            fencingToken: string;
+                            projectId: string;
+                            taskId: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            baseSha: string;
+                            branch: string;
+                            changedPaths: string[];
+                            fake: boolean;
+                            files: {
+                                contentBase64: string;
+                                mode: string;
+                                path: string;
+                                size: number;
+                            }[];
+                            headSha: string;
+                            repositoryId: string;
+                            runId: string;
+                            treeDigest: string;
                         };
                     };
                 };

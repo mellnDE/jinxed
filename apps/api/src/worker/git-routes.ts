@@ -81,6 +81,18 @@ const PullRequestRequest = Type.Object(
   },
   { additionalProperties: false },
 );
+const CandidateRequest = Type.Object({ lease: LeaseRefBody }, { additionalProperties: false });
+const CandidateResponse = Type.Object({
+  runId: Type.String(),
+  repositoryId: Type.String(),
+  branch: Type.String(),
+  baseSha: Sha,
+  headSha: Sha,
+  treeDigest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+  changedPaths: Type.Array(Type.String()),
+  files: SnapshotResponse.properties.files,
+  fake: Type.Boolean(),
+});
 const BrokerResult = Type.Object({
   status: Type.String(),
   replayed: Type.Optional(Type.Boolean()),
@@ -110,6 +122,11 @@ export interface GitLeaseRouteHelpers {
     reason: string,
   ) => JinxedError;
   workerErrors: (ok: Record<number, TSchema>) => Record<number, TSchema>;
+  /** An audited worker denial (written after the request, outside the rolled-back transaction). */
+  deny: (
+    req: FastifyRequest,
+    d: { action: string; reasonCode: string; projectId: string; resourceId: string },
+  ) => void;
 }
 
 const unavailable = () =>
@@ -178,6 +195,35 @@ export function gitLeaseRoutes(
           ...(req.body.maxFiles ? { maxFiles: req.body.maxFiles } : {}),
           ...(req.body.maxBytes ? { maxBytes: req.body.maxBytes } : {}),
         });
+      });
+    },
+  );
+
+  app.post<{ Body: Static<typeof CandidateRequest> }>(
+    '/leases/git/candidate',
+    {
+      schema: {
+        tags: ['worker-protocol'],
+        security: [{ workerSession: [] }],
+        summary:
+          "WP-10 (review round 1 B1): the pushed change of the attempt's verification candidate — changed paths vs the base and the content of every changed file at the head, re-hashed against the frozen tree digest. Zone C/D attempts after the blind lock only; anything else (zone A/B, before the lock, foreign attempts) is an identical 404 (audited). Content is UNTRUSTED data.",
+        body: CandidateRequest,
+        response: h.workerErrors({ 200: CandidateResponse }),
+      },
+    },
+    async (req) => {
+      const git = deps.git;
+      if (!git) throw unavailable();
+      return h.inLease(req, req.body.lease, 'git.candidate_read', async (s, ref) => {
+        await h.requireValidLease(req, s, ref, req.body.lease, 'git.candidate_read');
+        return git.candidateForReview({ ...s }, ref, (reason) =>
+          h.deny(req, {
+            action: 'git.candidate_read',
+            reasonCode: reason,
+            projectId: req.body.lease.projectId,
+            resourceId: `task_attempt:${req.body.lease.attemptId}`,
+          }),
+        );
       });
     },
   );

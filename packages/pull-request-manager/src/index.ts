@@ -1,4 +1,9 @@
-import { protectedPathHits, type CheckInfo, type ReviewInfo } from '@jinxed/git-provider';
+import {
+  APPROVER_PERMISSIONS,
+  protectedPathHits,
+  type CheckInfo,
+  type ReviewInfo,
+} from '@jinxed/git-provider';
 
 /**
  * Pull Request Manager domain rules (spec §10.3, T-014/T-016/T-017, ADR-0024): the merge gate as a PURE function over
@@ -15,6 +20,7 @@ export const MERGE_BLOCK_REASONS = [
   'PR_NOT_TASK_BRANCH',
   'STALE_HEAD_SHA',
   'TARGET_BRANCH_NOT_ALLOWED',
+  'BASE_BRANCH_CHANGED',
   'MERGEABILITY_UNKNOWN',
   'MERGE_CONFLICT',
   'DIFF_UNAVAILABLE',
@@ -29,6 +35,8 @@ export const MERGE_BLOCK_REASONS = [
   'VERIFICATION_MISSING',
   'VERIFICATION_NOT_ACCEPTED',
   'VERIFICATION_NOT_AT_HEAD',
+  'TREE_UNAVAILABLE',
+  'VERIFICATION_TREE_MISMATCH',
   'TASK_NOT_ACCEPTED',
   'MERGE_IN_PROGRESS',
   'ALREADY_MERGED',
@@ -58,6 +66,8 @@ export interface MergeGateFacts {
   /** Live provider read, right now (null = could not be read → block). */
   provider: {
     headSha: string;
+    /** The PR's base branch as the provider reports it NOW (a retarget after review is caught here). */
+    baseBranch: string;
     state: 'open' | 'closed' | 'merged';
     mergeable: boolean | null;
     protection: {
@@ -68,6 +78,8 @@ export interface MergeGateFacts {
     changedPaths: readonly string[] | null;
     checks: readonly CheckInfo[];
     reviews: readonly ReviewInfo[];
+    /** treeDigest() of the tree AT the live head, read from the provider (null = unreadable/truncated → block). */
+    treeDigest: string | null;
   } | null;
   /** Logins of jinxed's own provider identities (their reviews never count as approvals). */
   botLogins: readonly string[];
@@ -76,6 +88,8 @@ export interface MergeGateFacts {
     outcome: string | null;
     status: string;
     headSha: string | null;
+    /** Server-derived digest of the tree the trusted runner verified (B1: bound at push, re-checked here). */
+    treeDigest: string | null;
   } | null;
   task: { state: string } | null;
   /** Task branches only: jinxed merges what it verified on its own task branch (`jinxed/task-<uuid>`). */
@@ -87,9 +101,14 @@ export interface MergeGateReport {
   reasons: MergeBlockReason[];
   headSha: string;
   requiredChecks: { name: string; conclusion: string | null; status: string }[];
-  approvals: { required: number; valid: string[] };
+  approvals: { required: number; valid: string[]; ignored: string[] };
   protectedPathHits: string[];
-  verification: { headSha: string | null; outcome: string | null; atHead: boolean };
+  verification: {
+    headSha: string | null;
+    outcome: string | null;
+    atHead: boolean;
+    treeMatches: boolean;
+  };
 }
 
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
@@ -118,15 +137,22 @@ export function evaluateMergeGate(f: MergeGateFacts): MergeGateReport {
   const required = new Set(f.repository.requiredChecks);
   let requiredApprovals = f.repository.requiredApprovals;
   const valid: string[] = [];
+  const ignored: string[] = [];
   const reqView: MergeGateReport['requiredChecks'] = [];
   if (!p) {
     reasons.add('MERGEABILITY_UNKNOWN');
     reasons.add('DIFF_UNAVAILABLE');
     reasons.add('BRANCH_PROTECTION_UNAVAILABLE');
+    reasons.add('TREE_UNAVAILABLE');
   } else {
     if (p.headSha !== head || p.headSha !== f.expectedHeadSha) reasons.add('STALE_HEAD_SHA');
     if (p.state === 'merged') reasons.add('ALREADY_MERGED');
     else if (p.state !== 'open') reasons.add('PR_NOT_OPEN');
+    // review round 1 minor 7: the LIVE base decides (a retarget after review never merges into another branch)
+    if (p.baseBranch !== f.pr.baseBranch) reasons.add('BASE_BRANCH_CHANGED');
+    if (!f.repository.allowedTargetBranches.includes(p.baseBranch)) {
+      reasons.add('TARGET_BRANCH_NOT_ALLOWED');
+    }
     if (p.mergeable === null) reasons.add('MERGEABILITY_UNKNOWN');
     else if (!p.mergeable) reasons.add('MERGE_CONFLICT');
     if (p.changedPaths === null) reasons.add('DIFF_UNAVAILABLE');
@@ -139,27 +165,39 @@ export function evaluateMergeGate(f: MergeGateFacts): MergeGateReport {
       for (const c of p.protection.requiredChecks) required.add(c);
       requiredApprovals = Math.max(requiredApprovals, p.protection.requiredApprovals);
     }
-    // CI: only checks reported by the provider FOR THE HEAD SHA count; the latest run per name decides
-    const latest = new Map<string, CheckInfo>();
-    for (const c of p.checks) if (c.sha === head) latest.set(c.name, c);
-    if (latest.size === 0) reasons.add('CI_NO_CHECKS');
+    if (p.treeDigest === null) reasons.add('TREE_UNAVAILABLE');
+    // CI: only checks reported by the provider FOR THE HEAD SHA count. Per name, the latest result of EACH source
+    // (a CI app's check run — re-runs supersede — or a status context) must be green: one source never masks another
+    // (review round 1 minor 1).
+    const bySource = new Map<string, CheckInfo>();
+    for (const c of p.checks) if (c.sha === head) bySource.set(`${c.name}\u0000${c.source}`, c);
+    const byName = new Map<string, CheckInfo[]>();
+    for (const c of bySource.values()) byName.set(c.name, [...(byName.get(c.name) ?? []), c]);
+    if (byName.size === 0) reasons.add('CI_NO_CHECKS');
+    const worst = (cs: CheckInfo[]): CheckInfo =>
+      cs.find((c) => c.status !== 'completed') ??
+      cs.find((c) => !c.conclusion || !OK_CONCLUSIONS.has(c.conclusion)) ??
+      cs[0]!;
     for (const name of [...required].sort()) {
-      const c = latest.get(name);
+      const cs = byName.get(name);
+      const c = cs ? worst(cs) : undefined;
       reqView.push({ name, conclusion: c?.conclusion ?? null, status: c?.status ?? 'missing' });
       if (!c) reasons.add('CI_REQUIRED_CHECK_MISSING');
     }
-    for (const c of latest.values()) {
+    for (const c of bySource.values()) {
       if (c.status !== 'completed') reasons.add('CI_PENDING');
       else if (!c.conclusion || !OK_CONCLUSIONS.has(c.conclusion)) reasons.add('CI_FAILED');
     }
-    // approvals: latest review per human reviewer, AT THE HEAD SHA, never the author or a jinxed bot identity
+    // approvals: the latest DECISIVE review per reviewer (any SHA). Changes requested block until that reviewer
+    // approves or the review is dismissed — also when requested at an older SHA (review round 1 minor 6). An approval
+    // counts only AT THE HEAD SHA, from a reviewer with write/maintain/admin permission on the repository as the
+    // provider reports it (M1), never the author or a jinxed bot identity.
     const latestReview = new Map<string, ReviewInfo>();
     for (const r of p.reviews) {
       if (r.state === 'COMMENTED') continue;
       latestReview.set(r.reviewer, r);
     }
     for (const r of latestReview.values()) {
-      if (r.commitSha !== head) continue; // a new commit invalidates every older review
       if (
         r.reviewer === f.pr.author ||
         f.botLogins.includes(r.reviewer) ||
@@ -168,18 +206,28 @@ export function evaluateMergeGate(f: MergeGateFacts): MergeGateReport {
         continue;
       }
       if (r.state === 'CHANGES_REQUESTED') reasons.add('CHANGES_REQUESTED');
-      if (r.state === 'APPROVED') valid.push(r.reviewer);
+      if (r.state !== 'APPROVED' || r.commitSha !== head) continue; // a new commit invalidates older approvals
+      if (r.reviewerPermission && APPROVER_PERMISSIONS.includes(r.reviewerPermission)) {
+        valid.push(r.reviewer);
+      } else {
+        ignored.push(r.reviewer);
+      }
     }
     if (valid.length < requiredApprovals) reasons.add('APPROVALS_MISSING');
   }
 
   const v = f.verification;
   const atHead = !!v && v.headSha === head;
+  const treeMatches = !!v && !!v.treeDigest && !!p && p.treeDigest === v.treeDigest;
   if (!v) reasons.add('VERIFICATION_MISSING');
   else {
     if (v.status !== 'DECIDED' || v.outcome !== 'ACCEPTED')
       reasons.add('VERIFICATION_NOT_ACCEPTED');
     if (!atHead) reasons.add('VERIFICATION_NOT_AT_HEAD');
+    // B1: the verified tree (server digest bound at push, materialised by the runner) is the tree being merged
+    if (!v.treeDigest || (p && p.treeDigest !== null && p.treeDigest !== v.treeDigest)) {
+      reasons.add('VERIFICATION_TREE_MISMATCH');
+    }
   }
   if (!f.task || !['ACCEPTED', 'APPROVAL_REQUIRED', 'COMPLETED'].includes(f.task.state)) {
     reasons.add('TASK_NOT_ACCEPTED');
@@ -190,9 +238,9 @@ export function evaluateMergeGate(f: MergeGateFacts): MergeGateReport {
     reasons: list,
     headSha: head,
     requiredChecks: reqView,
-    approvals: { required: requiredApprovals, valid: valid.sort() },
+    approvals: { required: requiredApprovals, valid: valid.sort(), ignored: ignored.sort() },
     protectedPathHits: hits,
-    verification: { headSha: v?.headSha ?? null, outcome: v?.outcome ?? null, atHead },
+    verification: { headSha: v?.headSha ?? null, outcome: v?.outcome ?? null, atHead, treeMatches },
   };
 }
 

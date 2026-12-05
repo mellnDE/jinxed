@@ -85,7 +85,18 @@ export interface Candidate {
    * git_pushes; the database derives the same head into verification_runs.candidate_head_sha). Absent when the
    * attempt pushed nothing.
    */
-  git?: { repositoryId: string; branch: string; headSha: string; baseSha: string };
+  git?: {
+    repositoryId: string;
+    branch: string;
+    headSha: string;
+    baseSha: string;
+    /**
+     * Review round 1 B1: server digest of the TREE at headSha, recorded by the push executor from a provider read
+     * (git_pushes.tree_digest; the database derives the same value into verification_runs.candidate_tree_digest).
+     * The trusted runner materialises and re-hashes exactly this tree; the merge gate re-checks it live.
+     */
+    treeDigest: string;
+  };
 }
 
 interface ReviewRow {
@@ -592,8 +603,9 @@ export class VerificationService {
             branch: string;
             new_sha: string;
             base_sha: string;
+            tree_digest: string | null;
           }>(
-            `SELECT repository_id, branch, new_sha, base_sha FROM jinxed.git_pushes
+            `SELECT repository_id, branch, new_sha, base_sha, tree_digest FROM jinxed.git_pushes
              WHERE organization_id = $1 AND project_id = $2 AND task_id = $3 AND attempt_id = $4
              ORDER BY created_at DESC, id DESC LIMIT 1`,
             [s.organizationId, s.projectId, subject.id, attemptId],
@@ -603,6 +615,12 @@ export class VerificationService {
     const claimed = (output.git as { headSha?: unknown } | undefined)?.headSha;
     if (claimed !== undefined && claimed !== (push?.new_sha ?? null)) {
       await this.#block(s, run, ['CANDIDATE_GIT_MISMATCH'], out);
+      return null;
+    }
+    // B1: a pushed head without a server tree digest can never be verified (the runner would have nothing bound to
+    // execute) — blocked at freeze, fail closed
+    if (push && !push.tree_digest) {
+      await this.#block(s, run, ['CANDIDATE_GIT_TREE_UNAVAILABLE'], out);
       return null;
     }
     const candidate: Candidate = {
@@ -618,6 +636,7 @@ export class VerificationService {
               branch: push.branch,
               headSha: push.new_sha,
               baseSha: push.base_sha,
+              treeDigest: push.tree_digest!,
             },
           }
         : {}),
@@ -637,6 +656,7 @@ export class VerificationService {
         artifacts: artifacts.length,
         fake: candidate.fake,
         headSha: candidate.git?.headSha ?? null,
+        treeDigest: candidate.git?.treeDigest ?? null,
       },
     });
     if (run.requires_family_separation) {
@@ -960,6 +980,19 @@ export class VerificationService {
           sha256: a.sha256,
           name: a.name,
         })),
+        // B1: the pushed change is the candidate — read it through the worker gateway
+        // (`/leases/git/candidate`: the diff vs base, re-hashed against this digest)
+        ...(run.candidate!.git
+          ? {
+              git: {
+                repositoryId: run.candidate!.git.repositoryId,
+                headSha: run.candidate!.git.headSha,
+                baseSha: run.candidate!.git.baseSha,
+                treeDigest: run.candidate!.git.treeDigest,
+                read: 'POST /leases/git/candidate',
+              },
+            }
+          : {}),
       },
     });
     await this.#insertReview(s, run, 'ADVERSARIAL', task.id);

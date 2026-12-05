@@ -32,7 +32,9 @@ import type {
   ReviewState,
   TokenRequest,
   TreeSnapshot,
+  RepoPermission,
 } from './port';
+import { REPO_PERMISSIONS } from './port';
 
 /**
  * GitHub adapter behind the provider-neutral port (ADR-0024). Status: **unverified** — built against the documented
@@ -100,6 +102,7 @@ export interface GitHubProviderOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const MAX_PAGES = 10;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const str = (v: unknown, max = 65_536): string => (typeof v === 'string' ? v.slice(0, max) : '');
 const obj = (v: unknown): Record<string, unknown> =>
@@ -179,6 +182,21 @@ export class GitHubProvider implements GitProvider {
       req.permission,
       expires,
       this.#now,
+    );
+  }
+
+  /** Review round 1 minor 3: the installation token is revoked at GitHub (`DELETE /installation/token`, 204). */
+  async revokeToken(token: ProviderToken): Promise<void> {
+    let auth: string | null = null;
+    try {
+      auth = token.use('github', (v) => `Bearer ${v}`);
+    } catch {
+      auth = null; // already revoked or expired locally
+    }
+    token.revoke();
+    if (!auth) return;
+    await this.#request('DELETE', '/installation/token', { auth, mutation: false }).catch(
+      () => undefined, // best effort: the token expires anyway (TTL ≤ 1 h)
     );
   }
 
@@ -416,8 +434,55 @@ export class GitHubProvider implements GitProvider {
   }
 
   async listReviews(o: CallOptions, repo: RepoRef, n: number): Promise<ReviewInfo[]> {
-    const b = (await this.#get(o, repo, `/pulls/${num(n)}/reviews?per_page=100`)).body;
-    return arr(b).map(obj).map(reviewOf);
+    const items = await this.#pages(o, repo, `/pulls/${num(n)}/reviews`, (b) => arr(b));
+    const reviews = items.map(obj).map(reviewOf);
+    // review round 1 M1: the reviewer's repository permission decides whether an approval counts; resolved per login
+    // (GET /collaborators/{login}/permission; role_name distinguishes maintain/triage). Unknown → null (never counts).
+    const perms = new Map<string, RepoPermission | null>();
+    for (const login of new Set(reviews.map((r) => r.reviewer))) {
+      perms.set(login, await this.#permission(o, repo, login));
+    }
+    return reviews.map((r) => ({ ...r, reviewerPermission: perms.get(r.reviewer) ?? null }));
+  }
+
+  async #permission(o: CallOptions, repo: RepoRef, login: string): Promise<RepoPermission | null> {
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/.test(login)) return null;
+    const r = await this.#get(
+      o,
+      repo,
+      `/collaborators/${encodeURIComponent(login)}/permission`,
+      true,
+    );
+    if (r.status === 404) return 'none';
+    const b = obj(r.body);
+    const role = str(b['role_name'], 20);
+    const perm = str(b['permission'], 20);
+    return (
+      (REPO_PERMISSIONS as readonly string[]).includes(role)
+        ? role
+        : (REPO_PERMISSIONS as readonly string[]).includes(perm)
+          ? perm
+          : null
+    ) as RepoPermission | null;
+  }
+
+  /** Paginated GET (per_page=100, at most MAX_PAGES pages; more → refused as truncated: fail closed). */
+  async #pages(
+    o: CallOptions,
+    repo: RepoRef,
+    suffix: string,
+    items: (body: unknown) => unknown[],
+  ): Promise<unknown[]> {
+    const out: unknown[] = [];
+    const sep = suffix.includes('?') ? '&' : '?';
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const got = items(
+        (await this.#get(o, repo, `${suffix}${sep}per_page=100&page=${page}`)).body,
+      );
+      out.push(...got);
+      if (got.length < 100) return out;
+    }
+    throw new GitProviderError('VALIDATION', 'too many pages (listing truncated)');
   }
 
   async createReview(
@@ -474,28 +539,31 @@ export class GitHubProvider implements GitProvider {
   }
 
   async listChecks(o: CallOptions, repo: RepoRef, at: string): Promise<CheckInfo[]> {
-    const runs = obj(
-      (await this.#get(o, repo, `/commits/${sha(at)}/check-runs?per_page=100`)).body,
+    // filter=latest: the most recent run per (name, app) — a re-run supersedes the run it repeats
+    const runs = await this.#pages(o, repo, `/commits/${sha(at)}/check-runs?filter=latest`, (b) =>
+      arr(obj(b)['check_runs']),
     );
-    const out: CheckInfo[] = arr(runs['check_runs'])
-      .map(obj)
-      .map((c) => ({
-        id: `run:${String(c['id'])}`,
-        name: str(c['name'], 200),
-        status: (['queued', 'in_progress', 'completed'].includes(str(c['status'], 20))
-          ? str(c['status'], 20)
-          : 'queued') as CheckInfo['status'],
-        conclusion: conclusionOf(c['conclusion']),
-        sha: sha(c['head_sha']),
-        completedAt: str(c['completed_at'], 40) || null,
-      }));
-    // legacy commit statuses (combined status) count as checks too
-    const st = obj((await this.#get(o, repo, `/commits/${sha(at)}/status`)).body);
-    for (const s of arr(st['statuses']).map(obj)) {
+    const out: CheckInfo[] = runs.map(obj).map((c) => ({
+      id: `run:${String(c['id'])}`,
+      name: str(c['name'], 200),
+      source: `run:${String(obj(c['app'])['id'] ?? 'unknown')}`,
+      status: (['queued', 'in_progress', 'completed'].includes(str(c['status'], 20))
+        ? str(c['status'], 20)
+        : 'queued') as CheckInfo['status'],
+      conclusion: conclusionOf(c['conclusion']),
+      sha: sha(c['head_sha']),
+      completedAt: str(c['completed_at'], 40) || null,
+    }));
+    // legacy commit statuses (combined status = the latest status per context) count as checks too
+    const statuses = await this.#pages(o, repo, `/commits/${sha(at)}/status`, (b) =>
+      arr(obj(b)['statuses']),
+    );
+    for (const s of statuses.map(obj)) {
       const state = str(s['state'], 20);
       out.push({
         id: `status:${String(s['id'])}`,
         name: str(s['context'], 200),
+        source: 'status',
         status: state === 'pending' ? 'in_progress' : 'completed',
         conclusion:
           state === 'success'
@@ -725,5 +793,6 @@ function reviewOf(r: Record<string, unknown>): ReviewInfo {
     state,
     commitSha: sha(r['commit_id']),
     submittedAt: str(r['submitted_at'], 40),
+    reviewerPermission: null,
   };
 }

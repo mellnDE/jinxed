@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adminQuery } from '../support/tasks';
+import { treeDigest } from '@jinxed/git-provider';
+import { ACME, adminQuery } from '../support/tasks';
 import {
   agentWorks,
   ciAndApproval,
@@ -92,10 +93,11 @@ describe('G10a: issue → task → branch → PR → independent review → CI �
       candidate_head_sha: string;
       candidate_branch: string;
       candidate_repository_id: string;
-      candidate: { git: { headSha: string } };
+      candidate_tree_digest: string;
+      candidate: { git: { headSha: string; treeDigest: string } };
     }>(
       api.db,
-      `SELECT outcome, candidate_head_sha, candidate_branch, candidate_repository_id, candidate
+      `SELECT outcome, candidate_head_sha, candidate_branch, candidate_repository_id, candidate_tree_digest, candidate
          FROM jinxed.verification_runs WHERE subject_task_id = $1 ORDER BY round DESC LIMIT 1`,
       [taskId],
     );
@@ -106,6 +108,28 @@ describe('G10a: issue → task → branch → PR → independent review → CI �
       candidate_repository_id: w.repositoryId,
     });
     expect(run!.candidate.git.headSha).toBe(work.headSha);
+    // B1: the run is bound to the TREE at the pushed head (server-derived digest recorded at push time, from a
+    // provider read), and that tree really carries the fix the baseline checks
+    const pushedTree = await g.service.candidateTree({
+      organizationId: ACME,
+      projectId: w.pid,
+      repositoryId: w.repositoryId,
+      headSha: work.headSha,
+    });
+    expect(pushedTree.truncated).toBe(false);
+    const index = pushedTree.files.find((f) => f.path === 'src/index.js');
+    expect(Buffer.from(index!.contentBase64, 'base64').toString()).toBe(
+      'export const answer = 42;\n',
+    );
+    const digest = treeDigest(pushedTree.files);
+    expect(run!.candidate_tree_digest).toBe(digest);
+    expect(run!.candidate.git.treeDigest).toBe(digest);
+    const [push] = await adminQuery<{ tree_digest: string }>(
+      api.db,
+      'SELECT tree_digest FROM jinxed.git_pushes WHERE new_sha = $1',
+      [work.headSha],
+    );
+    expect(push!.tree_digest).toBe(digest);
     // the protected baseline really ran in the trusted runner's sandbox against this candidate
     const reps = await adminQuery<{ termination: string; exit_code: number; check_name: string }>(
       api.db,
@@ -124,7 +148,7 @@ describe('G10a: issue → task → branch → PR → independent review → CI �
       eligible: true,
       reasons: [],
       headSha: work.headSha,
-      verification: { headSha: work.headSha, outcome: 'ACCEPTED', atHead: true },
+      verification: { headSha: work.headSha, outcome: 'ACCEPTED', atHead: true, treeMatches: true },
     });
     expect(elig.json().report.approvals.valid).toEqual(['octo-reviewer']);
 

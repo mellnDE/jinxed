@@ -24,7 +24,7 @@ import {
   inScope,
   setBudget,
 } from './tasks';
-import { driveVerification, uploadOutput } from './verification';
+import { driveVerification, uploadOutput, type ReviewerBehaviour } from './verification';
 
 /**
  * WP-10 test world: the real API (app.inject) wired to a FAKE Git provider (FakeGitProvider — deterministic, in
@@ -72,7 +72,18 @@ export interface GitWorld {
 }
 
 let worldN = 0;
-const CHECK = Buffer.from('process.exit(0);\n');
+// The protected baseline checks the PUSHED TREE (review round 1, B1): the candidate's `src/index.js` must export
+// `answer = 42`. Artifacts sit beside the tree and cannot satisfy it.
+const CHECK = Buffer.from(
+  [
+    "import { readFileSync } from 'node:fs';",
+    'let src = "";',
+    "try { src = readFileSync('/workspace/candidate/src/index.js', 'utf8'); } catch { process.exit(1); }",
+    'const m = /export const answer = (\\d+);/.exec(src);',
+    'process.exit(m && Number(m[1]) === 42 ? 0 : 1);',
+    '',
+  ].join('\n'),
+);
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 /**
@@ -152,12 +163,16 @@ export async function gitWorld(
       '.github/workflows/ci.yml': 'name: ci (fake fixture)\n',
     },
   });
+  // M1: only collaborators with write/maintain/admin count as approvers (the fake reports 'none' for strangers)
+  provider.setCollaborator(repo.providerRepoId, 'octo-reviewer', 'write');
+  provider.setCollaborator(repo.providerRepoId, 'octo-critic', 'write');
   const inst = await api.as('alice').post(`/api/v1/projects/${pid}/git/installations`, {
     provider: 'fake',
     externalId,
     keySecretName: 'git-app-key', // secret-scan:allow secret ref NAME, no value
     webhookSecretName: 'git-webhook', // secret-scan:allow secret ref NAME, no value
     permissions: o.permissions ?? ['read', 'write', 'merge'],
+    botLogin: `fake-app-${externalId}[bot]`,
   });
   expect(inst.statusCode, inst.body).toBe(201);
   const reg = await api.as('alice').post(`/api/v1/projects/${pid}/git/repositories`, {
@@ -344,14 +359,27 @@ export async function agentWorks(
  * Independent WP-08 verification of the subject (in-process fake blind + adversarial reviewers, the project's Co
  * agent) with the REAL trusted runner (container sandbox) executing the protected baseline. Returns the final state.
  */
-export async function verify(g: GitTestApi, w: GitWorld, taskId: string): Promise<string> {
+export async function verify(
+  g: GitTestApi,
+  w: GitWorld,
+  taskId: string,
+  o: { behaviour?: ReviewerBehaviour; gitTrees?: boolean } = {},
+): Promise<string> {
   const { api } = g;
   const rB = await createAgent(api.db, 'git-blind');
   const rC = await createAgent(api.db, 'git-adv');
-  const runner = new TrustedRunner({ pool: api.db.appPool, store: api.objects.store });
+  // B1: the runner reads the candidate TREE at the frozen head (system read) and re-hashes it
+  const runner = new TrustedRunner({
+    pool: api.db.appPool,
+    store: api.objects.store,
+    ...(o.gitTrees === false ? {} : { gitTrees: (t) => g.service.candidateTree(t) }),
+  });
   let state = '';
   for (let i = 0; i < 8; i++) {
-    state = await driveVerification(api, engine, w.pid, taskId, [rB, rC], { maxSteps: 4 });
+    state = await driveVerification(api, engine, w.pid, taskId, [rB, rC], {
+      maxSteps: 4,
+      ...(o.behaviour ? { behaviour: o.behaviour } : {}),
+    });
     if (['COMPLETED', 'FAILED', 'BLOCKED', 'CANCELLED'].includes(state)) return state;
     const runs = await adminQuery<{ id: string; status: string }>(
       api.db,

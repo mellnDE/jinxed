@@ -288,4 +288,88 @@ describe('GitHubProvider (mock contract; unverified)', () => {
       ['lint', 'failure'],
     ]);
   });
+
+  it('review round 1: check listings are paginated (filter=latest) and carry their source', async () => {
+    const run = (id: number) => ({
+      id,
+      name: `job-${id}`,
+      status: 'completed',
+      conclusion: 'success',
+      head_sha: SHA('a'),
+      app: { id: 15368 },
+    });
+    const { gh, token, calls } = await provider({
+      [`GET /repos/acme-sandbox/widgets/commits/${SHA('a')}/check-runs`]: (c) => {
+        const page = Number(new URL(`https://x${c.url}`).searchParams.get('page'));
+        const ids = page === 1 ? Array.from({ length: 100 }, (_, i) => i + 1) : [101, 102];
+        return json({ check_runs: ids.map(run) });
+      },
+      [`GET /repos/acme-sandbox/widgets/commits/${SHA('a')}/status`]: () =>
+        json({ statuses: [{ id: 2, context: 'job-1', state: 'failure' }] }),
+    });
+    const checks = await gh.listChecks({ token }, REPO, SHA('a'));
+    expect(checks).toHaveLength(103);
+    // a same-name status is a separate source (the gate requires every source of a name to be green)
+    expect(checks.filter((c) => c.name === 'job-1').map((c) => [c.source, c.conclusion])).toEqual([
+      ['run:15368', 'success'],
+      ['status', 'failure'],
+    ]);
+    const urls = calls.map((c) => c.url).filter((u) => u.includes('check-runs'));
+    expect(urls).toEqual([
+      `/repos/acme-sandbox/widgets/commits/${SHA('a')}/check-runs?filter=latest&per_page=100&page=1`,
+      `/repos/acme-sandbox/widgets/commits/${SHA('a')}/check-runs?filter=latest&per_page=100&page=2`,
+    ]);
+  });
+
+  it('review round 1: a listing longer than the page cap is refused (never silently truncated)', async () => {
+    const { gh, token } = await provider({
+      'GET /repos/acme-sandbox/widgets/pulls/7/reviews': () =>
+        json(
+          Array.from({ length: 100 }, (_, i) => ({
+            id: i,
+            user: { login: `u${i}` },
+            state: 'COMMENTED',
+            commit_id: SHA('b'),
+          })),
+        ),
+    });
+    await expect(gh.listReviews({ token }, REPO, 7)).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it("review round 1 M1: reviews carry the reviewer's repository permission (role_name; 404 → none)", async () => {
+    const { gh, token } = await provider({
+      'GET /repos/acme-sandbox/widgets/pulls/7/reviews': () =>
+        json([
+          { id: 1, user: { login: 'maint' }, state: 'APPROVED', commit_id: SHA('b') },
+          { id: 2, user: { login: 'drive-by-stranger' }, state: 'APPROVED', commit_id: SHA('b') },
+          { id: 3, user: { login: 'writer' }, state: 'APPROVED', commit_id: SHA('b') },
+        ]),
+      'GET /repos/acme-sandbox/widgets/collaborators/maint/permission': () =>
+        json({ permission: 'write', role_name: 'maintain' }),
+      'GET /repos/acme-sandbox/widgets/collaborators/writer/permission': () =>
+        json({ permission: 'write', role_name: 'custom-role' }),
+    });
+    const reviews = await gh.listReviews({ token }, REPO, 7);
+    expect(reviews.map((r) => [r.reviewer, r.reviewerPermission])).toEqual([
+      ['maint', 'maintain'],
+      ['drive-by-stranger', 'none'],
+      ['writer', 'write'],
+    ]);
+  });
+
+  it('review round 1 minor 3: revokeToken deletes the installation token at GitHub', async () => {
+    const { gh, token, calls } = await provider({
+      'DELETE /installation/token': () => new Response(null, { status: 204 }),
+    });
+    await gh.revokeToken(token);
+    const del = calls.find((c) => c.method === 'DELETE');
+    expect(del?.url).toBe('/installation/token');
+    expect(del?.headers['authorization'] ?? del?.headers['Authorization']).toBe(
+      `Bearer ${ghToken}`,
+    );
+    // locally unusable afterwards; a second revoke sends nothing
+    expect(() => token.use('github', (v) => v)).toThrow();
+    await gh.revokeToken(token);
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
+  });
 });

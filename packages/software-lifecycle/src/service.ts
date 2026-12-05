@@ -1,7 +1,9 @@
+import { createHash, randomBytes } from 'node:crypto';
 import type pg from 'pg';
 import { JinxedError } from '@jinxed/contracts';
 import { withScope } from '@jinxed/persistence';
 import {
+  CANDIDATE_TREE_LIMITS,
   FAKE_WEBHOOK_REPLAY_WINDOW_S,
   isGitProviderError,
   isSafeBranchName,
@@ -10,6 +12,7 @@ import {
   normalizeEvent,
   SHA_RE,
   taskBranchName,
+  treeDigest,
   WEBHOOK_VERIFIERS,
   type ProviderKind,
   type ProviderToken,
@@ -79,6 +82,8 @@ export interface WebhookResult {
 }
 
 const PROVIDERS: readonly ProviderKind[] = ['fake', 'github'];
+const BOT_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,90}(\[bot\])?$/;
+const DENY_AUDIT_WINDOW_MS = 60_000;
 const PATTERN_LIMIT = 100;
 
 const errCode = (e: unknown): string =>
@@ -104,6 +109,10 @@ export class GitLifecycleService {
   readonly #now: () => Date;
   readonly #taskBudget: { tokens: number; costMicros: number };
   readonly #staleMs: number;
+  /** Throwaway webhook secret: unknown routes do the same HMAC work as known ones (minor 5). */
+  readonly #decoySecret = randomBytes(32).toString('hex');
+  /** Per-process coalescing of unauthenticated webhook DENY audits: key → window start, suppressed count. */
+  readonly #denials = new Map<string, { since: number; count: number }>();
 
   constructor(o: GitLifecycleOptions) {
     this.#pool = o.pool;
@@ -116,6 +125,132 @@ export class GitLifecycleService {
 
   get runtime(): GitRuntime {
     return this.#rt;
+  }
+
+  /** Returns the number of rejections to audit now (0 = coalesced into the next audit of this key). */
+  #coalesce(key: string): number {
+    const now = this.#now().getTime();
+    const cur = this.#denials.get(key);
+    if (!cur || now - cur.since >= DENY_AUDIT_WINDOW_MS) {
+      if (this.#denials.size > 10_000) this.#denials.clear();
+      this.#denials.set(key, { since: now, count: 0 });
+      return 1 + (cur?.count ?? 0);
+    }
+    cur.count++;
+    return 0;
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // B1: the pushed tree of a verification candidate (trusted runner; zone C/D reviewers)
+
+  /**
+   * Reads the tree at `headSha` of a registered repository with a system read token (trusted runner). The caller
+   * re-hashes it against the run's frozen candidate_tree_digest; nothing here is trusted from an agent.
+   */
+  async candidateTree(o: {
+    organizationId: string;
+    projectId: string;
+    repositoryId: string;
+    headSha: string;
+  }): Promise<{ files: TreeFile[]; truncated: boolean }> {
+    if (!SHA_RE.test(o.headSha)) throw new JinxedError('VALIDATION_ERROR', 'invalid sha');
+    return this.system(
+      o.organizationId,
+      o.projectId,
+    )(async (s) => {
+      const repo = await loadRepository(s, o.repositoryId);
+      if (!repo) throw new JinxedError('NOT_FOUND', 'not found');
+      return withRepoToken(this.#rt, s, repo, 'read', async (p, token) => {
+        const t = await p.readTree({ token }, repoRef(repo), o.headSha, CANDIDATE_TREE_LIMITS);
+        return { files: t.files, truncated: t.truncated };
+      });
+    });
+  }
+
+  /**
+   * The pushed change of the verification candidate for a zone C/D reviewer holding `lease` (after the blind lock;
+   * zone A/B, before the lock, foreign attempts → one NOT_FOUND, audited). The head tree is re-hashed against the
+   * frozen digest; the response carries the changed paths vs the base and the content of every changed file that
+   * exists at the head. Reads are audited (`git.candidate_read`) like candidate artifact reads.
+   */
+  async candidateForReview(
+    s: GitScope,
+    lease: LeaseRef,
+    /**
+     * Records a denial OUTSIDE this transaction (the worker gateway's denial audit): the caller's transaction is
+     * rolled back by the NOT_FOUND, so an in-transaction audit row would be lost.
+     */
+    onDeny: (reason: string) => void = () => undefined,
+  ): Promise<{
+    runId: string;
+    repositoryId: string;
+    branch: string;
+    baseSha: string;
+    headSha: string;
+    treeDigest: string;
+    changedPaths: string[];
+    files: TreeFile[];
+    fake: boolean;
+  }> {
+    const check = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, lease, {
+      lock: true,
+    });
+    const deny = (reason: string) => {
+      onDeny(reason);
+      return new JinxedError('NOT_FOUND', 'not found');
+    };
+    if (check.status !== 'valid') throw deny('LEASE_INVALID');
+    const r = await s.q.query<{
+      o_run_id: string;
+      o_repository_id: string;
+      o_branch: string;
+      o_head_sha: string;
+      o_tree_digest: string;
+      o_base_sha: string | null;
+    }>('SELECT * FROM jinxed.zone_candidate_git($1, $2, $3)', [
+      s.organizationId,
+      s.projectId,
+      lease.attemptId,
+    ]);
+    const c = r.rows[0];
+    if (!c || !c.o_base_sha || !SHA_RE.test(c.o_base_sha)) throw deny('ZONE_ACCESS_DENIED');
+    // provider reads as the system (the reviewer holds no repository grant); the result is re-hashed
+    const got = await this.system(
+      s.organizationId,
+      s.projectId,
+    )(async (sys) => {
+      const repo = await loadRepository(sys, c.o_repository_id);
+      if (!repo) return null;
+      return withRepoToken(this.#rt, sys, repo, 'read', async (p, token) => {
+        const ref = repoRef(repo);
+        const [diff, tree] = await Promise.all([
+          p.compare({ token }, ref, c.o_base_sha!, c.o_head_sha),
+          p.readTree({ token }, ref, c.o_head_sha, CANDIDATE_TREE_LIMITS),
+        ]);
+        return { diff, tree, fake: p.kind === 'fake' };
+      }).catch(() => null);
+    });
+    if (!got || got.tree.truncated || treeDigest(got.tree.files) !== c.o_tree_digest) {
+      throw deny('CANDIDATE_INTEGRITY_FAILURE');
+    }
+    const changed = new Set(got.diff.changedPaths);
+    await audit(s, {
+      action: 'git.candidate_read',
+      resourceId: `verification_run:${c.o_run_id}`,
+      decision: 'SUCCEEDED',
+      payload: { headSha: c.o_head_sha, treeDigest: c.o_tree_digest, files: changed.size },
+    });
+    return {
+      runId: c.o_run_id,
+      repositoryId: c.o_repository_id,
+      branch: c.o_branch,
+      baseSha: c.o_base_sha,
+      headSha: c.o_head_sha,
+      treeDigest: c.o_tree_digest,
+      changedPaths: [...changed].sort(),
+      files: got.tree.files.filter((f) => changed.has(f.path)),
+      fake: got.fake,
+    };
   }
 
   /** A system-principal transaction for one project (scheduler, webhooks, reconciliation). */
@@ -138,8 +273,13 @@ export class GitLifecycleService {
       keySecretName: string;
       webhookSecretName: string;
       permissions: string[];
+      /** The installation's own provider login (GitHub `<app-slug>[bot]`); its reviews never count (M1). */
+      botLogin?: string | null;
     },
   ): Promise<InstallationRow> {
+    if (i.botLogin != null && !BOT_LOGIN_RE.test(i.botLogin)) {
+      throw new JinxedError('VALIDATION_ERROR', 'invalid bot login');
+    }
     if (!(PROVIDERS as readonly string[]).includes(i.provider)) {
       throw new JinxedError('VALIDATION_ERROR', 'unknown provider');
     }
@@ -161,21 +301,35 @@ export class GitLifecycleService {
         );
       }
     }
-    const r = await s.q.query<InstallationRow>(
-      `INSERT INTO jinxed.git_installations (organization_id, project_id, provider, external_id, key_secret_name,
-         webhook_secret_name, permissions, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [
-        s.organizationId,
-        s.projectId,
-        i.provider,
-        i.externalId,
-        i.keySecretName,
-        i.webhookSecretName,
-        [...new Set(i.permissions)].sort(),
-        s.actorId,
-      ],
-    );
+    let r;
+    try {
+      r = await s.q.query<InstallationRow>(
+        `INSERT INTO jinxed.git_installations (organization_id, project_id, provider, external_id, key_secret_name,
+           webhook_secret_name, permissions, created_by, bot_login)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+        [
+          s.organizationId,
+          s.projectId,
+          i.provider,
+          i.externalId,
+          i.keySecretName,
+          i.webhookSecretName,
+          [...new Set(i.permissions)].sort(),
+          s.actorId,
+          i.botLogin ?? null,
+        ],
+      );
+    } catch (err) {
+      // review round 1 minor 2: an installation is active in ONE project (globally unique)
+      if (
+        (err as { code?: string; constraint?: string }).constraint === 'git_installations_active'
+      ) {
+        throw new JinxedError('CONFLICT', 'installation already registered', {
+          reason: 'INSTALLATION_ALREADY_REGISTERED',
+        });
+      }
+      throw err;
+    }
     const row = r.rows[0]!;
     await audit(s, {
       action: 'git.installation.register',
@@ -493,6 +647,9 @@ export class GitLifecycleService {
    * reconciler reads the provider state; the merge is never called again for this attempt).
    */
   async performMerge(s: GitScope, attemptId: string): Promise<MergeAttemptRow> {
+    // M2: outcomes are system-written (the requester can neither row-lock nor update the attempt)
+    if (s.actorId !== SYSTEM_PRINCIPAL_ID)
+      throw new Error('performMerge runs as the system principal');
     const a = await this.#attempt(s, attemptId, true);
     if (!a) throw new JinxedError('NOT_FOUND', 'not found');
     if (a.status !== 'requested') return a;
@@ -895,8 +1052,16 @@ export class GitLifecycleService {
         ).rows,
     );
     const route = routes[0];
-    // unknown repository and bad signature are indistinguishable to the sender
-    if (!route) return reject(401, 'WEBHOOK_REJECTED');
+    // unknown repository and bad signature are indistinguishable to the sender — also in the work done: the
+    // signature is computed against a throwaway secret (review round 1 minor 5)
+    if (!route) {
+      try {
+        verifier.verify(raw, h, (f) => f(this.#decoySecret));
+      } catch {
+        // decoy only
+      }
+      return reject(401, 'WEBHOOK_REJECTED');
+    }
     return this.system(
       route.o_organization_id,
       route.o_project_id,
@@ -919,13 +1084,18 @@ export class GitLifecycleService {
         valid = false;
       }
       const deny = async (reason: string) => {
-        await audit(s, {
-          action: 'git.webhook',
-          resourceId: `git_repository:${repo.id}`,
-          decision: 'DENY',
-          reasonCodes: [reason],
-          payload: { provider, event: h.event },
-        });
+        // unauthenticated senders cannot flood the audit stream: one DENY per repository and reason per window,
+        // carrying the number of rejections it stands for (review round 1 minor 5)
+        const n = this.#coalesce(`${repo.id}:${reason}`);
+        if (n > 0) {
+          await audit(s, {
+            action: 'git.webhook',
+            resourceId: `git_repository:${repo.id}`,
+            decision: 'DENY',
+            reasonCodes: [reason],
+            payload: { provider, event: h.event, rejections: n },
+          });
+        }
         return reject(401, 'WEBHOOK_REJECTED');
       };
       if (!valid) return deny('WEBHOOK_SIGNATURE_INVALID');
@@ -935,9 +1105,13 @@ export class GitLifecycleService {
       ) {
         return deny('WEBHOOK_STALE');
       }
+      // dedup by delivery id AND by body digest: a replay of a correctly signed body under a new (unsigned) delivery
+      // id is a duplicate too (review round 1 minor 4)
+      const bodySha = createHash('sha256').update(raw).digest('hex');
       const seen = await s.q.query(
-        'SELECT 1 FROM jinxed.git_webhook_receipts WHERE provider = $1 AND delivery_id = $2',
-        [provider, h.deliveryId],
+        `SELECT 1 FROM jinxed.git_webhook_receipts WHERE provider = $1
+           AND (delivery_id = $2 OR (repository_id = $3 AND body_sha256 = $4))`,
+        [provider, h.deliveryId, repo.id, bodySha],
       );
       if (seen.rowCount) return { status: 200, body: { status: 'duplicate' } } as WebhookResult;
       let outcome: 'reconciled' | 'ignored' | 'failed' = 'reconciled';
@@ -964,8 +1138,8 @@ export class GitLifecycleService {
       }
       const ins = await s.q.query(
         `INSERT INTO jinxed.git_webhook_receipts (organization_id, project_id, repository_id, provider, delivery_id,
-           event, action, outcome, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (provider, delivery_id) DO NOTHING RETURNING id`,
+           event, action, outcome, reason, body_sha256)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING RETURNING id`,
         [
           s.organizationId,
           s.projectId,
@@ -976,6 +1150,7 @@ export class GitLifecycleService {
           ev.action,
           outcome,
           reason,
+          bodySha,
         ],
       );
       if (!ins.rowCount) return { status: 200, body: { status: 'duplicate' } } as WebhookResult;

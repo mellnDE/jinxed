@@ -243,6 +243,7 @@ describe('FakeGitProvider', () => {
       });
     await expect(merge('f'.repeat(40))).rejects.toMatchObject({ code: 'HEAD_MOVED' });
     await expect(merge(c1.sha)).rejects.toMatchObject({ code: 'NOT_MERGEABLE' }); // no CI, no approval
+    p.setCollaborator(repo.providerRepoId, 'human-reviewer', 'write');
     p.simulateCheck(repo.providerRepoId, c1.sha, 'ci', 'success');
     p.simulateReview(repo.providerRepoId, pr.number, 'human-reviewer', 'APPROVED');
     // a new commit moves the head: old check and approval no longer count
@@ -250,6 +251,9 @@ describe('FakeGitProvider', () => {
     await expect(merge(c1.sha)).rejects.toMatchObject({ code: 'HEAD_MOVED' });
     await expect(merge(c2)).rejects.toMatchObject({ code: 'NOT_MERGEABLE' });
     p.simulateCheck(repo.providerRepoId, c2, 'ci', 'success');
+    // review round 1 M1: an approval without write access does not satisfy the protection
+    p.simulateReview(repo.providerRepoId, pr.number, 'drive-by-stranger', 'APPROVED');
+    await expect(merge(c2)).rejects.toMatchObject({ code: 'NOT_MERGEABLE' });
     p.simulateReview(repo.providerRepoId, pr.number, 'human-reviewer', 'APPROVED');
     // timeout AFTER the provider accepted: uncertain → read back, never merge again blindly
     p.injectFault('merge', 'timeout-after');
@@ -258,7 +262,7 @@ describe('FakeGitProvider', () => {
     expect(err).toMatchObject({ code: 'TIMEOUT', uncertain: true });
     const st = await p.getMergeStatus({ token: m }, repo, pr.number);
     expect(st).toMatchObject({ merged: true, headSha: c2, state: 'merged' });
-    expect(p.calls.get('merge')).toBe(5);
+    expect(p.calls.get('merge')).toBe(6);
   });
 
   it('conflicting base changes make the PR unmergeable', async () => {

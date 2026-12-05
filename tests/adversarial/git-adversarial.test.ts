@@ -5,9 +5,11 @@ import { approve } from '../support/governance';
 import { newKey } from '../support/api';
 import {
   agentWorks,
+  ciAndApproval,
   createGitTestApi,
   gitWorld,
   issueTask,
+  mergeWithApproval,
   reasonsOf,
   verify,
   type GitTestApi,
@@ -184,4 +186,77 @@ describe('forged Git claims', () => {
       .get(`/api/v1/projects/${w.pid}/git/pull-requests/${work.pullRequestId}/merge-eligibility`);
     expect(elig.json().report.eligible).toBe(false);
   }, 120_000);
+
+  it('B1: harmless artifacts + a pushed tree that fails the baseline → not ACCEPTED, merge blocked', async () => {
+    // the agent pushes a WRONG fix (answer 43) and reports artifacts that look right; the trusted runner executes the
+    // protected baseline against the TREE AT THE PUSHED HEAD (provider read, re-hashed), so the artifacts cannot
+    // carry the verification
+    const { taskId } = await issueTask(g, w, 'wrong fix, nice artifacts');
+    const work = await agentWorks(g, w, taskId, {
+      report: false,
+      changes: { 'src/index.js': 'export const answer = 43;\n' },
+    });
+    const pool = g.api.db.appPool;
+    const decoy = await uploadOutput(
+      g.api,
+      work.agent,
+      w.pid,
+      work.lease,
+      'answer.txt',
+      'export const answer = 42;\n',
+    );
+    const note = await uploadOutput(
+      g.api,
+      work.agent,
+      w.pid,
+      work.lease,
+      'result.txt',
+      'all green',
+    );
+    const r = await inScope(pool, work.agent, w.pid, (s) =>
+      engine.reportSuccess(s, work.lease, {
+        output: { summary: 'fixed, tests pass', artifacts: [decoy, note] },
+        criteria: [true, true],
+      }),
+    );
+    expect(r.status).toBe('applied');
+    expect(await verify(g, w, taskId)).not.toBe('COMPLETED');
+    const runs = await adminQuery<{
+      id: string;
+      outcome: string | null;
+      candidate_head_sha: string;
+      candidate_tree_digest: string;
+    }>(
+      g.api.db,
+      `SELECT id, outcome, candidate_head_sha, candidate_tree_digest FROM jinxed.verification_runs
+        WHERE subject_task_id = $1 ORDER BY round`,
+      [taskId],
+    );
+    expect(runs.length).toBeGreaterThanOrEqual(1);
+    expect(runs.map((x) => x.outcome)).not.toContain('ACCEPTED');
+    expect(runs[0]!.candidate_head_sha).toBe(work.headSha);
+    expect(runs[0]!.candidate_tree_digest).toMatch(/^[0-9a-f]{64}$/);
+    // the protected baseline ran against the pushed tree and failed (exit 1), not against the artifacts
+    const reps = await adminQuery<{ exit_code: number; termination: string }>(
+      g.api.db,
+      'SELECT exit_code, termination FROM jinxed.runner_reports WHERE run_id = $1',
+      [runs[0]!.id],
+    );
+    expect(reps).toEqual([{ exit_code: 1, termination: 'exited' }]);
+    // CI green and a human approval at the head do not make it mergeable
+    await ciAndApproval(g, w, work);
+    await asSystem(pool, w.pid, (s) => engine.tick(s));
+    const elig = await g.api
+      .as('alice')
+      .get(`/api/v1/projects/${w.pid}/git/pull-requests/${work.pullRequestId}/merge-eligibility`);
+    expect(elig.json().report.eligible, elig.body).toBe(false);
+    expect(elig.json().report.reasons).toEqual(
+      expect.arrayContaining(['VERIFICATION_NOT_ACCEPTED']),
+    );
+    const before = g.provider.calls.get('merge') ?? 0;
+    const m = await mergeWithApproval(g, w, work.pullRequestId, work.headSha);
+    expect(m.final.statusCode, m.final.body).toBe(403);
+    expect(reasonsOf(m.final)).toEqual(expect.arrayContaining(['MERGE_GATE_BLOCKED']));
+    expect(g.provider.calls.get('merge') ?? 0).toBe(before);
+  }, 180_000);
 });
