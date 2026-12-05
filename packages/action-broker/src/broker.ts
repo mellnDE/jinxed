@@ -56,6 +56,13 @@ export interface SubmitInput {
    * approve. Only for payloads that carry no secrets (governance changes); never for agent-supplied payloads.
    */
   previewPayload?: boolean | undefined;
+  /**
+   * WP-09 review round 2 (m4): the key is the CLIENT's Idempotency-Key (default). A key that already carried a request
+   * for a different action/resource/version/payload is refused (CONFLICT IDEMPOTENCY_KEY_REUSED) even before any
+   * execution exists — never a second request under the same key. false only for a server-derived key (autonomy:
+   * one key per target revision), where a different proposal is bound and refused by its approval instead.
+   */
+  clientKey?: boolean | undefined;
 }
 
 export interface ApprovalView {
@@ -376,6 +383,7 @@ export class ActionBroker {
       `action:${organizationId}:${projectId}:${input.idempotencyKey}`,
     ]);
     const prev = await this.#execution(q, organizationId, projectId, input.idempotencyKey);
+    if (!prev) await this.#assertKeyBinding(q, organizationId, projectId, input, req, principal.id);
     if (prev) {
       if (
         prev.action !== req.action ||
@@ -553,6 +561,7 @@ export class ActionBroker {
       `action:${organizationId}:${projectId}:${input.idempotencyKey}`,
     ]);
     const prev = await this.#execution(q, organizationId, projectId, input.idempotencyKey);
+    if (!prev) await this.#assertKeyBinding(q, organizationId, projectId, input, req, principal.id);
     if (prev) {
       if (
         prev.action !== req.action ||
@@ -731,6 +740,39 @@ export class ActionBroker {
     }
     const approval = await this.#requestApproval(call, req, ev, requestId, ttl, now);
     return { status: 'approval_required', decision: ev.decision, approval };
+  }
+
+  /** m4: a client key binds its first request (same principal, action, resource, version and payload hash). */
+  async #assertKeyBinding(
+    q: Queryable,
+    org: string,
+    project: string,
+    input: SubmitInput,
+    req: ActionRequest,
+    principalId: string,
+  ) {
+    if (input.clientKey === false) return;
+    const r = await q.query<{ c: number }>(
+      `SELECT count(*)::int AS c FROM jinxed.action_requests
+        WHERE organization_id = $1 AND project_id = $2 AND idempotency_key = $3
+          AND (principal_id <> $4 OR action <> $5 OR resource_id <> $6 OR payload_hash <> $7
+               OR resource_version IS DISTINCT FROM $8)`,
+      [
+        org,
+        project,
+        input.idempotencyKey,
+        principalId,
+        req.action,
+        req.resourceId,
+        req.payloadHash,
+        req.resourceVersion ?? null,
+      ],
+    );
+    if (r.rows[0]!.c > 0) {
+      throw new JinxedError('CONFLICT', 'idempotency key was already used for a different action', {
+        reason: 'IDEMPOTENCY_KEY_REUSED',
+      });
+    }
   }
 
   async #execution(q: Queryable, org: string, project: string, key: string) {

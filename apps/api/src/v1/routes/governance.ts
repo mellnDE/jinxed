@@ -415,6 +415,7 @@ export function governanceRoutes(app: FastifyInstance, ctx: ApiContext): void {
               payload: { preset: next.preset, externalActionScope: next.externalActionScope },
               // Deterministic per target revision: the approval request and the approved resubmission share it.
               idempotencyKey: `autonomy.modify:${projectId}:${next.revision}`,
+              clientKey: false, // server-derived key: a different proposal is refused by its approval binding
               approvalId: req.body.approvalId ?? null,
               previewPayload: true, // M1: the approver sees the preset / external action scope it approves
             },
