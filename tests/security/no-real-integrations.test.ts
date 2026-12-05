@@ -46,9 +46,27 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
     }
   });
 
-  it('the git provider contains no implementation yet; harness adapters hold the fake + the reviewed WP-06 adapters', () => {
-    const files = readdirSync(join(root, 'packages', 'git-provider'));
-    expect(files.filter((f) => f !== 'README.md')).toEqual([]);
+  it('the git provider holds the fake + the reviewed (unverified) GitHub adapter; harness adapters the reviewed WP-06 set', () => {
+    // WP-10 (ADR-0024): provider-neutral port, deterministic FAKE provider and the GitHub adapter (unverified, mock
+    // contract only; its single transport call is the injected fetch below). Any new file needs a review of this list.
+    expect(readdirSync(join(root, 'packages', 'git-provider', 'src')).sort()).toEqual([
+      'errors.ts',
+      'fake.test.ts',
+      'fake.ts',
+      'git-objects.ts',
+      'github.test.ts',
+      'github.ts',
+      'index.ts',
+      'paths.ts',
+      'port.ts',
+      'token.ts',
+      'webhook.ts',
+    ]);
+    const gitPkg = JSON.parse(
+      readFileSync(join(root, 'packages', 'git-provider', 'package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string> };
+    // no provider SDK (no @octokit): the adapter speaks the documented REST API through an INJECTED fetch
+    expect(Object.keys(gitPkg.dependencies ?? {})).toEqual([]);
     // WP-06: the deterministic fake plus the native adapters (Pi RPC, Codex exec, Claude Code stream-json). Any new
     // file here needs a review of this list (no silent additional harness / transport).
     expect(readdirSync(join(root, 'packages', 'harness-adapters', 'src')).sort()).toEqual([
@@ -117,6 +135,10 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       // WP-04: the JetStream pull API on the control-plane NATS connection (`consumer.fetch`), not an HTTP client
       'packages/communication/src/consumer.ts':
         /^\s*const msgs = await c\.fetch\(\{ max_messages: max, expires: Math\.max\(1000, expiresMs\) \}\);$/,
+      // WP-10: the GitHub adapter's single transport call — the INJECTED fetch (tests: a mock; production: only when
+      // an operator configured an App installation; G10b BLOCKED). https-only base URL, redirect: 'error'.
+      'packages/git-provider/src/github.ts':
+        /^\s*res = await this\.#fetch\(`\$\{this\.#base\}\$\{path\}`, \{$/,
     };
     const hits: string[] = [];
     const allowedLines: Record<string, number> = {};
@@ -153,7 +175,10 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       'packages/worker-runtime/src/workspace.ts',
     ]);
     // the reviewed line exists exactly once (the allowlist cannot silently cover a moved or duplicated call)
-    expect(allowedLines).toEqual({ 'packages/communication/src/consumer.ts': 1 });
+    expect(allowedLines).toEqual({
+      'packages/communication/src/consumer.ts': 1,
+      'packages/git-provider/src/github.ts': 1,
+    });
     expect(productSources().length).toBeGreaterThan(50);
   });
 });

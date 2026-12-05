@@ -350,6 +350,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/git-provider: {}
+
   packages/harness-adapters:
     dependencies:
       '@jinxed/contracts':
