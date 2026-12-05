@@ -2,6 +2,457 @@
 // tests/contracts/api-client.test.ts fails if this file is stale.
 
 export interface paths {
+    "/api/v1/global/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent events of the caller’s member projects (newest first; type and ids only — payloads are never included). projectId narrows to one member project (others: 404). */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    projectId?: string;
+                    typePrefix?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                actorId: string;
+                                /** Format: uuid */
+                                aggregateId: string;
+                                aggregateVersion: number;
+                                correlationId: string;
+                                /** Format: uuid */
+                                eventId: string;
+                                /** Format: date-time */
+                                occurredAt: string;
+                                /** Format: uuid */
+                                organizationId: string;
+                                /** Format: uuid */
+                                projectId: string;
+                                seq: number;
+                                type: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/global/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Global Command Center read model: authorized portfolio and KPI totals. Totals and per-project aggregates cover MEMBER projects only; org owners/admins additionally get directory metadata (no counts) of other projects. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            generatedAt: string;
+                            organizations: {
+                                canReadWorkers: boolean;
+                                /** Format: uuid */
+                                id: string;
+                                myRoles: string[];
+                                name: string;
+                            }[];
+                            portfolio: {
+                                access: "member" | "metadata";
+                                aggregates: {
+                                    activeAgents: number;
+                                    activeSessions: number;
+                                    autonomyPreset: string | null;
+                                    budget: {
+                                        consumed: {
+                                            costMicros: number;
+                                            tokens: number;
+                                        };
+                                        limit: {
+                                            costMicros: number;
+                                            tokens: number;
+                                        };
+                                        reserved: {
+                                            costMicros: number;
+                                            tokens: number;
+                                        };
+                                    } | null;
+                                    killSwitchEngaged: boolean;
+                                    /** Format: date-time */
+                                    lastActivityAt: string | null;
+                                    oldestQueuedSeconds: number | null;
+                                    openApprovals: number;
+                                    tasks: {
+                                        byState: {
+                                            [key: string]: number;
+                                        };
+                                        total: number;
+                                    };
+                                    /** @description Usage records: `actual` sums only records whose usage the provider reported (usageKnown); `estimated` is the pre-run estimate of all records; `unknownRecords` counts runs without reported usage (never filled with a guess). */
+                                    usage: {
+                                        actual: {
+                                            costMicros: number;
+                                            tokens: number;
+                                        };
+                                        charged: {
+                                            costMicros: number;
+                                            tokens: number;
+                                        };
+                                        estimated: {
+                                            costMicros: number;
+                                            tokens: number;
+                                        };
+                                        knownRecords: number;
+                                        records: number;
+                                        unknownRecords: number;
+                                    };
+                                    verification: {
+                                        accepted: number;
+                                        escalated: number;
+                                        invalidated: number;
+                                        open: number;
+                                        rejectedOrBlocked: number;
+                                    };
+                                } | null;
+                                /** Format: uuid */
+                                id: string;
+                                lifecycle: "DRAFT" | "CONFIGURED" | "ACTIVE" | "PAUSED" | "ARCHIVED" | "DELETING" | "DELETED";
+                                myRoles: ("project_owner" | "project_admin" | "operator" | "contributor" | "reviewer" | "viewer" | "auditor")[];
+                                name: string;
+                                /** Format: uuid */
+                                organizationId: string;
+                                organizationName: string;
+                                slug: string;
+                                /** Format: uuid */
+                                workspaceId: string;
+                            }[];
+                            /** @description Sums over MEMBER projects only; metadata-only projects never contribute. */
+                            totals: {
+                                activeAgents: number;
+                                activeProjects: number;
+                                activeSessions: number;
+                                killSwitchesEngaged: number;
+                                memberProjects: number;
+                                metadataOnlyProjects: number;
+                                oldestQueuedSeconds: number | null;
+                                openApprovals: number;
+                                tasks: {
+                                    [key: string]: number;
+                                };
+                                /** @description Usage records: `actual` sums only records whose usage the provider reported (usageKnown); `estimated` is the pre-run estimate of all records; `unknownRecords` counts runs without reported usage (never filled with a guess). */
+                                usage: {
+                                    actual: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    charged: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    estimated: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    knownRecords: number;
+                                    records: number;
+                                    unknownRecords: number;
+                                };
+                                verification: {
+                                    accepted: number;
+                                    escalated: number;
+                                    invalidated: number;
+                                    open: number;
+                                    rejectedOrBlocked: number;
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/global/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Execution sessions (task attempts) of the caller’s member projects, newest first (metadata only). */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                attemptNo: number;
+                                /** Format: date-time */
+                                createdAt: string;
+                                durationMs: number | null;
+                                failureKind: string | null;
+                                /** Format: date-time */
+                                finishedAt: string | null;
+                                /** Format: date-time */
+                                heartbeatAt: string | null;
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                organizationId: string;
+                                /** Format: uuid */
+                                projectId: string;
+                                /** @description executor | blind_reviewer | adversarial_reviewer | arbiter | primary_orchestrator | co_orchestrator */
+                                role: string;
+                                /** Format: date-time */
+                                startedAt: string | null;
+                                status: string;
+                                /** Format: uuid */
+                                taskId: string;
+                                taskState: string;
+                                taskTitle: string;
+                                /** @description null when the caller may not read the worker registry (RLS: org/project managers) */
+                                worker: {
+                                    fake: boolean;
+                                    harness: string;
+                                    modelFamily: string | null;
+                                    name: string;
+                                    sandboxTier: string;
+                                } | null;
+                                /** Format: uuid */
+                                workerId: string | null;
+                                zone: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations": {
         parameters: {
             query?: never;
@@ -3289,6 +3740,116 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project audit trail (owner/admin/auditor), newest first; action, resource ids and decision only (details are not returned). */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                action: string;
+                                /** Format: uuid */
+                                actorId: string;
+                                decision: string;
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: date-time */
+                                occurredAt: string;
+                                requestId: string;
+                                /** Format: uuid */
+                                resourceId: string;
+                                resourceType: string;
+                                resourceVersion: number | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10485,6 +11046,564 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Execution sessions (task attempts) of the project, newest first (metadata only). */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    taskId?: string;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                attemptNo: number;
+                                /** Format: date-time */
+                                createdAt: string;
+                                durationMs: number | null;
+                                failureKind: string | null;
+                                /** Format: date-time */
+                                finishedAt: string | null;
+                                /** Format: date-time */
+                                heartbeatAt: string | null;
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                organizationId: string;
+                                /** Format: uuid */
+                                projectId: string;
+                                /** @description executor | blind_reviewer | adversarial_reviewer | arbiter | primary_orchestrator | co_orchestrator */
+                                role: string;
+                                /** Format: date-time */
+                                startedAt: string | null;
+                                status: string;
+                                /** Format: uuid */
+                                taskId: string;
+                                taskState: string;
+                                taskTitle: string;
+                                /** @description null when the caller may not read the worker registry (RLS: org/project managers) */
+                                worker: {
+                                    fake: boolean;
+                                    harness: string;
+                                    modelFamily: string | null;
+                                    name: string;
+                                    sandboxTier: string;
+                                } | null;
+                                /** Format: uuid */
+                                workerId: string | null;
+                                zone: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deep Inspection of one session (task attempt): timeline, tool requests (hash + decision, no parameters), message metadata, context provenance, artifacts, usage (actual vs estimated vs unknown) and verification. Payloads and reasoning are never returned. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    sessionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            artifacts: {
+                                mimeType: string | null;
+                                name: string | null;
+                                ref: string;
+                                sha256: string | null;
+                                sizeBytes: number | null;
+                                state: string | null;
+                                visible: boolean;
+                            }[];
+                            context: {
+                                agentSession: {
+                                    /** Format: uuid */
+                                    contextId: string;
+                                    /** Format: uuid */
+                                    id: string;
+                                    status: string;
+                                    zone: string;
+                                } | null;
+                                inputArtifactRefs: number;
+                                /**
+                                 * @description memory entries are bound to the agent session by RLS (ADR-0018) and are not readable from the inspector; always null
+                                 * @enum {object|null}
+                                 */
+                                memoryEntries: never | null;
+                                /**
+                                 * @description not reported by any harness yet (always null; shown as unknown)
+                                 * @enum {object|null}
+                                 */
+                                modelContextUsage: never | null;
+                            };
+                            instance: {
+                                harness: string;
+                                /** Format: uuid */
+                                id: string;
+                                modelFamily: string;
+                                role: string;
+                            } | null;
+                            messages: {
+                                artifactRefs: number;
+                                classification: string;
+                                /** Format: date-time */
+                                createdAt: string;
+                                deliveryStatus: string;
+                                direction: "sent" | "received";
+                                /** Format: uuid */
+                                id: string;
+                                payloadBytes: number;
+                                recipientId: string;
+                                senderId: string;
+                                type: string;
+                            }[];
+                            result: {
+                                rejectedOutputs: number;
+                                /** @description UNTRUSTED agent output (display as text) */
+                                summary: string | null;
+                            } | null;
+                            session: {
+                                attemptNo: number;
+                                /** Format: date-time */
+                                createdAt: string;
+                                durationMs: number | null;
+                                failureKind: string | null;
+                                /** Format: date-time */
+                                finishedAt: string | null;
+                                /** Format: date-time */
+                                heartbeatAt: string | null;
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                organizationId: string;
+                                /** Format: uuid */
+                                projectId: string;
+                                /** @description executor | blind_reviewer | adversarial_reviewer | arbiter | primary_orchestrator | co_orchestrator */
+                                role: string;
+                                /** Format: date-time */
+                                startedAt: string | null;
+                                status: string;
+                                /** Format: uuid */
+                                taskId: string;
+                                taskState: string;
+                                taskTitle: string;
+                                /** @description null when the caller may not read the worker registry (RLS: org/project managers) */
+                                worker: {
+                                    fake: boolean;
+                                    harness: string;
+                                    modelFamily: string | null;
+                                    name: string;
+                                    sandboxTier: string;
+                                } | null;
+                                /** Format: uuid */
+                                workerId: string | null;
+                                zone: string;
+                            };
+                            task: {
+                                acceptanceCriteria: number;
+                                /** Format: uuid */
+                                agentInstanceId: string | null;
+                                classification: string;
+                                depth: number;
+                                /** Format: uuid */
+                                id: string;
+                                inputHash: string;
+                                inputVersion: number;
+                                kind: string;
+                                /** Format: uuid */
+                                parentTaskId: string | null;
+                                riskClass: string;
+                                state: string;
+                                title: string;
+                                /** Format: uuid */
+                                verificationRunId: string | null;
+                            };
+                            timeline: {
+                                /** Format: uuid */
+                                actorId: string | null;
+                                /** Format: date-time */
+                                at: string;
+                                correlationId: string | null;
+                                kind: "transition" | "event" | "attempt";
+                                label: string;
+                                reason: string | null;
+                            }[];
+                            tools: {
+                                action: string;
+                                /** Format: date-time */
+                                createdAt: string;
+                                decision: string;
+                                execution: {
+                                    /** Format: uuid */
+                                    approvalId: string | null;
+                                    /** Format: date-time */
+                                    createdAt: string;
+                                    executor: string;
+                                    status: string;
+                                } | null;
+                                /** Format: uuid */
+                                id: string;
+                                obligations: string[];
+                                payloadHash: string;
+                                policyRevision: string;
+                                reasonCodes: string[];
+                                resourceId: string;
+                                riskClass: string;
+                            }[];
+                            usage: {
+                                /**
+                                 * @description no provider price table exists yet (unknown)
+                                 * @enum {object|null}
+                                 */
+                                providerPriceRevision: never | null;
+                                records: {
+                                    actual: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    } | null;
+                                    charged: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    /** Format: date-time */
+                                    createdAt: string;
+                                    estimated: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    /** Format: uuid */
+                                    id: string;
+                                    overrun: boolean;
+                                    source: string;
+                                    usageKnown: boolean;
+                                }[];
+                                reservations: {
+                                    /** Format: date-time */
+                                    createdAt: string;
+                                    /** Format: uuid */
+                                    id: string;
+                                    reserved: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    status: string;
+                                }[];
+                                /** @description Usage records: `actual` sums only records whose usage the provider reported (usageKnown); `estimated` is the pre-run estimate of all records; `unknownRecords` counts runs without reported usage (never filled with a guess). */
+                                totals: {
+                                    actual: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    charged: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    estimated: {
+                                        costMicros: number;
+                                        tokens: number;
+                                    };
+                                    knownRecords: number;
+                                    records: number;
+                                    unknownRecords: number;
+                                };
+                            };
+                            verification: {
+                                blindLocked: boolean;
+                                /** Format: date-time */
+                                createdAt: string;
+                                gatesPassed: boolean | null;
+                                outcome: string | null;
+                                relation: "subject" | "reviewer";
+                                round: number;
+                                /** Format: uuid */
+                                runId: string;
+                                status: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/task-graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Task DAG of the project (at most 500 newest tasks): delegation, dependency and verification edges. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            edges: {
+                                /** Format: uuid */
+                                from: string;
+                                /** Format: uuid */
+                                to: string;
+                                type: "delegation" | "dependency" | "verification";
+                            }[];
+                            nodes: {
+                                attempts: number;
+                                /** Format: date-time */
+                                createdAt: string;
+                                depth: number;
+                                /** Format: uuid */
+                                id: string;
+                                kind: string;
+                                /** @description execution | orchestration | blind_review | adversarial_review | arbitration (derived from the task roles) */
+                                nodeType: string;
+                                /** Format: uuid */
+                                parentTaskId: string | null;
+                                state: string;
+                                title: string;
+                                /** Format: uuid */
+                                verificationRunId: string | null;
+                            }[];
+                            truncated: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;

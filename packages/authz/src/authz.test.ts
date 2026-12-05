@@ -93,6 +93,8 @@ const PROJECT_EXPECTED: Record<string, ProjectRole[]> = {
   'project.git.review': ['project_owner', 'project_admin', 'operator', 'contributor', 'reviewer'],
   'project.git.merge': ['project_owner', 'project_admin', 'operator'],
   'project.git.reconcile': ['project_owner', 'project_admin', 'operator'],
+  'project.sessions.read': [...PROJECT_ROLES],
+  'project.audit.read': ['project_owner', 'project_admin', 'auditor'],
 };
 const ORG_EXPECTED: Record<string, OrgRole[]> = {
   'organization.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],

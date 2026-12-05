@@ -15,6 +15,7 @@ import { orchestrationRuntimeRoutes } from './routes/orchestration-runtime';
 import { verificationRoutes } from './routes/verification';
 import { orgRoutes } from './routes/orgs';
 import { projectRoutes } from './routes/projects';
+import { readModelRoutes } from './routes/read-models';
 import { taskRoutes } from './routes/tasks';
 import { workerRoutes } from './routes/workers';
 
@@ -66,5 +67,6 @@ export function v1Plugin(ctx: ApiContext) {
     orchestrationRuntimeRoutes(app, ctx);
     verificationRoutes(app, ctx);
     gitRoutes(app, ctx);
+    readModelRoutes(app, ctx);
   };
 }

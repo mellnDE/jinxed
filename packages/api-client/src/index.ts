@@ -6,7 +6,7 @@ import type { components, paths } from './schema';
  */
 export type { components, paths } from './schema';
 
-export type Method = 'get' | 'post' | 'patch' | 'delete';
+export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export type ErrorBody = components['schemas']['ErrorBody'];
 
 /** Paths that define the given method. */
@@ -109,6 +109,8 @@ export function createApiClient(opts: ApiClientOptions) {
       request('get', path, init),
     post: <P extends PathsWith<'post'>>(path: P, init?: RequestOptions<Operation<P, 'post'>>) =>
       request('post', path, init),
+    put: <P extends PathsWith<'put'>>(path: P, init?: RequestOptions<Operation<P, 'put'>>) =>
+      request('put', path, init),
     patch: <P extends PathsWith<'patch'>>(path: P, init?: RequestOptions<Operation<P, 'patch'>>) =>
       request('patch', path, init),
     delete: <P extends PathsWith<'delete'>>(

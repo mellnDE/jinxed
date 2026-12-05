@@ -29122,6 +29122,2550 @@
         }
       }
     },
+    "/api/v1/global/overview": {
+      "get": {
+        "summary": "Global Command Center read model: authorized portfolio and KPI totals. Totals and per-project aggregates cover MEMBER projects only; org owners/admins additionally get directory metadata (no counts) of other projects.",
+        "tags": [
+          "read-models"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "organizations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "myRoles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "canReadWorkers": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "myRoles",
+                          "canReadWorkers"
+                        ]
+                      }
+                    },
+                    "totals": {
+                      "description": "Sums over MEMBER projects only; metadata-only projects never contribute.",
+                      "type": "object",
+                      "properties": {
+                        "memberProjects": {
+                          "type": "integer"
+                        },
+                        "metadataOnlyProjects": {
+                          "type": "integer"
+                        },
+                        "activeProjects": {
+                          "type": "integer"
+                        },
+                        "activeAgents": {
+                          "type": "integer"
+                        },
+                        "activeSessions": {
+                          "type": "integer"
+                        },
+                        "tasks": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer"
+                          }
+                        },
+                        "openApprovals": {
+                          "type": "integer"
+                        },
+                        "verification": {
+                          "type": "object",
+                          "properties": {
+                            "open": {
+                              "type": "integer"
+                            },
+                            "escalated": {
+                              "type": "integer"
+                            },
+                            "accepted": {
+                              "type": "integer"
+                            },
+                            "rejectedOrBlocked": {
+                              "type": "integer"
+                            },
+                            "invalidated": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "open",
+                            "escalated",
+                            "accepted",
+                            "rejectedOrBlocked",
+                            "invalidated"
+                          ]
+                        },
+                        "usage": {
+                          "description": "Usage records: `actual` sums only records whose usage the provider reported (usageKnown); `estimated` is the pre-run estimate of all records; `unknownRecords` counts runs without reported usage (never filled with a guess).",
+                          "type": "object",
+                          "properties": {
+                            "records": {
+                              "type": "integer"
+                            },
+                            "knownRecords": {
+                              "type": "integer"
+                            },
+                            "unknownRecords": {
+                              "type": "integer"
+                            },
+                            "actual": {
+                              "type": "object",
+                              "properties": {
+                                "tokens": {
+                                  "type": "integer"
+                                },
+                                "costMicros": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "tokens",
+                                "costMicros"
+                              ]
+                            },
+                            "estimated": {
+                              "type": "object",
+                              "properties": {
+                                "tokens": {
+                                  "type": "integer"
+                                },
+                                "costMicros": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "tokens",
+                                "costMicros"
+                              ]
+                            },
+                            "charged": {
+                              "type": "object",
+                              "properties": {
+                                "tokens": {
+                                  "type": "integer"
+                                },
+                                "costMicros": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "tokens",
+                                "costMicros"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "records",
+                            "knownRecords",
+                            "unknownRecords",
+                            "actual",
+                            "estimated",
+                            "charged"
+                          ]
+                        },
+                        "killSwitchesEngaged": {
+                          "type": "integer"
+                        },
+                        "oldestQueuedSeconds": {
+                          "type": "integer",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "memberProjects",
+                        "metadataOnlyProjects",
+                        "activeProjects",
+                        "activeAgents",
+                        "activeSessions",
+                        "tasks",
+                        "openApprovals",
+                        "verification",
+                        "usage",
+                        "killSwitchesEngaged",
+                        "oldestQueuedSeconds"
+                      ]
+                    },
+                    "portfolio": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "organizationId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "organizationName": {
+                            "type": "string"
+                          },
+                          "workspaceId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "lifecycle": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "DRAFT"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "CONFIGURED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ACTIVE"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "PAUSED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ARCHIVED"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "DELETING"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "DELETED"
+                                ]
+                              }
+                            ]
+                          },
+                          "access": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "member"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "metadata"
+                                ]
+                              }
+                            ]
+                          },
+                          "myRoles": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "project_owner"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "project_admin"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "operator"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "contributor"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "reviewer"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "viewer"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "auditor"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "aggregates": {
+                            "type": "object",
+                            "properties": {
+                              "tasks": {
+                                "type": "object",
+                                "properties": {
+                                  "total": {
+                                    "type": "integer"
+                                  },
+                                  "byState": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "total",
+                                  "byState"
+                                ]
+                              },
+                              "openApprovals": {
+                                "type": "integer"
+                              },
+                              "activeAgents": {
+                                "type": "integer"
+                              },
+                              "activeSessions": {
+                                "type": "integer"
+                              },
+                              "oldestQueuedSeconds": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "verification": {
+                                "type": "object",
+                                "properties": {
+                                  "open": {
+                                    "type": "integer"
+                                  },
+                                  "escalated": {
+                                    "type": "integer"
+                                  },
+                                  "accepted": {
+                                    "type": "integer"
+                                  },
+                                  "rejectedOrBlocked": {
+                                    "type": "integer"
+                                  },
+                                  "invalidated": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "open",
+                                  "escalated",
+                                  "accepted",
+                                  "rejectedOrBlocked",
+                                  "invalidated"
+                                ]
+                              },
+                              "budget": {
+                                "type": "object",
+                                "properties": {
+                                  "limit": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tokens": {
+                                        "type": "integer"
+                                      },
+                                      "costMicros": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "tokens",
+                                      "costMicros"
+                                    ]
+                                  },
+                                  "reserved": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tokens": {
+                                        "type": "integer"
+                                      },
+                                      "costMicros": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "tokens",
+                                      "costMicros"
+                                    ]
+                                  },
+                                  "consumed": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tokens": {
+                                        "type": "integer"
+                                      },
+                                      "costMicros": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "tokens",
+                                      "costMicros"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "limit",
+                                  "reserved",
+                                  "consumed"
+                                ],
+                                "nullable": true
+                              },
+                              "usage": {
+                                "description": "Usage records: `actual` sums only records whose usage the provider reported (usageKnown); `estimated` is the pre-run estimate of all records; `unknownRecords` counts runs without reported usage (never filled with a guess).",
+                                "type": "object",
+                                "properties": {
+                                  "records": {
+                                    "type": "integer"
+                                  },
+                                  "knownRecords": {
+                                    "type": "integer"
+                                  },
+                                  "unknownRecords": {
+                                    "type": "integer"
+                                  },
+                                  "actual": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tokens": {
+                                        "type": "integer"
+                                      },
+                                      "costMicros": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "tokens",
+                                      "costMicros"
+                                    ]
+                                  },
+                                  "estimated": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tokens": {
+                                        "type": "integer"
+                                      },
+                                      "costMicros": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "tokens",
+                                      "costMicros"
+                                    ]
+                                  },
+                                  "charged": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tokens": {
+                                        "type": "integer"
+                                      },
+                                      "costMicros": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "tokens",
+                                      "costMicros"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "records",
+                                  "knownRecords",
+                                  "unknownRecords",
+                                  "actual",
+                                  "estimated",
+                                  "charged"
+                                ]
+                              },
+                              "autonomyPreset": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "killSwitchEngaged": {
+                                "type": "boolean"
+                              },
+                              "lastActivityAt": {
+                                "format": "date-time",
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "tasks",
+                              "openApprovals",
+                              "activeAgents",
+                              "activeSessions",
+                              "oldestQueuedSeconds",
+                              "verification",
+                              "budget",
+                              "usage",
+                              "autonomyPreset",
+                              "killSwitchEngaged",
+                              "lastActivityAt"
+                            ],
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "organizationId",
+                          "organizationName",
+                          "workspaceId",
+                          "slug",
+                          "name",
+                          "lifecycle",
+                          "access",
+                          "myRoles",
+                          "aggregates"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "organizations",
+                    "totals",
+                    "portfolio"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/global/activity": {
+      "get": {
+        "summary": "Recent events of the caller’s member projects (newest first; type and ids only — payloads are never included). projectId narrows to one member project (others: 404).",
+        "tags": [
+          "read-models"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "projectId",
+            "required": false
+          },
+          {
+            "schema": {
+              "pattern": "^[a-z][a-z_.]{0,60}$",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "typePrefix",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "eventId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "seq": {
+                            "type": "integer"
+                          },
+                          "organizationId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "aggregateId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "aggregateVersion": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "correlationId": {
+                            "type": "string"
+                          },
+                          "occurredAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "eventId",
+                          "seq",
+                          "organizationId",
+                          "projectId",
+                          "type",
+                          "aggregateId",
+                          "aggregateVersion",
+                          "actorId",
+                          "correlationId",
+                          "occurredAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/global/sessions": {
+      "get": {
+        "summary": "Execution sessions (task attempts) of the caller’s member projects, newest first (metadata only).",
+        "tags": [
+          "read-models"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "organizationId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "taskId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "taskTitle": {
+                            "type": "string"
+                          },
+                          "taskState": {
+                            "type": "string"
+                          },
+                          "attemptNo": {
+                            "type": "integer"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "zone": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "description": "executor | blind_reviewer | adversarial_reviewer | arbiter | primary_orchestrator | co_orchestrator",
+                            "type": "string"
+                          },
+                          "workerId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "worker": {
+                            "description": "null when the caller may not read the worker registry (RLS: org/project managers)",
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "sandboxTier": {
+                                "type": "string"
+                              },
+                              "harness": {
+                                "type": "string"
+                              },
+                              "modelFamily": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "fake": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "sandboxTier",
+                              "harness",
+                              "modelFamily",
+                              "fake"
+                            ],
+                            "nullable": true
+                          },
+                          "failureKind": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "format": "date-time",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "finishedAt": {
+                            "format": "date-time",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "heartbeatAt": {
+                            "format": "date-time",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "organizationId",
+                          "projectId",
+                          "taskId",
+                          "taskTitle",
+                          "taskState",
+                          "attemptNo",
+                          "status",
+                          "zone",
+                          "role",
+                          "workerId",
+                          "worker",
+                          "failureKind",
+                          "createdAt",
+                          "startedAt",
+                          "finishedAt",
+                          "heartbeatAt",
+                          "durationMs"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/sessions": {
+      "get": {
+        "summary": "Execution sessions (task attempts) of the project, newest first (metadata only).",
+        "tags": [
+          "read-models"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "taskId",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "organizationId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "taskId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "taskTitle": {
+                            "type": "string"
+                          },
+                          "taskState": {
+                            "type": "string"
+                          },
+                          "attemptNo": {
+                            "type": "integer"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "zone": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "description": "executor | blind_reviewer | adversarial_reviewer | arbiter | primary_orchestrator | co_orchestrator",
+                            "type": "string"
+                          },
+                          "workerId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "worker": {
+                            "description": "null when the caller may not read the worker registry (RLS: org/project managers)",
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "sandboxTier": {
+                                "type": "string"
+                              },
+                              "harness": {
+                                "type": "string"
+                              },
+                              "modelFamily": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "fake": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "sandboxTier",
+                              "harness",
+                              "modelFamily",
+                              "fake"
+                            ],
+                            "nullable": true
+                          },
+                          "failureKind": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "format": "date-time",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "finishedAt": {
+                            "format": "date-time",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "heartbeatAt": {
+                            "format": "date-time",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "organizationId",
+                          "projectId",
+                          "taskId",
+                          "taskTitle",
+                          "taskState",
+                          "attemptNo",
+                          "status",
+                          "zone",
+                          "role",
+                          "workerId",
+                          "worker",
+                          "failureKind",
+                          "createdAt",
+                          "startedAt",
+                          "finishedAt",
+                          "heartbeatAt",
+                          "durationMs"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/sessions/{sessionId}": {
+      "get": {
+        "summary": "Deep Inspection of one session (task attempt): timeline, tool requests (hash + decision, no parameters), message metadata, context provenance, artifacts, usage (actual vs estimated vs unknown) and verification. Payloads and reasoning are never returned.",
+        "tags": [
+          "read-models"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "sessionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "organizationId": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "projectId": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "taskId": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "taskTitle": {
+                          "type": "string"
+                        },
+                        "taskState": {
+                          "type": "string"
+                        },
+                        "attemptNo": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "zone": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "description": "executor | blind_reviewer | adversarial_reviewer | arbiter | primary_orchestrator | co_orchestrator",
+                          "type": "string"
+                        },
+                        "workerId": {
+                          "format": "uuid",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "worker": {
+                          "description": "null when the caller may not read the worker registry (RLS: org/project managers)",
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "sandboxTier": {
+                              "type": "string"
+                            },
+                            "harness": {
+                              "type": "string"
+                            },
+                            "modelFamily": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "fake": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "sandboxTier",
+                            "harness",
+                            "modelFamily",
+                            "fake"
+                          ],
+                          "nullable": true
+                        },
+                        "failureKind": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "startedAt": {
+                          "format": "date-time",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "finishedAt": {
+                          "format": "date-time",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "heartbeatAt": {
+                          "format": "date-time",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "durationMs": {
+                          "type": "integer",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "organizationId",
+                        "projectId",
+                        "taskId",
+                        "taskTitle",
+                        "taskState",
+                        "attemptNo",
+                        "status",
+                        "zone",
+                        "role",
+                        "workerId",
+                        "worker",
+                        "failureKind",
+                        "createdAt",
+                        "startedAt",
+                        "finishedAt",
+                        "heartbeatAt",
+                        "durationMs"
+                      ]
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "riskClass": {
+                          "type": "string"
+                        },
+                        "classification": {
+                          "type": "string"
+                        },
+                        "depth": {
+                          "type": "integer"
+                        },
+                        "parentTaskId": {
+                          "format": "uuid",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "inputHash": {
+                          "type": "string"
+                        },
+                        "inputVersion": {
+                          "type": "integer"
+                        },
+                        "acceptanceCriteria": {
+                          "type": "integer"
+                        },
+                        "verificationRunId": {
+                          "format": "uuid",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "agentInstanceId": {
+                          "format": "uuid",
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title",
+                        "state",
+                        "kind",
+                        "riskClass",
+                        "classification",
+                        "depth",
+                        "parentTaskId",
+                        "inputHash",
+                        "inputVersion",
+                        "acceptanceCriteria",
+                        "verificationRunId",
+                        "agentInstanceId"
+                      ]
+                    },
+                    "instance": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "harness": {
+                          "type": "string"
+                        },
+                        "modelFamily": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "role",
+                        "harness",
+                        "modelFamily"
+                      ],
+                      "nullable": true
+                    },
+                    "timeline": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "transition"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "event"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "attempt"
+                                ]
+                              }
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "actorId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "correlationId": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "kind",
+                          "label",
+                          "reason",
+                          "actorId",
+                          "correlationId"
+                        ]
+                      }
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "resourceId": {
+                            "type": "string"
+                          },
+                          "payloadHash": {
+                            "type": "string"
+                          },
+                          "decision": {
+                            "type": "string"
+                          },
+                          "reasonCodes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "obligations": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "riskClass": {
+                            "type": "string"
+                          },
+                          "policyRevision": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "execution": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string"
+                              },
+                              "executor": {
+                                "type": "string"
+                              },
+                              "approvalId": {
+                                "format": "uuid",
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "createdAt": {
+                                "format": "date-time",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "executor",
+                              "approvalId",
+                              "createdAt"
+                            ],
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "action",
+                          "resourceId",
+                          "payloadHash",
+                          "decision",
+                          "reasonCodes",
+                          "obligations",
+                          "riskClass",
+                          "policyRevision",
+                          "createdAt",
+                          "execution"
+                        ]
+                      }
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "senderId": {
+                            "type": "string"
+                          },
+                          "recipientId": {
+                            "type": "string"
+                          },
+                          "direction": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sent"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "received"
+                                ]
+                              }
+                            ]
+                          },
+                          "deliveryStatus": {
+                            "type": "string"
+                          },
+                          "classification": {
+                            "type": "string"
+                          },
+                          "artifactRefs": {
+                            "type": "integer"
+                          },
+                          "payloadBytes": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "senderId",
+                          "recipientId",
+                          "direction",
+                          "deliveryStatus",
+                          "classification",
+                          "artifactRefs",
+                          "payloadBytes",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "context": {
+                      "type": "object",
+                      "properties": {
+                        "agentSession": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "zone": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "contextId": {
+                              "format": "uuid",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "zone",
+                            "status",
+                            "contextId"
+                          ],
+                          "nullable": true
+                        },
+                        "memoryEntries": {
+                          "description": "memory entries are bound to the agent session by RLS (ADR-0018) and are not readable from the inspector; always null",
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        },
+                        "inputArtifactRefs": {
+                          "type": "integer"
+                        },
+                        "modelContextUsage": {
+                          "description": "not reported by any harness yet (always null; shown as unknown)",
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agentSession",
+                        "memoryEntries",
+                        "inputArtifactRefs",
+                        "modelContextUsage"
+                      ]
+                    },
+                    "artifacts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ref": {
+                            "type": "string"
+                          },
+                          "visible": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "sizeBytes": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "mimeType": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "visible",
+                          "name",
+                          "sha256",
+                          "sizeBytes",
+                          "mimeType",
+                          "state"
+                        ]
+                      }
+                    },
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "summary": {
+                          "description": "UNTRUSTED agent output (display as text)",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "rejectedOutputs": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "rejectedOutputs"
+                      ],
+                      "nullable": true
+                    },
+                    "usage": {
+                      "type": "object",
+                      "properties": {
+                        "totals": {
+                          "description": "Usage records: `actual` sums only records whose usage the provider reported (usageKnown); `estimated` is the pre-run estimate of all records; `unknownRecords` counts runs without reported usage (never filled with a guess).",
+                          "type": "object",
+                          "properties": {
+                            "records": {
+                              "type": "integer"
+                            },
+                            "knownRecords": {
+                              "type": "integer"
+                            },
+                            "unknownRecords": {
+                              "type": "integer"
+                            },
+                            "actual": {
+                              "type": "object",
+                              "properties": {
+                                "tokens": {
+                                  "type": "integer"
+                                },
+                                "costMicros": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "tokens",
+                                "costMicros"
+                              ]
+                            },
+                            "estimated": {
+                              "type": "object",
+                              "properties": {
+                                "tokens": {
+                                  "type": "integer"
+                                },
+                                "costMicros": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "tokens",
+                                "costMicros"
+                              ]
+                            },
+                            "charged": {
+                              "type": "object",
+                              "properties": {
+                                "tokens": {
+                                  "type": "integer"
+                                },
+                                "costMicros": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "tokens",
+                                "costMicros"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "records",
+                            "knownRecords",
+                            "unknownRecords",
+                            "actual",
+                            "estimated",
+                            "charged"
+                          ]
+                        },
+                        "records": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "format": "uuid",
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string"
+                              },
+                              "usageKnown": {
+                                "type": "boolean"
+                              },
+                              "estimated": {
+                                "type": "object",
+                                "properties": {
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "costMicros": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "tokens",
+                                  "costMicros"
+                                ]
+                              },
+                              "actual": {
+                                "type": "object",
+                                "properties": {
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "costMicros": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "tokens",
+                                  "costMicros"
+                                ],
+                                "nullable": true
+                              },
+                              "charged": {
+                                "type": "object",
+                                "properties": {
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "costMicros": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "tokens",
+                                  "costMicros"
+                                ]
+                              },
+                              "overrun": {
+                                "type": "boolean"
+                              },
+                              "createdAt": {
+                                "format": "date-time",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "source",
+                              "usageKnown",
+                              "estimated",
+                              "actual",
+                              "charged",
+                              "overrun",
+                              "createdAt"
+                            ]
+                          }
+                        },
+                        "reservations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "format": "uuid",
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "reserved": {
+                                "type": "object",
+                                "properties": {
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "costMicros": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "tokens",
+                                  "costMicros"
+                                ]
+                              },
+                              "createdAt": {
+                                "format": "date-time",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "reserved",
+                              "createdAt"
+                            ]
+                          }
+                        },
+                        "providerPriceRevision": {
+                          "description": "no provider price table exists yet (unknown)",
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      },
+                      "required": [
+                        "totals",
+                        "records",
+                        "reservations",
+                        "providerPriceRevision"
+                      ]
+                    },
+                    "verification": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "runId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "relation": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "subject"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "reviewer"
+                                ]
+                              }
+                            ]
+                          },
+                          "round": {
+                            "type": "integer"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "gatesPassed": {
+                            "type": "boolean",
+                            "nullable": true
+                          },
+                          "blindLocked": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "runId",
+                          "relation",
+                          "round",
+                          "status",
+                          "outcome",
+                          "gatesPassed",
+                          "blindLocked",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "session",
+                    "task",
+                    "instance",
+                    "timeline",
+                    "tools",
+                    "messages",
+                    "context",
+                    "artifacts",
+                    "result",
+                    "usage",
+                    "verification"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/task-graph": {
+      "get": {
+        "summary": "Task DAG of the project (at most 500 newest tasks): delegation, dependency and verification edges.",
+        "tags": [
+          "read-models"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "nodeType": {
+                            "description": "execution | orchestration | blind_review | adversarial_review | arbitration (derived from the task roles)",
+                            "type": "string"
+                          },
+                          "depth": {
+                            "type": "integer"
+                          },
+                          "parentTaskId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "verificationRunId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "attempts": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "state",
+                          "kind",
+                          "nodeType",
+                          "depth",
+                          "parentTaskId",
+                          "verificationRunId",
+                          "attempts",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "edges": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "to": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "delegation"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "dependency"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "verification"
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to",
+                          "type"
+                        ]
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "nodes",
+                    "edges",
+                    "truncated"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/audit/events": {
+      "get": {
+        "summary": "Project audit trail (owner/admin/auditor), newest first; action, resource ids and decision only (details are not returned).",
+        "tags": [
+          "read-models"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "actorId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "resourceType": {
+                            "type": "string"
+                          },
+                          "resourceId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "resourceVersion": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "decision": {
+                            "type": "string"
+                          },
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "occurredAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "actorId",
+                          "action",
+                          "resourceType",
+                          "resourceId",
+                          "resourceVersion",
+                          "decision",
+                          "requestId",
+                          "occurredAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/worker/enroll": {
       "post": {
         "summary": "Redeem a one-time enrollment token (issued by a project owner/admin) for a worker identity + short-lived session. Every refusal is the same 403.",

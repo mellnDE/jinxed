@@ -271,6 +271,14 @@ export const ACTION_MATRIX = {
     projectRoles: ['project_owner', 'project_admin', 'operator'],
     blockedWhenReadOnly: true,
   },
+  // WP-09: read models for the command centers (ADR-0025). Sessions (task attempts + their tool requests, messages
+  // metadata, usage) are visible to every member, under RLS incl. the RESTRICTIVE blind policies of migration 0021;
+  // the project audit trail is limited to owner/admin/auditor.
+  'project.sessions.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.audit.read': {
+    scope: 'project',
+    projectRoles: ['project_owner', 'project_admin', 'auditor'],
+  },
   'organization.agents.read': { scope: 'org', orgRoles: ALL_ORG },
   'organization.agents.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
 } as const satisfies Record<string, Rule>;
