@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-05 (WP-10 → REVIEW: G10a PASS against the fake provider; G10b live BLOCKED).
+Last updated: 2026-12-05 (WP-10 review round 1 REQUEST_CHANGES fixed — migration 0027; awaiting round 2).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -27,7 +27,7 @@ Last updated: 2026-12-05 (WP-10 → REVIEW: G10a PASS against the fake provider;
 | WP-07 Orchestrator/delegation  | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
 | WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
-| WP-10 Git provider/issues/PRs  | REVIEW; G10b BLOCKED           | G10a PASS against the fake; migrations 0025–0026, ADR-0024; GitHub adapter unverified           |
+| WP-10 Git provider/issues/PRs  | REVIEW; G10b BLOCKED           | round 1 fixed (0027); G10a PASS (fake); migrations 0025–0027, ADR-0024; GitHub unverified       |
 | WP-09, WP-11 … WP-14           | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
@@ -40,9 +40,19 @@ Last updated: 2026-12-05 (WP-10 → REVIEW: G10a PASS against the fake provider;
   `tests/integration/git-{g10a,api}.test.ts`, `tests/{security,chaos,isolation,adversarial}/git-*.test.ts`, helpers
   `tests/support/git.ts`. Gaps: docs/implementation-status.md › WP-10 evidence. ci:check exit 0 at `a77a6c8`
   (`docs/evidence/ci-check-a77a6c8b650c.json`, scratch DB `jx_wp10_ci`).
-- WP-10 gotchas: agents cannot see `FOR UPDATE` rows under RLS (no registry row lock in executors); policy runs before
-  the executor, so a re-merge first needs approval then gets ALREADY_MERGED; the DB merge-attempt trigger refuses
-  agents with JX409 before RLS.
+- WP-10 review round 1 (REQUEST_CHANGES: B1, M1, M2, minors 1–8) fixed in migration 0027 (0025/0026 pushed + frozen)
+  and local commits (NOT pushed): the candidate is the pushed TREE (`git_pushes.tree_digest` → run
+  `candidate_tree_digest`; trusted runner `gitTrees` reads + re-hashes it; gate + DB guard re-check; zone C/D read the
+  pushed change via `POST /leases/git/candidate`, zone B stays blind by design); approvals only from
+  write/maintain/admin (`reviewer_permission`) and never `bot_login`; merge outcome + PR/issue mirrors system-only
+  (`asSystemPrincipal`); minors per docs/implementation-status.md › WP-10 "Review round 1". Tests:
+  `tests/security/git-review-round1.test.ts` + updated G10a/adversarial/unit tests. Scratch DB `jx_wp10_ci` (recreated
+  with 0027); the dev DB `jinxed` stays at 0026 — never touch it.
+- WP-10 gotchas: FOR UPDATE under RLS needs the UPDATE policy → system-only tables are locked as system or by advisory
+  lock (merge guard: `pg_advisory_xact_lock('jinxed.git_merge:'||pr)`); policy runs before the executor, so a
+  re-merge first needs approval then gets ALREADY_MERGED; the DB merge-attempt trigger refuses agents with JX409
+  before RLS; a test baseline for Git candidates must read `/workspace/candidate` (artifacts are in
+  `/workspace/artifacts`); a test `TrustedRunner` needs `gitTrees` for Git runs (else they stay due).
 - WP-07 VERIFIED (review APPROVE, 2 rounds; migrations 0016–0017, `@jinxed/orchestration`, ADR-0021). Accepted gaps:
   ADR-0021 › Known gaps + "Accepted gaps — review round 2" (dashless UUIDs → WP-10, lock order → WP-12, unverified
   capabilities → WP-06; leases not routed to the allocated instance).
@@ -163,5 +173,5 @@ Last updated: 2026-12-05 (WP-10 → REVIEW: G10a PASS against the fake provider;
 
 ## Next steps (in order)
 
-1. Independent review of WP-10 (G10a); then WP-09 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. Independent review round 2 of WP-10 (G10a); then WP-09 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.
