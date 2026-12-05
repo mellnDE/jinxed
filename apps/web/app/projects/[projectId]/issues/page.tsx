@@ -3,7 +3,7 @@ import { Badge, Empty, Section, Status, Table, Td } from '../../../components/ui
 import { DisabledWrite, GitFailure, gitWriteReason } from '../../../components/git';
 import { call } from '../../../lib/api';
 import { fmtTime, shortId } from '../../../lib/format';
-import { pageProject, type ProjectParams } from '../../../lib/page';
+import { pageProject, type ProjectParams } from '../../../lib/params';
 
 /** Issues & PRs on the WP-10 API. Titles come from the provider and are rendered as untrusted text. */
 export default async function IssuesPage({ params }: { params: ProjectParams }) {

@@ -21,7 +21,7 @@ import {
   pageProject,
   type ProjectParams,
   type SearchParams,
-} from '../../../lib/page';
+} from '../../../lib/params';
 
 const SIM_ACTIONS = [
   'report.write',

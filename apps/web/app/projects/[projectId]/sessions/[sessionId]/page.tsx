@@ -13,7 +13,7 @@ import {
 } from '../../../../components/ui';
 import { call, type SessionDetail } from '../../../../lib/api';
 import { fmtDuration, fmtInt, fmtMicros, fmtTime, isUuid, shortId } from '../../../../lib/format';
-import { one, pageProject, type SearchParams } from '../../../../lib/page';
+import { one, pageProject, type SearchParams } from '../../../../lib/params';
 
 const TABS = [
   ['timeline', 'Timeline'],

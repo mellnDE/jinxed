@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Badge, Empty, Failure, Section, Status, Table, Td } from '../../../components/ui';
 import { call } from '../../../lib/api';
 import { fmtDuration, fmtTime, shortId } from '../../../lib/format';
-import { pageProject, type ProjectParams } from '../../../lib/page';
+import { pageProject, type ProjectParams } from '../../../lib/params';
 
 export default async function SessionsPage({ params }: { params: ProjectParams }) {
   const p = await pageProject(params);

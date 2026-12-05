@@ -2,7 +2,7 @@ import { Empty, Mono, Section, Status, Table, Td } from '../../../components/ui'
 import { DisabledWrite, GitFailure, gitWriteReason } from '../../../components/git';
 import { call } from '../../../lib/api';
 import { fmtTime } from '../../../lib/format';
-import { pageProject, type ProjectParams } from '../../../lib/page';
+import { pageProject, type ProjectParams } from '../../../lib/params';
 
 /** Repositories & Operations on the WP-10 git API. No provider → an honest unavailable state, never a fake repo. */
 export default async function RepositoriesPage({ params }: { params: ProjectParams }) {

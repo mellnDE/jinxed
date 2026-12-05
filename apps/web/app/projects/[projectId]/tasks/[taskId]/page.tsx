@@ -14,7 +14,7 @@ import {
 import { cancelTask } from '../../../../lib/actions';
 import { call } from '../../../../lib/api';
 import { fmtDuration, fmtTime, isUuid, shortId, TERMINAL_STATES } from '../../../../lib/format';
-import { hasRole, one, pageProject, WRITERS, type SearchParams } from '../../../../lib/page';
+import { hasRole, one, pageProject, WRITERS, type SearchParams } from '../../../../lib/params';
 
 export default async function TaskDetail({
   params,

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Badge, Empty, Failure, Kpi, Section, Status, Table, Td } from '../../../components/ui';
 import { call } from '../../../lib/api';
 import { fmtTime, shortId } from '../../../lib/format';
-import { pageProject, type ProjectParams } from '../../../lib/page';
+import { pageProject, type ProjectParams } from '../../../lib/params';
 
 /**
  * Verification Center (spec §16.3). Lists the project's verification runs as the API returns them. The API applies

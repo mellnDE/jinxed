@@ -3,7 +3,7 @@ import { TaskGraphView } from '../../../components/task-graph';
 import { Empty, Failure, Mono, Section, Status, Table, Td } from '../../../components/ui';
 import { call } from '../../../lib/api';
 import { fmtTime, shortId } from '../../../lib/format';
-import { one, pageProject, type ProjectParams, type SearchParams } from '../../../lib/page';
+import { one, pageProject, type ProjectParams, type SearchParams } from '../../../lib/params';
 
 /** Task graph (DAG) with the accessible table alternative (same read model). */
 export default async function TasksPage({

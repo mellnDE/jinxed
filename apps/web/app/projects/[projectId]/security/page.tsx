@@ -11,7 +11,7 @@ import {
 } from '../../../components/ui';
 import { call } from '../../../lib/api';
 import { fmtTime, shortId } from '../../../lib/format';
-import { one, pageProject, type ProjectParams, type SearchParams } from '../../../lib/page';
+import { one, pageProject, type ProjectParams, type SearchParams } from '../../../lib/params';
 
 /** Security & audit: the project audit trail (owner/admin/auditor; details withheld) and policy denials. */
 export default async function SecurityPage({

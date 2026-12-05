@@ -1,5 +1,5 @@
 import type { ApiFailure, Project } from '../lib/api';
-import { hasRole, MANAGERS, WRITERS } from '../lib/page';
+import { hasRole, MANAGERS, WRITERS } from '../lib/params';
 import { Failure, Mono, StateBox } from './ui';
 
 /** True when the API reports that no git provider is configured (503 DEPENDENCY_UNAVAILABLE / GIT_NOT_CONFIGURED). */

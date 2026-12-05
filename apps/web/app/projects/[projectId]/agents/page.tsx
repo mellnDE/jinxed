@@ -20,7 +20,7 @@ import {
   pageProject,
   type ProjectParams,
   type SearchParams,
-} from '../../../lib/page';
+} from '../../../lib/params';
 
 const input = 'mt-1 block w-full rounded border border-border bg-bg px-2 py-1 text-text';
 const ROLES = [

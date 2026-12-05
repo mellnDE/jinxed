@@ -23,7 +23,7 @@ import {
   WRITERS,
   type ProjectParams,
   type SearchParams,
-} from '../../../lib/page';
+} from '../../../lib/params';
 
 export default async function ProjectOverview({
   params,

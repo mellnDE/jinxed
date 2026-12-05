@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { Badge, Empty, Failure, Mono, Section, Status, Table, Td } from '../../../../components/ui';
 import { call } from '../../../../lib/api';
 import { fmtTime, isUuid, shortId } from '../../../../lib/format';
-import { pageProject } from '../../../../lib/page';
+import { pageProject } from '../../../../lib/params';
 
 const GATES = [
   ['blindLocked', 'Blind review locked before disclosure'],
