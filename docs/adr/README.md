@@ -24,6 +24,7 @@
 | [0020](0020-worker-runtime-sandbox.md)             | Worker runtime: enrollment, gateway, sandboxes, runtime zones                       | Accepted (WP-05 review)                   | 2026-12-03 |
 | [0021](0021-project-orchestration-delegation.md)   | Project orchestration: Primary/Co instances, validated plans, Co review, delegation | Accepted (WP-07 review)                   | 2026-12-04 |
 | [0022](0022-native-harness-adapters.md)            | Native harness adapters (Pi, Codex, Claude Code), capability evidence and gating    | Accepted (WP-06 REVIEW; live G06 BLOCKED) | 2026-12-04 |
+| [0023](0023-verification-evidence-arbitration.md)  | Verification, evidence, arbitration (zones B/C/D, trusted runner, independence)     | Accepted (WP-08 REVIEW)                   | 2026-12-05 |
 
 Operator decisions (spec §21) are recorded as _open_ until an authorized operator decides; agents never
 record agreement on the operator's behalf.

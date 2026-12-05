@@ -10,6 +10,7 @@
 | [live-harness-g06.md](live-harness-g06.md)   | available (WP-06): operator inputs + procedure for live G06 (currently BLOCKED)             |
 | [worker-operations.md](worker-operations.md) | available (WP-05): enrollment, drain/revoke, worker loss, orphaned sandboxes                |
 | [orchestration.md](orchestration.md)         | available (WP-07): stuck review, escalations, rejected plans, scheduler crash               |
+| [verification.md](verification.md)           | available (WP-08): blocked/escalated runs, contamination, baselines, runner/reviewer crash  |
 | backup restore + audit verification          | TODO (WP-12); `pnpm audit:checkpoint` / `pnpm audit:verify` exist (WP-03, ADR-0017)         |
 | audit tamper alert (verify exit 1)           | TODO (WP-12)                                                                                |
 | quarantined artifact review / release        | TODO (WP-11); quarantine never served (ADR-0018)                                            |

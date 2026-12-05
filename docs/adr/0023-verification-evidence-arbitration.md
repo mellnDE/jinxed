@@ -1,0 +1,100 @@
+# ADR-0023 — Verification, evidence and arbitration (zones B/C/D, trusted runner, Independence Profile)
+
+- Status: Accepted (WP-08, REVIEW — independent review pending) · Date: 2026-12-05 · Spec refs: §9.1, §9.2, §8,
+  §18 WP-08 (G08), §20 T-012..T-014
+- Related: ADR-0018 (context zones, artifacts), ADR-0019 (task engine; its self-reported acceptance placeholder is
+  replaced here), ADR-0020 (worker runtime, sandboxes, runtime zones), ADR-0021 (Co-Orchestrator), ADR-0013
+  (same-family review of this repository — unrelated to runtime model-family routing)
+
+## Context
+
+Until WP-08 a task moved `VERIFYING → ACCEPTED` on the worker's own report (WP-04 placeholder). Spec §9 requires a
+technically independent verification: frozen inputs, a blind reviewer that provably saw nothing of the execution,
+an adversarial review after the blind lock, deterministic checks by a trusted runner on the exact candidate, an
+evidence/claim store, a server-derived Independence Profile and an arbitration by the Co-Orchestrator that cannot
+override a failed gate. The database is the last line: the TypeScript service is not trusted to keep bindings.
+
+## Decision
+
+1. **Frozen run per subject and round** (`verification_runs`, migration 0021). For every zone-A task that is queued
+   or later, the system opens a run that freezes an immutable snapshot (goal, details, acceptance criteria, input
+   hash, latest protected test baseline id/hash/check names) with server-computed `input_hash`, `criteria_hash`,
+   `snapshot_hash` and the current policy revision. The profile (`standard` / `critical`) is resolved from immutable
+   task attributes; an unknown profile name, an unavailable policy or a missing baseline for a software task opens
+   the run `BLOCKED` (fail closed). When the subject reaches `VERIFYING`, its result is frozen as the candidate
+   (`candidate_digest` = sha256 of the stored result; only released artifacts written by the succeeded attempt;
+   a malformed ref blocks).
+2. **Zone B blind review + lock.** A system-created `B_BLIND` task (or an owner/admin-assigned human reviewer) sees
+   only the snapshot (`verification_review_brief`). While a principal's blind review is pending, RESTRICTIVE RLS
+   policies hide the whole execution tree of the subject — tasks, attempts, transitions, artifacts, contexts, memory,
+   messages, plans, sessions, verification records — and the project's event/audit streams; the worker gateway
+   returns the same 404 for candidate reads. Grants, context permissions and agent messages towards a blind
+   principal / verification task are refused on insert. The lock (`review_locks`, insert-only) is taken in one
+   transaction; its trigger re-checks attempts in other zones, zone-A context permissions, the audited read history
+   of the subject output and model-family conflicts, and refuses (`REVIEWER_CONTAMINATED`). The service additionally
+   rejects blind reports containing execution-only content markers (candidate digest, artifact ids/hashes, windows of
+   the executor summary). A contaminated or failed reviewer is replaced (≤ 3 per run), then the run BLOCKS.
+3. **Zone C adversarial review** starts only after the lock, sees snapshot + candidate + locked blind report, and is
+   bound to the run id, candidate digest and lock hash. Executor and blind reviewers of the subject can never lease
+   C/D work (`principal_zone_conflict`).
+4. **Trusted deterministic runner.** A separate principal (`trusted-runner`, system user) runs the protected
+   baseline (immutable, versioned, human owner/admin only; argv only, digest-pinned image) in the container sandbox
+   (`--network none`) against the exact candidate artifact bytes fetched by hash. Only that principal can insert
+   `runner_reports`, whose trigger binds each report to the run's candidate digest, frozen baseline hash, a check of
+   that baseline and the exact artifact hashes; a tampered baseline is detected before execution and blocks the run.
+5. **Evidence / claim store.** `evidence` and `claims` are derived only from server facts (runner reports,
+   hash-checked candidate artifacts, the bound adversarial review): software criteria are `verified` only when every
+   protected check exited 0; general criteria are `supported` only with a candidate artifact as evidence. Rows are
+   append-only; `test_result` evidence requires a bound runner report.
+6. **Independence Profile (migration 0022).** For the locked blind review and the submitted adversarial review the
+   database derives `sawExecutionSolution`, `sawExecutionPlan`, `independentSession`, `independentWorkspace`,
+   `separateModelFamily`, `independentSources`, `contaminationDetected` from identities, attempts, context permissions
+   and the audited access history (blind: up to its lock). There is no score; `unknown` never counts as satisfied;
+   `independentSources` is always `unknown` (reviewer sources are not attested); human reviewers have no server-known
+   workspace/family (`false` / `unknown`). The `independent` gate requires an uncontaminated blind reviewer that saw
+   neither solution nor plan and an adversarial reviewer that saw no plan, each in its own session. A BEFORE trigger
+   refuses a bundle whose profile or gate differs from the derived record.
+7. **Bundle and arbitration (zone D).** The bundle (hashes, claims, runner facts, adversarial summary, gates,
+   independence, fake markers) is set once; its hash is computed by the DB. The Co-Orchestrator's verdict binds to
+   the bundle hash, candidate digest, input/criteria hashes and policy revision (replays refused). `combine()` and
+   the run guard: `ACCEPTED` only with every gate passed (blind locked, adversarial reviewed, runner passed, claims
+   supported, family separated where required, policy current, independent) **and** a bound ACCEPT; a Co ACCEPT on a
+   failed gate becomes `CHANGES_REQUESTED`; critical profiles require a human co-sign (`HUMAN_ESCALATION` →
+   `verification_human_decide`, owner/admin, never a reviewer of the run, bound to the bundle hash). Outcomes:
+   `ACCEPTED`, `CHANGES_REQUESTED` (rework, ≤ 2 rounds → `REVIEW_ROUNDS_EXHAUSTED`), `REJECTED`, `BLOCKED`,
+   `HUMAN_ESCALATION`.
+8. **Invalidation.** A changed result digest, a withdrawn candidate, a changed policy revision or a closed subject
+   invalidates the run and its reviews; a new revision gets a new run (round). `tasks_acceptance_guard` refuses
+   `VERIFYING → ACCEPTED` without a `DECIDED/ACCEPTED` run bound to the current result digest (replaces the WP-04
+   self-report).
+9. **Model families.** Operator-granted on the enrollment token (fake harness grants are always `fake:`-prefixed and
+   marked fake in bundles/evidence). Critical runs require every reviewer/arbiter to have a known family different
+   from the executor's; if none is enrolled the run BLOCKS (`REVIEWER_FAMILY_UNAVAILABLE`) — no silent degradation.
+10. **Crash safety.** The service re-derives every step from rows in one scoped transaction per project; runner
+    reports are persisted only after all checks ran (chaos: SIGKILL before persist → nothing counts, a fresh runner
+    completes once); a reviewer process killed mid-review leaves no review/lock, the lease expires and another
+    reviewer completes.
+
+## Consequences
+
+- Completion of every task now requires the verification path; existing suites drive it with in-process FAKE
+  reviewers (`tests/support/verification.ts`) or enrolled reviewer workers (`tests/support/worker.ts`).
+- Every protected definer function is in the EXECUTE allowlist (`tests/isolation/db-guards.test.ts`).
+
+## Known gaps (accepted for WP-08, owners named)
+
+- **Arbiter = adversarial reviewer is not excluded.** The D task is not routed to the allocated Co instance (ADR-0021
+  gap); any non-executor, non-blind principal can lease it, so the in-process test reviewer that wrote the adversarial
+  review can also arbitrate. The `independent` gate does not count arbitration sessions. Fix with lease routing to the
+  Co instance (WP-12) — required before real (non-fake) reviewers are used.
+- **Candidate = result digest + artifact hashes, not a Git commit.** Binding to a head SHA, branch protection and
+  CI state comes with the Git provider (WP-10, T-014 SHA part).
+- **No lean profile** for trivial tasks (§9.1 allows one); every task gets the full standard path.
+- `gates_passed` is computed by the service; the DB re-checks bindings, the independence gate and decision rules but
+  not the claim/runner gate values themselves (they are derived from DB rows in the same transaction).
+- Test-baseline changes are owner/admin-only and immutable/versioned but not four-eyes approved (WP-13 protected
+  operations).
+- `independentSources` is never attested (`unknown`); human reviewers' workspace/family are not server-known.
+- Content-marker contamination detection is heuristic (exact markers / 32-char summary windows); paraphrase is caught
+  only through the access-history check.
+- No real model families in this environment (fake harness only; live harnesses BLOCKED, G06).
