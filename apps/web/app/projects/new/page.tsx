@@ -1,9 +1,8 @@
-import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
-import { Wordmark } from '../../wordmark';
+import { AppShell, GLOBAL_NAV } from '../../components/shell';
+import { StateBox } from '../../components/ui';
 import { call, type Workspace } from '../../lib/api';
 import { currentDevUser } from '../../lib/dev-auth';
-import { DevUserSelector, StateBox } from '../../lib/ui';
 import { createProject } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -88,7 +87,7 @@ export default async function NewProject({
                 name="name"
                 required
                 maxLength={200}
-                className="mt-1 block w-full rounded border border-border bg-surface px-2 py-1"
+                className="mt-1 block w-full rounded border border-border bg-bg px-2 py-1 text-text"
               />
             </label>
             <label className="block">
@@ -97,7 +96,7 @@ export default async function NewProject({
                 name="goal"
                 maxLength={4000}
                 rows={4}
-                className="mt-1 block w-full rounded border border-border bg-surface px-2 py-1"
+                className="mt-1 block w-full rounded border border-border bg-bg px-2 py-1 text-text"
               />
             </label>
             <label className="block">
@@ -105,7 +104,7 @@ export default async function NewProject({
               <select
                 name="workspaceId"
                 required
-                className="mt-1 block w-full rounded border border-border bg-surface px-2 py-1"
+                className="mt-1 block w-full rounded border border-border bg-bg px-2 py-1 text-text"
               >
                 {workspaces.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -115,10 +114,13 @@ export default async function NewProject({
               </select>
             </label>
             <p className="text-xs text-muted">
-              The project is created in DRAFT. Orchestration, roles, budget and activation are
-              configured in later steps.
+              The project is created in DRAFT. Orchestration, roles, budget and activation follow in
+              the project command center.
             </p>
-            <button type="submit" className="rounded border border-border px-3 py-1">
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 font-semibold text-black"
+            >
               Create project
             </button>
           </form>
@@ -127,22 +129,24 @@ export default async function NewProject({
     }
   }
   return (
-    <div className="min-h-screen p-8">
-      <Wordmark />
-      <nav aria-label="Breadcrumb" className="mt-4 text-xs text-muted">
-        <Link href="/global" className="underline">
-          Global
-        </Link>{' '}
-        / New project
-      </nav>
-      <h1 className="mt-2 text-2xl font-semibold">New project</h1>
-      <DevUserSelector current={user} back="/projects/new" />
+    <AppShell
+      nav={GLOBAL_NAV}
+      navLabel="Global"
+      crumbs={[{ label: 'Global', href: '/global' }, { label: 'New project' }]}
+      currentProject={null}
+      back="/projects/new"
+    >
+      <h1 className="text-2xl font-semibold">New project</h1>
+      <p className="mt-1 text-sm text-muted">
+        Step 1 of the project wizard. Next: orchestration profile, agent roles and budget, then
+        activation (all in the new project&apos;s command center).
+      </p>
       {error ? (
         <StateBox tone="error" title="Could not create the project.">
           {ERRORS[error] ?? 'Unexpected error.'}
         </StateBox>
       ) : null}
       {body}
-    </div>
+    </AppShell>
   );
 }
