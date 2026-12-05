@@ -36,7 +36,7 @@ Last updated: 2026-12-05 (WP-09 → REVIEW: G09 Playwright gate passes locally a
 - WP-09 → REVIEW (commits 25df2cd..HEAD, NOT pushed). Read-model API (`read-models.ts`), web command centers
   (`apps/web/app/**`), G09 Playwright gate (`tests/e2e/`: `support/stack.ts` real API + loops + docker FAKE workers,
   control endpoint :4612; `next dev` :4611 with `JINXED_WEB_DIST_DIR=.next-e2e`; API :4610). Scratch DB `jx_wp09_ci`
-  (never the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. Next: independent review of WP-09.
+  (never the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. ci:check exit 0 at `b0d7b44` (`docs/evidence/ci-check-b0d7b44db540.json`, e2e 8/8). Next: independent review of WP-09.
   Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
   `caret: 'initial'` (else hydration warnings); sr-only text inside scroll containers needs a positioned wrapper;
   docker may be down after a session restart (`dockerd &`, `pnpm infra:up`).

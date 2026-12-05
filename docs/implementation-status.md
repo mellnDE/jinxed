@@ -235,7 +235,11 @@ sessions}`, `/projects/{id}/{sessions, sessions/{sid}, task-graph, audit/events}
   Postgres + docker-sandboxed FAKE workers, `next dev`), `tests/integration/read-models-wp09.test.ts` (8 tests).
   Screenshots (deviceScaleFactor 2): `docs/evidence/wp09/{global-dashboard, project-overview, session-inspector,
 mobile-approval}.png`.
-- `pnpm ci:check`: CI_EVIDENCE_PLACEHOLDER
+- `pnpm ci:check` **exit 0** at `b0d7b44` (clean tree, scratch DB `jx_wp09_ci`): `docs/evidence/ci-check-b0d7b44db540.json`,
+  `smoke-dist-b0d7b44db540.json`, `audit-verify-b0d7b44db540.json`, `junit-e2e-b0d7b44db540.xml` (unit 968, contracts
+  186, integration 140, isolation 77, security 195, adversarial 47, chaos 16, **e2e 8**; 0 failed, 0 skipped;
+  load/live NOT_RUN). `test:e2e` is a mandatory step. The first run at `b157145` failed only in `build`
+  (`app/lib/page.ts` was taken as a route by `next build`). It was fixed in `b0d7b44` by renaming it to `lib/params.ts`.
 - Known gaps (honest unavailable states in the UI): security findings/scans and audit checkpoint status (WP-11);
   provider price table and model context usage unknown; message bodies / tool parameters withheld; memory entries not
   readable (session-bound RLS); git unavailable without a provider (503 `GIT_NOT_CONFIGURED`; G10b BLOCKED); org
