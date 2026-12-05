@@ -288,7 +288,9 @@ export async function agentWorks(
   );
   await inScope(pool, agent, w.pid, (s) => engine.start(s, lease));
   const snap = await inScope(pool, agent, w.pid, (s) => g.service.snapshot(s, lease));
-  expect(snap.headSha).toBe(w.baseSha);
+  // before the first push: the base branch head (the original fixture commit, or later merges)
+  expect(snap.branchExists).toBe(false);
+  expect(snap.headSha).toMatch(/^[0-9a-f]{40}$/);
   expect(snap.fake).toBe(true);
   const changes = Object.entries(o.changes ?? { 'src/index.js': 'export const answer = 42;\n' });
   const push = await agentSubmit(g, agent, w.pid, lease, {
