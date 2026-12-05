@@ -7,6 +7,7 @@ import {
   cancelOpenTasks,
   createWorkerTestEnv,
   issueToken,
+  startCoWorker,
   startWorker,
   tick,
   type TestWorker,
@@ -56,6 +57,8 @@ beforeAll(async () => {
     await startWorker(env, await issueToken(env, PA), { name: 'rf-1' }),
     await startWorker(env, await issueToken(env, PA), { name: 'rf-2' }),
     await startWorker(env, await issueToken(env, PA), { name: 'rf-3' }),
+    // WP-08 review round 1 (0023): plan reviews are leased to an operator-granted Co-Orchestrator worker only
+    await startCoWorker(env, PA),
   ];
 }, 180_000);
 afterAll(async () => {

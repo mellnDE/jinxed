@@ -44,7 +44,13 @@ beforeAll(async () => {
   pool = api.db.appPool;
   agent = await createAgent(api.db, 'settle');
   agent2 = await createAgent(api.db, 'settle2');
-  reviewers = [await createAgent(api.db, 'blind'), await createAgent(api.db, 'adversarial')];
+  // WP-08 review round 1: verification work about a CHILD shows the parent's plan, so a reviewer of a child is never
+  // the blind / adversarial reviewer of its parent — nested subjects need a third independent reviewer
+  reviewers = [
+    await createAgent(api.db, 'blind'),
+    await createAgent(api.db, 'adversarial'),
+    await createAgent(api.db, 'reviewer-3'),
+  ];
 }, 60_000);
 /** Reports success with one real output artifact of the attempt (the evidence an adversarial reviewer can cite). */
 const succeed = async (pid: string, who: string, l: Lease) => {

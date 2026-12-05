@@ -4,7 +4,7 @@ import { ArtifactGateway, FakeScanner } from '@jinxed/artifact-gateway';
 import type { Lease, LeaseRef, TaskEngine, TaskRow } from '@jinxed/task-engine';
 import { VerificationService } from '@jinxed/verification';
 import type { TestApi } from './api';
-import { ACME, adminQuery, asSystem, inScope, testWorkerOf } from './tasks';
+import { ACME, adminQuery, asSystem, createAgent, inScope, testWorkerOf } from './tasks';
 
 /**
  * WP-08 test helpers for the ENGINE-level suites (no HTTP worker): a subject's output artifact is uploaded through the
@@ -73,6 +73,8 @@ export async function executeWithOutput(
 export type ReviewerBehaviour = {
   /** adversarial verdict for every criterion (default: supported with the candidate's artifact refs) */
   adversarial?: 'supported' | 'contradicted' | 'insufficient';
+  /** only these criteria get an adversarial finding (default: every criterion) */
+  adversarialCriteria?: number[];
   /** arbiter decision (default: ACCEPT iff the bundle's gates passed) */
   arbiter?: 'ACCEPT' | 'CHANGES_REQUESTED' | 'REJECT' | 'ESCALATE';
 };
@@ -116,11 +118,13 @@ export function fakeProposal(task: TaskRow, b: ReviewerBehaviour = {}): unknown 
       runId,
       candidateDigest: String(d.candidateDigest ?? ''),
       blindLockHash: d.blindLockHash ?? null,
-      findings: (d.acceptanceCriteria ?? []).map((_, i) => ({
-        criterion: i,
-        verdict,
-        evidenceRefs: verdict === 'supported' ? refs : [],
-      })),
+      findings: (d.acceptanceCriteria ?? [])
+        .map((_, i) => ({
+          criterion: i,
+          verdict,
+          evidenceRefs: verdict === 'supported' ? refs : [],
+        }))
+        .filter((f) => !b.adversarialCriteria || b.adversarialCriteria.includes(f.criterion)),
       overall: verdict === 'supported' ? 'PASS' : 'FAIL',
       reasonCodes: verdict === 'supported' ? [] : [`FAKE_${verdict.toUpperCase()}`],
     };
@@ -180,8 +184,33 @@ export async function reviewOnce(
 export const verificationService = (engine: TaskEngine) => new VerificationService({ engine });
 
 /**
+ * WP-08 review round 1 (migration 0023): plan reviews and zone-D arbitration are leased ONLY to a worker the operator
+ * granted the Co-Orchestrator role, and such a worker takes nothing else. One in-process Co agent per project.
+ */
+const coAgents = new Map<string, string>();
+const coPrincipals = new Set<string>();
+export async function coAgentFor(
+  api: TestApi,
+  projectId: string,
+  opts: { modelFamily?: string } = {},
+): Promise<string> {
+  let id = coAgents.get(projectId);
+  if (!id) {
+    id = await createAgent(api.db, 'co-orchestrator', {
+      servesRole: 'co_orchestrator',
+      ...(opts.modelFamily ? { modelFamily: opts.modelFamily } : {}),
+    });
+    coAgents.set(projectId, id);
+    coPrincipals.add(id);
+  }
+  return id;
+}
+export const isCoAgent = (principalId: string) => coPrincipals.has(principalId);
+
+/**
  * Drives subject `subjectId` through the real verification path with in-process reviewers (`reviewers[0]` should be
- * the blind reviewer, the others take the adversarial / arbiter work) until it leaves VERIFYING / ACCEPTED or `until`
+ * the blind reviewer, the others take the adversarial work; the project's Co agent — added unless `co: false` — the
+ * arbitration) until it leaves VERIFYING / ACCEPTED or `until`
  * holds. Returns the final subject state.
  */
 export async function driveVerification(
@@ -201,6 +230,8 @@ export interface DriveOptions {
   until?: (state: string) => boolean;
   maxSteps?: number;
   reviewBudgetTokens?: number;
+  /** false: do not add the project's Co agent (coAgentFor) to the reviewers */
+  co?: boolean;
 }
 
 /**
@@ -216,6 +247,9 @@ export async function driveVerificationAll(
   opts: DriveOptions = {},
 ): Promise<string[]> {
   const pool = api.db.appPool;
+  if (opts.co !== false && !reviewers.some(isCoAgent)) {
+    reviewers = [...reviewers, await coAgentFor(api, projectId)];
+  }
   const svc = new VerificationService({
     engine,
     ...(opts.reviewBudgetTokens ? { reviewBudgetTokens: opts.reviewBudgetTokens } : {}),

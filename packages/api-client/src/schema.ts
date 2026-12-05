@@ -9243,6 +9243,8 @@ export interface paths {
                         harness?: "fake" | "pi" | "codex" | "claude-code";
                         modelFamily?: string;
                         sandboxTier: "fake" | "process" | "container" | "vm";
+                        /** @enum {string} */
+                        servesRole?: "co_orchestrator";
                         ttlSeconds?: number;
                     };
                 };

@@ -7,6 +7,7 @@ import {
   issueToken,
   projectWithBudget,
   settleVerification,
+  startCoWorker,
   startReviewers,
   startWorker,
   taskRow,
@@ -439,6 +440,30 @@ describe('G08: model-family separation (critical profile) and fake marking', () 
       [w.workerId],
     );
     expect(row).toEqual([{ model_family: 'fake:x' }]);
+    // review round 1 (MAJOR 2): the Co-Orchestrator role is an operator grant on the token, copied at enrollment
+    // and immutable afterwards (nobody can turn a reviewer into the arbiter or back)
+    const co = await startCoWorker(env, P);
+    const roles = await adminQuery<{ id: string; serves_role: string | null }>(
+      env.api.db,
+      'SELECT id, serves_role FROM jinxed.workers WHERE id = ANY ($1::uuid[]) ORDER BY serves_role NULLS FIRST',
+      [[w.workerId, co.workerId]],
+    );
+    expect(roles).toEqual([
+      { id: w.workerId, serves_role: null },
+      { id: co.workerId, serves_role: 'co_orchestrator' },
+    ]);
+    await expect(
+      adminQuery(env.api.db, 'UPDATE jinxed.workers SET serves_role = NULL WHERE id = $1', [
+        co.workerId,
+      ]),
+    ).rejects.toMatchObject({ code: 'JX409' });
+    await expect(
+      adminQuery(
+        env.api.db,
+        `UPDATE jinxed.workers SET serves_role = 'co_orchestrator' WHERE id = $1`,
+        [w.workerId],
+      ),
+    ).rejects.toMatchObject({ code: 'JX409' });
   }, 60_000);
 
   it('critical task: reviewers of the executor family are refused → BLOCKED REVIEWER_FAMILY_UNAVAILABLE', async () => {

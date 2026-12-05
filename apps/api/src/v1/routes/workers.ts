@@ -54,6 +54,12 @@ const CreateToken = Type.Object(
      * `fake:default`); a real adapter without a family is "unknown" and never counts as a separate family.
      */
     modelFamily: Type.Optional(Type.String({ pattern: '^[a-z0-9][a-z0-9:._-]{0,62}$' })),
+    /**
+     * WP-08 review round 1 (additive): operator grant of the Co-Orchestrator role. A worker enrolled with this token
+     * leases ONLY Co-Orchestrator work (plan reviews, zone-D arbitration) — it never executes or reviews — and that
+     * work is never leased to any other worker (migration 0023).
+     */
+    servesRole: Type.Optional(Type.Literal('co_orchestrator')),
   },
   { additionalProperties: false },
 );
@@ -200,7 +206,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         ({ q, organizationId }) =>
           idempotent(req, q, { organizationId, projectId }, async () => {
             const r = await q.query<{ o_id: string; o_expires_at: Date }>(
-              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5, $6, $7)',
+              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5, $6, $7, $8)',
               [
                 organizationId,
                 [projectId],
@@ -209,6 +215,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 createHash('sha256').update(token, 'utf8').digest('hex'),
                 harness,
                 req.body.modelFamily ?? null,
+                req.body.servesRole ?? null,
               ],
             );
             const row = r.rows[0]!;
@@ -226,6 +233,8 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 harness,
                 // WP-08: so is the model-family grant
                 modelFamily: req.body.modelFamily ?? null,
+                // review round 1: and the Co-Orchestrator role grant
+                servesRole: req.body.servesRole ?? null,
                 expiresAt: row.o_expires_at.toISOString(),
               },
             });

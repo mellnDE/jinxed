@@ -116,7 +116,9 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
     await waitFor(async () => sandboxesOf(NAME).length > 0, 10_000);
     // WP-08: independent in-process reviewers; the blind one takes the subject's blind review (frozen snapshot only)
     // while the executor runs — the only QUEUED work then.
-    const [rev, rev2] = await startReviewers(env, P);
+    // (startReviewers also enrolls the project's Co-Orchestrator worker: arbitration is leased to it only)
+    const revs = await startReviewers(env, P);
+    const rev = revs[0];
     await tick(env);
     const blind = await rev!.agent.runOnce();
     expect(blind?.taskId).toBeDefined();
@@ -158,7 +160,7 @@ describe('G05 chaos: SIGKILL of the real worker process mid-task', () => {
       async () => {
         await tick(env);
         if ((await taskRow(env, taskId)).state === 'VERIFYING') {
-          for (const r of [rev!, rev2!]) await r.agent.runOnce();
+          for (const r of revs) await r.agent.runOnce();
         }
         return (await taskRow(env, taskId)).state === 'COMPLETED';
       },

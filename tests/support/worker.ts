@@ -88,11 +88,14 @@ export async function issueToken(
   harness?: 'fake' | 'pi' | 'codex' | 'claude-code',
   /** WP-08: model-family grant of the token (fake harness: `fake:` prefix; default fake:default). */
   modelFamily?: string,
+  /** WP-08 review round 1: operator grant of the Co-Orchestrator role. */
+  servesRole?: 'co_orchestrator',
 ): Promise<string> {
   const r = await env.api.as(as).post(`/api/v1/projects/${projectId}/worker-enrollment-tokens`, {
     sandboxTier,
     ...(harness ? { harness } : {}),
     ...(modelFamily ? { modelFamily } : {}),
+    ...(servesRole ? { servesRole } : {}),
   });
   expect(r.statusCode, r.body).toBe(201);
   return r.json().token as string;
@@ -294,13 +297,22 @@ export const SETTLED_STATES = ['COMPLETED', 'CANCELLED', 'FAILED', 'TIMED_OUT', 
 
 /**
  * WP-08: the independent reviewers a subject needs (spec §9). A blind reviewer (zone B) can never also hold the
- * adversarial / arbiter work (zones C/D) of the same subject, and the executor can hold neither — so a project needs
- * at least two reviewer workers besides its executor. `families` sets their model-family grants (fake profiles).
+ * adversarial / arbiter work (zones C/D) of the same subject, and no worker that executed anything of the subject's
+ * tree can hold any of them — so a project needs at least two reviewer workers besides its executors, plus (review
+ * round 1, migration 0023) one operator-granted Co-Orchestrator worker: plan reviews and zone-D arbitration are leased
+ * to it only. `families` sets the reviewers' model-family grants (fake profiles); `coFamily` the Co worker's; `co:
+ * false` starts no Co worker (a suite that starts its own).
  */
 export async function startReviewers(
   env: WorkerTestEnv,
   projectId: string,
-  opts: { as?: 'alice' | 'bob'; families?: string[]; count?: number } = {},
+  opts: {
+    as?: 'alice' | 'bob';
+    families?: string[];
+    count?: number;
+    co?: boolean;
+    coFamily?: string;
+  } = {},
 ): Promise<TestWorker[]> {
   const n = opts.count ?? opts.families?.length ?? 2;
   const out: TestWorker[] = [];
@@ -315,7 +327,26 @@ export async function startReviewers(
     );
     out.push(await startWorker(env, token, { name: `reviewer-${i}` }));
   }
+  if (opts.co !== false) out.push(await startCoWorker(env, projectId, opts));
   return out;
+}
+
+/** WP-08 review round 1: a worker enrolled with the operator's Co-Orchestrator role grant. */
+export async function startCoWorker(
+  env: WorkerTestEnv,
+  projectId: string,
+  opts: { as?: 'alice' | 'bob'; coFamily?: string } = {},
+): Promise<TestWorker> {
+  const token = await issueToken(
+    env,
+    projectId,
+    'container',
+    opts.as ?? 'alice',
+    undefined,
+    opts.coFamily,
+    'co_orchestrator',
+  );
+  return startWorker(env, token, { name: 'co-orchestrator' });
 }
 
 /**

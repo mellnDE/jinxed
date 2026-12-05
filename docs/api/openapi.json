@@ -15087,6 +15087,12 @@
                   "modelFamily": {
                     "pattern": "^[a-z0-9][a-z0-9:._-]{0,62}$",
                     "type": "string"
+                  },
+                  "servesRole": {
+                    "type": "string",
+                    "enum": [
+                      "co_orchestrator"
+                    ]
                   }
                 },
                 "required": [

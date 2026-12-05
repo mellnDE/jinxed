@@ -94,6 +94,13 @@ export async function createAgent(
     tier?: 'fake' | 'process' | 'container' | 'vm';
     /** WP-06 (migration 0018): the harness the test worker declares; default `fake` like the real fake worker. */
     harness?: string;
+    /**
+     * WP-08 review round 1 (migration 0023): the operator-granted Co-Orchestrator role. A Co worker leases ONLY
+     * Co-Orchestrator work (plan reviews, zone-D arbitration) and every such task goes to a Co worker only.
+     */
+    servesRole?: 'co_orchestrator';
+    /** operator-granted model family (default: the fake harness default `fake:default`) */
+    modelFamily?: string;
   } = {},
 ): Promise<string> {
   const id = randomUUID();
@@ -107,9 +114,13 @@ export async function createAgent(
       [id, `${label}-${id}`, `${label} (fictional test agent)`],
     );
     if (opts.worker !== false) {
+      // test setup writes the operator grants the enrollment token would copy (migration 0021 / 0023 copy flags)
+      if (opts.servesRole)
+        await c.query(`SELECT set_config('jinxed.serves_role_copy', 'on', false)`);
       const w = await c.query<{ id: string }>(
-        `INSERT INTO jinxed.workers (organization_id, principal_id, name, sandbox_tier, enrolled_by, capabilities)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING id`,
+        `INSERT INTO jinxed.workers (organization_id, principal_id, name, sandbox_tier, enrolled_by, capabilities,
+                                     serves_role)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING id`,
         [
           org,
           id,
@@ -120,8 +131,16 @@ export async function createAgent(
           opts.tier ?? 'container',
           ALICE,
           JSON.stringify({ harness: opts.harness ?? 'fake' }),
+          opts.servesRole ?? null,
         ],
       );
+      if (opts.modelFamily) {
+        await c.query(`SELECT set_config('jinxed.model_family_copy', 'on', false)`);
+        await c.query('UPDATE jinxed.workers SET model_family = $2 WHERE id = $1', [
+          w.rows[0]!.id,
+          opts.modelFamily,
+        ]);
+      }
       const workerId = w.rows[0]!.id;
       const sess = await c.query<{ id: string }>(
         `INSERT INTO jinxed.worker_sessions (organization_id, worker_id, token_hash, expires_at)

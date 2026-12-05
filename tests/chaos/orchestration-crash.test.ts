@@ -48,10 +48,10 @@ beforeAll(async () => {
     await startWorker(env, await issueToken(env, P), { name: 'chaos-2' }),
     // WP-08: every child is independently verified (blind ≠ executor ≠ adversarial/arbiter) — three principals
     await startWorker(env, await issueToken(env, P), { name: 'chaos-3' }),
-    // a blind reviewer must never have read any output of the request tree (planning / Co review included) and the
-    // adversarial reviewer is neither executor nor blind reviewer: with the plan + Co review attempts, three are not
-    // always enough — two more independent workers
-    ...(await startReviewers(env, P)),
+    // a blind reviewer must never have worked in the request tree nor reviewed a step adversarially (review round 1:
+    // tree-wide zone exclusivity) and the adversarial reviewer is neither executor nor blind reviewer: three more
+    // independent workers, plus the Co-Orchestrator worker (plan review + arbitration only) startReviewers enrolls
+    ...(await startReviewers(env, P, { count: 3 })),
   ];
   childEnv = { PATH: process.env.PATH, NODE_OPTIONS: '', JX_CHAOS_DB_URL: env.api.db.appUrl };
 }, 180_000);
