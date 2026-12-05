@@ -37,12 +37,26 @@ null`. Totals cover member projects only. It includes the caller principal id so
    - The project layout validates the id and loads the project as the caller. An unknown or unauthorized id becomes
      `notFound()`: an HTTP 404 identical for both, rendered before any child page.
    - Children are keyed by project id.
-   - The scope switcher performs a full navigation, so no client state of the previous project survives.
+   - The scope switcher performs a full document navigation (`window.location.assign`, not a client router
+     transition), so no client state, Router Cache entry or open stream of the previous project survives and the shell
+     is rendered afresh. The G09 gate asserts it with a window marker that must not survive the switch.
+   - Client Router Cache: every page is `force-dynamic`; `experimental.staleTimes.dynamic` is pinned to 0 in
+     `next.config.ts` (the Next 15 default, made explicit because the gate runs `next dev` only and a production-build
+     default change must not silently re-enable RSC reuse). `static` stays at the framework minimum (30 s) and only
+     affects fully static routes (not-found, icon).
+   - Soft navigation inside one project keeps the project layout (header with lifecycle, autonomy, kill switch) from
+     the previous render; it is re-rendered on a full load, after every server action (the action redirect re-renders
+     the route) and on `router.refresh()` from the live feed. Page content is always re-read; the header may lag by
+     one live event at most. Accepted for an operator console.
 5. **Live updates.**
    - A same-origin SSE proxy (`/api/stream/projects/{id}`) adds the identity server-side and forwards a validated
      `Last-Event-ID` for gap-free reconnects.
    - It passes through the API's `end` frames (`scope_revoked`). The API re-checks membership on every poll.
    - The client feed drops frames of foreign projects and shows a stale indicator after 8 s disconnected.
+   - Stream cap: the proxy opens one upstream stream per browser stream, and the API caps open streams per principal
+     (`maxStreamsPerPrincipal`, default 5; excess → 429 `RATE_LIMITED`, passed through). The proxy has no cap of its
+     own; a per-instance cap is part of WP-12 rate limiting.
+   - Events are ordered by numeric `seq` (a text-alias ordering bug re-sent events until WP-09 review round 1).
    - It triggers a debounced `router.refresh()`, so data and permissions are re-read from the server rather than
      patched on the client.
 6. **Design system.**
@@ -50,6 +64,11 @@ null`. Totals cover member projects only. It includes the caller principal id so
    - Statuses always carry a glyph and text.
    - Explicit states exist for loading, empty, error, permission-denied, offline, stale and unavailable.
    - Provenance badges: FAKE, DEV, UNVERIFIED, ESTIMATED, ACTUAL, UNKNOWN.
+   - ACTUAL is claimed only when at least one run reported usage; otherwise the figure is UNKNOWN, and a sum over
+     reported runs alongside unknown ones is marked "partial: N unknown".
+   - Destructive switches (kill switch) are two-step: a confirmation with a required, audited reason.
+   - Mutation forms render their Idempotency-Key once per server render, so a resubmit replays instead of acting
+     twice.
    - A mode banner shows "Real API data" and the DEV identity/profile.
 7. **Honest unavailability.** Backend surfaces that do not exist render an `Unavailable` state naming the owning WP or
    the reason. Git returns 503 `GIT_NOT_CONFIGURED`, rendered as "Git integration unavailable" with write buttons
@@ -77,3 +96,8 @@ null`. Totals cover member projects only. It includes the caller principal id so
 - Native harnesses are offered only as disabled options (G06 BLOCKED).
 - No production identity in the web app: outside development the UI shows "not signed in" (WP-12 OIDC).
 - The task graph caps at 500 nodes.
+- Portfolio progress counts all tasks of a project, including internal verification and orchestration tasks (labelled
+  as such); a root/user-task count needs an additive read-model field.
+- Blind reviewers: project-level figures without task linkage (root budget totals, active agent instances, workers)
+  stay visible to a pending blind reviewer; they carry no subject content (pinned by
+  `tests/isolation/read-models-blind.test.ts`).

@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-05 (WP-09 → REVIEW: G09 Playwright gate passes locally and is mandatory in ci:check).
+Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; back to REVIEW).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -28,17 +28,24 @@ Last updated: 2026-12-05 (WP-09 → REVIEW: G09 Playwright gate passes locally a
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
 | WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
 | WP-10 Git provider/issues/PRs  | VERIFIED (G10a); G10b BLOCKED  | review APPROVE (2 rounds); ci:check exit 0 at aadfb62; migrations 0025–0027, ADR-0024           |
-| WP-09 Command centers          | REVIEW                         | G09 e2e gate (tests/e2e) mandatory in ci:check; ADR-0025; no migration; review pending          |
+| WP-09 Command centers          | REVIEW (round 1 fixed)         | G09 e2e gate 10 tests; ADR-0025; migrations 0028–0029; round-2 review pending                   |
 | WP-11 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-09 → REVIEW (commits 25df2cd..HEAD, NOT pushed). Read-model API (`read-models.ts`), web command centers
-  (`apps/web/app/**`), G09 Playwright gate (`tests/e2e/`: `support/stack.ts` real API + loops + docker FAKE workers,
-  control endpoint :4612; `next dev` :4611 with `JINXED_WEB_DIST_DIR=.next-e2e`; API :4610). Scratch DB `jx_wp09_ci`
-  (never the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. ci:check exit 0 at `b0d7b44` (`docs/evidence/ci-check-b0d7b44db540.json`, e2e 8/8). Next: independent review of WP-09.
+- WP-09 → REVIEW. 25df2cd..33c8a5f pushed by the coordinator; review round 1 (REQUEST_CHANGES) resolved in local
+  commits d9c47c7..HEAD (NOT pushed): M1 approval payload preview (migration 0028), M2 inputArtifactRefs key, M3a
+  blind policies on action_requests/approvals/action_executions/budget_reservations (migration 0029) +
+  `tests/isolation/read-models-blind.test.ts`, M3b/M3c e2e SSE reconnect + revocation, real bug fixed: SSE/activity
+  ordered by the `seq::text` alias (lexicographic) → duplicates; minors 1–9 and plausible items (see
+  `docs/implementation-status.md` › WP-09 › Review round 1). Read-model API (`read-models.ts`, overview set-based),
+  web (`apps/web/app/**`), G09 gate (`tests/e2e/`: `support/stack.ts` real API + loops + docker FAKE workers, control
+  :4612, logs to stderr; `next dev` :4611 `JINXED_WEB_DIST_DIR=.next-e2e`; API :4610). Scratch DB `jx_wp09_ci` (never
+  the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. Next: round-2 review of WP-09.
   Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
   `caret: 'initial'` (else hydration warnings); sr-only text inside scroll containers needs a positioned wrapper;
+  long DEV identity labels widen the top-bar select (capped at 16rem); `ORDER BY x` binds to a SELECT alias `x` first
+  (never alias a cast to the column name you order by);
   docker may be down after a session restart (`dockerd &`, `pnpm infra:up`).
 
 - WP-10 VERIFIED for G10a (review APPROVE, round 2; all commits pushed through e577748; dev DB `jinxed` migrated
