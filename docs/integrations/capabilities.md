@@ -112,3 +112,14 @@ the documented wire format, not the real CLI's behaviour.
 All real adapters: locked for sensitive tasks (classification above internal, risk above low, requested capabilities,
 non-execution zone, orchestration/reviewer roles) in the adapter, the worker, the allocator and the database (migration
 0018). Live run: `pnpm test:live` (runbook `docs/runbooks/live-harness-g06.md`).
+
+## 6. WP-10 Git provider capability matrix
+
+| Provider          | Status          | Evidence                                                                                                      |
+| ----------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `FakeGitProvider` | tested (fake)   | `packages/git-provider/src/fake.test.ts`; G10a end to end (`tests/integration/git-g10a.test.ts`)              |
+| GitHub            | **unverified**  | built from the documented REST API; `packages/git-provider/src/github.test.ts` (mock transport); G10b BLOCKED |
+| GitLab            | not implemented | interfaces documented in `git-providers.md`                                                                   |
+
+Capabilities (both adapters declare): branch push without force, issues, PRs, reviews, comments, check runs + statuses,
+merge with expected head, merge status, releases, down-scoped tokens, signed webhooks. Only the fake's are tested.

@@ -51,3 +51,15 @@ jinxed implications: always send `sha` (expected head SHA) on merge; map sync `4
 - Live: installation flow, token down-scoping, webhook signature verification, merge `409` behavior, async merge, rulesets interaction — **BLOCKED** (no credentials).
 - GitHub fine-grained permission names per action group (choosing-permissions page fetched but not mapped yet) — unverified.
 - GitLab group access tokens / deploy tokens as alternatives — not researched.
+
+## WP-10 implementation (ADR-0024)
+
+- Port: `packages/git-provider/src/port.ts`; capabilities per adapter (`FAKE_CAPABILITIES` = tested against the
+  deterministic fake; `GITHUB_CAPABILITIES` = **unverified**, mock-transport contract tests only).
+- GitHub adapter: App JWT → installation token down-scoped to one repository and one permission group
+  (`read` = contents/metadata/issues/pulls read, `write` = contents/issues/pulls write, `merge` = contents/pulls write);
+  pushes via the Git Data API with an explicit parent and `force: false`; merge always with `sha` (expected head),
+  `409` → `HEAD_MOVED`, `405` → not mergeable; merge confirmation via `GET /pulls/{n}/merge`; webhooks verified with
+  `X-Hub-Signature-256` (HMAC-SHA256 over the raw body, constant-time compare). No request to github.com was made.
+- GitLab: not implemented (documented interfaces above only).
+- G10b (live): **BLOCKED** — runbook `docs/runbooks/live-git-g10b.md`.

@@ -4,29 +4,30 @@ This file reports verified state only. It is not a second specification. Evidenc
 commit SHA, report path. Status model: `TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE`, plus
 `BLOCKED`, `FAILED`, `CANCELLED`.
 
-| WP    | Title                                      | Status                                               | Gate          | Evidence / notes                                                                         |
-| ----- | ------------------------------------------ | ---------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------- |
-| WP-00 | Bootstrap                                  | VERIFIED                                             | G00 ✔         | see “WP-00 evidence”                                                                     |
-| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED)                         | G01 ✔         | see “WP-01 evidence”                                                                     |
-| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                                             | G02 ✔         | see “WP-02 evidence”                                                                     |
-| WP-03 | Security foundation                        | VERIFIED                                             | G03 passed    | see “WP-03 evidence”; review APPROVE (round 2)                                           |
-| WP-04 | Durable task engine, bus, budget           | VERIFIED                                             | G04 passed    | review APPROVE (round 3); see “WP-04 evidence”                                           |
-| WP-05 | Worker runtime + FakeHarness               | VERIFIED                                             | G05 passed    | review APPROVE (round 3); see “WP-05 evidence”                                           |
-| WP-06 | Native harnesses                           | NON-LIVE VERIFIED; G06 BLOCKED (missing credentials) | G06 (BLOCKED) | review APPROVE (round 2) for adapters + mock contract suite; live not run                |
-| WP-07 | Project orchestrator & delegation          | VERIFIED                                             | G07 passed    | review APPROVE (round 2); see “WP-07 evidence”                                           |
-| WP-08 | Verification, evidence, arbitration        | VERIFIED                                             | G08 PASS      | independent review APPROVE (round 3); migrations 0021–0024; ci:check exit 0 at `f171502` |
-| WP-09 | Command centers + deep inspection          | TODO                                                 | G09           |                                                                                          |
-| WP-10 | Git provider / issues / PRs                | TODO                                                 | G10a/G10b     | G10b needs authorized sandbox repo                                                       |
-| WP-11 | Security operations + maintenance          | TODO                                                 | G11           |                                                                                          |
-| WP-12 | Hybrid execution, hardening, core release  | TODO                                                 | G12           | requires G06/G10b (live)                                                                 |
-| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                                                 | G13           |                                                                                          |
-| WP-14 | Interop, adapters, scaling                 | TODO                                                 | G14           |                                                                                          |
+| WP    | Title                                      | Status                                               | Gate                         | Evidence / notes                                                                         |
+| ----- | ------------------------------------------ | ---------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
+| WP-00 | Bootstrap                                  | VERIFIED                                             | G00 ✔                        | see “WP-00 evidence”                                                                     |
+| WP-01 | Validation + contract freeze v1            | VERIFIED (live PoCs BLOCKED)                         | G01 ✔                        | see “WP-01 evidence”                                                                     |
+| WP-02 | Identity, Org/Workspace/Project            | VERIFIED                                             | G02 ✔                        | see “WP-02 evidence”                                                                     |
+| WP-03 | Security foundation                        | VERIFIED                                             | G03 passed                   | see “WP-03 evidence”; review APPROVE (round 2)                                           |
+| WP-04 | Durable task engine, bus, budget           | VERIFIED                                             | G04 passed                   | review APPROVE (round 3); see “WP-04 evidence”                                           |
+| WP-05 | Worker runtime + FakeHarness               | VERIFIED                                             | G05 passed                   | review APPROVE (round 3); see “WP-05 evidence”                                           |
+| WP-06 | Native harnesses                           | NON-LIVE VERIFIED; G06 BLOCKED (missing credentials) | G06 (BLOCKED)                | review APPROVE (round 2) for adapters + mock contract suite; live not run                |
+| WP-07 | Project orchestrator & delegation          | VERIFIED                                             | G07 passed                   | review APPROVE (round 2); see “WP-07 evidence”                                           |
+| WP-08 | Verification, evidence, arbitration        | VERIFIED                                             | G08 PASS                     | independent review APPROVE (round 3); migrations 0021–0024; ci:check exit 0 at `f171502` |
+| WP-09 | Command centers + deep inspection          | TODO                                                 | G09                          |                                                                                          |
+| WP-10 | Git provider / issues / PRs                | REVIEW (G10a fake PASS; G10b live BLOCKED)           | G10a ✔ (fake) / G10b BLOCKED | see “WP-10 evidence”; GitHub adapter unverified; independent review pending              |
+| WP-11 | Security operations + maintenance          | TODO                                                 | G11                          |                                                                                          |
+| WP-12 | Hybrid execution, hardening, core release  | TODO                                                 | G12                          | requires G06/G10b (live)                                                                 |
+| WP-13 | Autonomous/YOLO, release, self-maintenance | TODO                                                 | G13                          |                                                                                          |
+| WP-14 | Interop, adapters, scaling                 | TODO                                                 | G14                          |                                                                                          |
 
 ## Blocked live integrations (no credentials in this environment)
 
 None claimed. **G06 live: BLOCKED (missing credentials)** — no operator-approved Pi/Codex/Claude Code accounts or
 keys; `pnpm test:live` reports BLOCKED with the exact missing inputs (runbook `docs/runbooks/live-harness-g06.md`).
-Live Git provider (G10b), production identity/secret manager/WORM (G12) require operator-approved accounts (spec §21).
+**G10b live: BLOCKED** — no operator-approved GitHub App installation, sandbox repository or production secret
+backend; nothing called github.com (runbook `docs/runbooks/live-git-g10b.md`). Production identity/secret manager/WORM (G12) require operator-approved accounts (spec §21).
 
 ## WP-00 evidence (G00)
 
@@ -220,6 +221,34 @@ Not done / limits (honest): the live suite still cannot run (G06 BLOCKED); redac
 line-wrapped base64, base32 or paraphrase; reaping applies only to trees created by this code (older trees have no
 owner record and are kept); no production worker wiring of a native adapter exists yet (gap 2), so the worker-side
 scan is exercised through the WorkerAgent option in the integration test.
+
+## WP-10 evidence (G10a) — status REVIEW (independent review pending); G10b BLOCKED
+
+- Implementation: commits `69cf9dd..HEAD` on `claude/lucid-mayer-7f91if`; migrations 0025 (git registry,
+  installations, repositories, pushes, mirrors, merge attempts, webhook receipts, issue links, releases, guards,
+  verification head-SHA binding) and 0026 (guard fixes, executor id constraint); 0001–0024 unchanged. Packages
+  `@jinxed/git-provider` (port, `FakeGitProvider`, `GitHubProvider` **unverified**), `@jinxed/pull-request-manager`
+  (merge gate), `@jinxed/software-lifecycle` (registry, executors, two-phase merge, reconciliation, webhooks, releases);
+  Action Broker executor injection (`BrokerDeps.executors`). API `/projects/{id}/git/{installations, repositories,
+reconcile, issues, pull-requests, merge-eligibility, merge, merge-attempts, releases}`, `POST /api/v1/webhooks/{provider}`
+  (raw body, signature, dedup), worker gateway `/leases/git/{snapshot, push, pull-request}`. OpenAPI + client
+  regenerated (additive). Design: ADR-0024; runbooks `git-operations.md`, `live-git-g10b.md`.
+- G10a criterion → tests (`docs/test-matrix.md` › “WP-10 (G10a) tests”): the end-to-end flow
+  `tests/integration/git-g10a.test.ts` (issue → task → branch push → PR → independent verification with the real
+  trusted runner → CI → human approval → four-eyes merge → task COMPLETED); blockers in the security, chaos, isolation
+  and adversarial suites (CI fail, stale SHA, missing approval, protected path, webhook replay/spoof, revoked scope,
+  provider timeout, uncertain merge, T-005).
+- `pnpm ci:check`: see the evidence file listed in PROJECT_STATE.md / `docs/evidence/` for the WP-10 head.
+- Protected changes: new SECURITY DEFINER functions owned by `jinxed_definer` in the EXECUTE allowlist
+  (`tests/isolation/db-guards.test.ts`); `action_executions.executor` constraint widened to `git.provider.*`;
+  verification candidate binds `candidate_head_sha` from `git_pushes` (closes ADR-0023's Git gap; T-014 SHA part).
+- Known gaps: GitHub adapter unverified (mock transport only; G10b BLOCKED); `apps/api/src/main.ts` configures no
+  provider (routes answer 503 `GIT_NOT_CONFIGURED`) and the scheduler has no polling loop (poll via
+  `POST …/git/reconcile` or `GitLifecycleService.tickOnce`); no outbox for non-merge provider writes (uncertain
+  outcomes are refused as `PROVIDER_OUTCOME_UNCERTAIN` and detected by polling / `BRANCH_DIVERGED`); the generic
+  `/actions` `pr.merge` records only the intent (phase 2 runs on the git route; a stale intent is reconciled to
+  failed); issue dedup is title-based; installation-level webhooks ignored; the worker `ReportOutput` has no `git`
+  claim field (engine level only); GitLab not implemented.
 
 ## WP-08 evidence (G08) — status VERIFIED (independent review APPROVE, round 3)
 

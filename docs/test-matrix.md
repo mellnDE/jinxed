@@ -327,6 +327,30 @@ WP-06 review round 1 regressions (finding → test):
 | MINOR 7 encoded / chunk-split secrets                         | `native-harness-contract.test.ts` › "MINOR 7: base64 …", "MINOR 7: a key split across two output chunks …"; `native.test.ts` › "Redactor / StreamScrubber"                                                                                                                                                                                           |
 | MINOR 8 orphaned session trees; configurable Pi key variable  | `native.test.ts` › "SessionHomes orphan reaping"; `native-harness-contract.test.ts` › "round 1 MINOR 8 — configurable provider key variable" (pi); `tests/contracts/live-harness-preflight.test.ts` › "the Pi key variable is configurable …"                                                                                                        |
 
+## WP-10 (G10a) tests
+
+| G10a criterion / threat                                                   | Test                                                                                                                                                   |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| issue → task (label, untrusted envelope)                                  | `tests/integration/git-g10a.test.ts` (issueTask); `git-api.test.ts` › issues (manual link, idempotent)                                                 |
+| branch per task, push via broker + lease                                  | `git-g10a.test.ts` (agentWorks push); `git-security.test.ts` › agent limits                                                                            |
+| PR creation (four-eyes approval)                                          | `git-g10a.test.ts` (pr.create 202 → approve → 200)                                                                                                     |
+| independent review bound to the head SHA (T-014)                          | `git-g10a.test.ts` (WP-08 run with the trusted runner; `candidate_head_sha`); `git-adversarial.test.ts` › forged Git claims                            |
+| CI, approval, merge, task COMPLETED, no re-merge                          | `git-g10a.test.ts`; `git-api.test.ts` › pull requests and releases                                                                                     |
+| CI fail / pending; missing / bot approval; changes requested              | `tests/security/git-security.test.ts` › merge gate blockers                                                                                            |
+| stale SHA (verification, approvals, SHA-bound approval); DB re-check      | `git-security.test.ts` › "a stale SHA blocks …", "the database re-checks the gate …"                                                                   |
+| protected path                                                            | `git-security.test.ts` › protected paths                                                                                                               |
+| webhook spoof / replay / dedup / payload untrusted                        | `git-security.test.ts` › webhooks                                                                                                                      |
+| revoked scope / installation; provider-side revocation                    | `git-security.test.ts` › revoked scope                                                                                                                 |
+| executor injection; secret canaries                                       | `git-security.test.ts` › broker executor injection, secret canaries                                                                                    |
+| provider timeout (push before/after apply)                                | `tests/chaos/git-chaos.test.ts` › provider timeouts on a push                                                                                          |
+| uncertain merge, crash between intent and call                            | `git-chaos.test.ts` › uncertain merges are reconciled, never repeated                                                                                  |
+| provider unavailable                                                      | `git-chaos.test.ts` › provider unavailable                                                                                                             |
+| cross-project / org isolation, RLS, foreign secrets / webhooks            | `tests/isolation/git-isolation.test.ts`                                                                                                                |
+| T-005 malicious issue / repo content; duplicates; security details public | `tests/adversarial/git-adversarial.test.ts`                                                                                                            |
+| releases (changelog, rollback plan, approval)                             | `git-api.test.ts` › pull requests and releases                                                                                                         |
+| unit: port fake, GitHub mock contract, gate, resources, executor map      | `packages/git-provider/src/{fake,github}.test.ts`, `packages/pull-request-manager/src/index.test.ts`, `packages/software-lifecycle/src/access.test.ts` |
+| G10b live                                                                 | **BLOCKED** — `docs/runbooks/live-git-g10b.md`                                                                                                         |
+
 ## Suites (`pnpm test:<suite>`)
 
 unit, integration, contracts, isolation (mandatory since WP-02), security, adversarial (mandatory since WP-03), chaos (mandatory since WP-04), load (vitest

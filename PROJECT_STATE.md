@@ -2,7 +2,7 @@
 
 Working state for continuity across sessions/compactions. Verified per-WP evidence lives in
 `docs/implementation-status.md`; this file says what is happening _now_ and what comes next.
-Last updated: 2026-12-05 (WP-08 VERIFIED — review APPROVE round 3; next WP-09 ∥ WP-10).
+Last updated: 2026-12-05 (WP-10 → REVIEW: G10a PASS against the fake provider; G10b live BLOCKED).
 
 ## Goal and user instructions (verbatim intent)
 
@@ -27,10 +27,21 @@ Last updated: 2026-12-05 (WP-08 VERIFIED — review APPROVE round 3; next WP-09 
 | WP-07 Orchestrator/delegation  | VERIFIED                       | review APPROVE (2 rounds); ci:check exit 0 at d95742c; migrations 0016–0017, ADR-0021           |
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
 | WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
-| WP-09 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
+| WP-10 Git provider/issues/PRs  | REVIEW; G10b BLOCKED           | G10a PASS against the fake; migrations 0025–0026, ADR-0024; GitHub adapter unverified           |
+| WP-09, WP-11 … WP-14           | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
+- WP-10 → REVIEW (independent review pending). Commits 69cf9dd.. on `claude/lucid-mayer-7f91if` (not pushed).
+  Migrations 0025 (registry, pushes, mirrors, merge attempts, webhook receipts, links, releases, guards, verification
+  head-SHA binding) + 0026 (guard fixes; executor constraint `git.provider.*`) — 0025 is committed: fix forward only.
+  Packages `@jinxed/git-provider`, `@jinxed/pull-request-manager`, `@jinxed/software-lifecycle`; broker executor
+  injection; API `/projects/{id}/git/*`, `/api/v1/webhooks/{provider}`, worker `/leases/git/*`. Tests:
+  `tests/integration/git-{g10a,api}.test.ts`, `tests/{security,chaos,isolation,adversarial}/git-*.test.ts`, helpers
+  `tests/support/git.ts`. Gaps: docs/implementation-status.md › WP-10 evidence. ci:check scratch DB `jx_wp10_ci`.
+- WP-10 gotchas: agents cannot see `FOR UPDATE` rows under RLS (no registry row lock in executors); policy runs before
+  the executor, so a re-merge first needs approval then gets ALREADY_MERGED; the DB merge-attempt trigger refuses
+  agents with JX409 before RLS.
 - WP-07 VERIFIED (review APPROVE, 2 rounds; migrations 0016–0017, `@jinxed/orchestration`, ADR-0021). Accepted gaps:
   ADR-0021 › Known gaps + "Accepted gaps — review round 2" (dashless UUIDs → WP-10, lock order → WP-12, unverified
   capabilities → WP-06; leases not routed to the allocated instance).
@@ -138,7 +149,8 @@ Last updated: 2026-12-05 (WP-08 VERIFIED — review APPROVE round 3; next WP-09 
   `JINXED_LIVE=1`, `JINXED_LIVE_ACCOUNT_APPROVAL`, a 0600 `JINXED_LIVE_CREDENTIALS_FILE` with dedicated keys for pi /
   codex / claude-code, and absolute `JINXED_LIVE_{PI,CODEX,CLAUDE_CODE}_BIN`, on a dedicated host with provider egress
   (optional `JINXED_LIVE_PI_KEY_ENV=OPENAI_API_KEY` for Pi on the OpenAI path).
-- Live Git (G10b): sandbox GitHub repo + App install.
+- **Live Git (G10b): BLOCKED** — operator inputs in `docs/runbooks/live-git-g10b.md` (approved GitHub App on a
+  sandbox repo, secret backend, webhook ingress) plus product pieces (provider config in main.ts, polling loop, live suite).
 - Production: OIDC IdP, secret manager/KMS, WORM audit sink, mTLS PKI, host/region. CI on GitHub not yet observed running;
   Actions pinned by tag, not SHA.
 
@@ -150,5 +162,5 @@ Last updated: 2026-12-05 (WP-08 VERIFIED — review APPROVE round 3; next WP-09 
 
 ## Next steps (in order)
 
-1. WP-09 ∥ WP-10 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. Independent review of WP-10 (G10a); then WP-09 → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.
