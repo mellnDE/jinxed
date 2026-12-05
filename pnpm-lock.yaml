@@ -373,6 +373,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/issue-manager: {}
+
   packages/observability:
     dependencies:
       '@jinxed/config':
@@ -437,6 +439,18 @@ importers:
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41
+
+  packages/pull-request-manager:
+    dependencies:
+      '@jinxed/git-provider':
+        specifier: workspace:*
+        version: link:../git-provider
+
+  packages/release-manager:
+    dependencies:
+      '@jinxed/git-provider':
+        specifier: workspace:*
+        version: link:../git-provider
 
   packages/secret-broker:
     dependencies:

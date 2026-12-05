@@ -1,0 +1,12 @@
+{
+  "name": "@jinxed/pull-request-manager",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jinxed/git-provider": "workspace:*"
+  }
+}
