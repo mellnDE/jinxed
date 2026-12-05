@@ -36,7 +36,12 @@ override a failed gate. The database is the last line: the TypeScript service is
    the executor summary). A contaminated or failed reviewer is replaced (≤ 3 per run), then the run BLOCKS.
 3. **Zone C adversarial review** starts only after the lock, sees snapshot + candidate + locked blind report, and is
    bound to the run id, candidate digest and lock hash. Executor and blind reviewers of the subject can never lease
-   C/D work (`principal_zone_conflict`).
+   C/D work (`principal_zone_conflict`). Review round 1 (migration 0023) widens zone exclusivity to the subject's
+   whole execution **tree** (same `root_task_id`): any attempt on a task of the tree (parent / child / sibling
+   executor, the Primary that planned the request) excludes B, C and D; B is also excluded by non-B verification work
+   about any task of the tree, by verification work about a **descendant** (its brief is the subject's plan) and by an
+   audited plan / question read of the tree; C additionally by an arbitration of the subject and verification of a
+   descendant; D by a blind or adversarial review of the subject.
 4. **Trusted deterministic runner.** A separate principal (`trusted-runner`, system user) runs the protected
    baseline (immutable, versioned, human owner/admin only; argv only, digest-pinned image) in the container sandbox
    (`--network none`) against the exact candidate artifact bytes fetched by hash. Only that principal can insert
@@ -44,7 +49,9 @@ override a failed gate. The database is the last line: the TypeScript service is
    that baseline and the exact artifact hashes; a tampered baseline is detected before execution and blocks the run.
 5. **Evidence / claim store.** `evidence` and `claims` are derived only from server facts (runner reports,
    hash-checked candidate artifacts, the bound adversarial review): software criteria are `verified` only when every
-   protected check exited 0; general criteria are `supported` only with a candidate artifact as evidence. Rows are
+   protected check exited 0 **and** the adversarial review has a `supported` finding for exactly that criterion
+   (review round 1: green checks alone never verify a criterion; `claims_guard` enforces both in the DB); general
+   criteria are `supported` only with a candidate artifact as evidence. Rows are
    append-only; `test_result` evidence requires a bound runner report.
 6. **Independence Profile (migration 0022).** For the locked blind review and the submitted adversarial review the
    database derives `sawExecutionSolution`, `sawExecutionPlan`, `independentSession`, `independentWorkspace`,
@@ -54,7 +61,12 @@ override a failed gate. The database is the last line: the TypeScript service is
    workspace/family (`false` / `unknown`). The `independent` gate requires an uncontaminated blind reviewer that saw
    neither solution nor plan and an adversarial reviewer that saw no plan, each in its own session. A BEFORE trigger
    refuses a bundle whose profile or gate differs from the derived record.
-7. **Bundle and arbitration (zone D).** The bundle (hashes, claims, runner facts, adversarial summary, gates,
+7. **Bundle and arbitration (zone D).** Review round 1: arbitration (like WP-07 plan reviews) is leased only to a
+   worker enrolled with the operator's **Co-Orchestrator role grant** (`servesRole: co_orchestrator` on the enrollment
+   token, copied to `workers.serves_role` at enrollment, immutable), and such a worker leases nothing else — it never
+   executes or reviews. `arbitration_decisions_guard` refuses a Co decision whose attempt is not held by a Co worker
+   or whose holder is in zone conflict (`ARBITER_NOT_INDEPENDENT`); the adversarial profile's `independentSession`
+   counts arbitration sessions. The bundle (hashes, claims, runner facts, adversarial summary, gates,
    independence, fake markers) is set once; its hash is computed by the DB. The Co-Orchestrator's verdict binds to
    the bundle hash, candidate digest, input/criteria hashes and policy revision (replays refused). `combine()` and
    the run guard: `ACCEPTED` only with every gate passed (blind locked, adversarial reviewed, runner passed, claims
@@ -83,10 +95,18 @@ override a failed gate. The database is the last line: the TypeScript service is
 
 ## Known gaps (accepted for WP-08, owners named)
 
-- **Arbiter = adversarial reviewer is not excluded.** The D task is not routed to the allocated Co instance (ADR-0021
-  gap); any non-executor, non-blind principal can lease it, so the in-process test reviewer that wrote the adversarial
-  review can also arbitrate. The `independent` gate does not count arbitration sessions. Fix with lease routing to the
-  Co instance (WP-12) — required before real (non-fake) reviewers are used.
+- **Co role is per worker, not per agent instance.** Review round 1 closed "arbiter = adversarial reviewer" (Co-only
+  routing + C≠D + tree exclusion, enforced at lease and decision). There is still no binding between a worker and the
+  allocated Co _agent instance_ (`agent_instances` has no worker): every Co-granted worker of a project may take any
+  Co task of it. Instance-level routing stays with WP-12.
+- **Reviewer capacity.** Tree-wide exclusivity needs reviewers that never worked in the tree; a nested tree needs
+  more (a reviewer of a child is never the blind / adversarial reviewer of its parent). Too few → the run waits /
+  blocks (fail closed), never degrades.
+- **Runner check exit code is trusted as the check's verdict.** A baseline check that imports candidate code in its
+  own process can be ended early by that code (`process.exit(0)`). A sentinel printed by the harness would not help:
+  in-process candidate code can print it too. Baseline requirement (runbook): a check must run candidate code in a
+  child process and judge it from the protected harness. Runner reports are authenticated by the tx-local principal
+  GUC (`trusted-runner`) on the shared runtime DB role; a dedicated DB role for the runner is deferred to WP-13.
 - **Candidate = result digest + artifact hashes, not a Git commit.** Binding to a head SHA, branch protection and
   CI state comes with the Git provider (WP-10, T-014 SHA part).
 - **No lean profile** for trivial tasks (§9.1 allows one); every task gets the full standard path.
