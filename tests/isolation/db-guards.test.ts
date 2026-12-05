@@ -270,6 +270,11 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.verification_review_brief(uuid,uuid,uuid)',
         'jinxed.verification_review_submit(uuid,uuid,uuid,jsonb,integer)',
         'jinxed.verification_human_decide(uuid,uuid,uuid,text,text,text)',
+        // WP-08 (0022): the pure independence-gate rule (immutable, reads nothing) and the system-only entry point
+        // of the server-derived Independence Profile (JX404 for any other caller; the internal derivation is NOT
+        // app-executable)
+        'jinxed.verification_independent(jsonb)',
+        'jinxed.verification_independence(uuid,uuid,uuid)',
         'jinxed.worker_enroll(text,text,jsonb,text,integer)',
         'jinxed.worker_session_authenticate(text)',
         'jinxed.worker_session_rotate(text,integer)',

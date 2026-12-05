@@ -365,6 +365,59 @@ describe('G08: independent verification is the only way to complete a task', () 
     expect(after[1]).toMatchObject({ status: 'DECIDED', outcome: 'ACCEPTED' });
     expect(after[1]!.candidate_digest).not.toBe(run1!.candidate_digest);
   }, 180_000);
+
+  it('a policy revision change after the review invalidates the run; the new round runs under the new revision', async () => {
+    const c = await crew('G08 policy change');
+    const id = await execute(c, 'fake-scenario:success policy change');
+    // run frozen (candidate, reviews in flight) under revision 1, then a tightening policy binding changes it
+    await tick(env);
+    const [run1] = await adminQuery<{ id: string; policy_revision: string; status: string }>(
+      env.api.db,
+      'SELECT id, policy_revision, status FROM jinxed.verification_runs WHERE subject_task_id = $1',
+      [id],
+    );
+    expect(run1!.status).toBe('OPEN');
+    const bind = await env.api.as('alice').post(`/api/v1/projects/${c.P}/policy/bindings`, {
+      level: 'project',
+      name: 'no-merge-g08',
+      document: {
+        schemaVersion: 1,
+        rules: [{ id: 'r1', effect: 'DENY', actions: ['pr.merge'], reasonCode: 'NO_MERGE_HERE' }],
+      },
+    });
+    expect(bind.statusCode, bind.body).toBe(201);
+    await tick(env);
+    const runs = await adminQuery<{
+      status: string;
+      reason_codes: string[];
+      policy_revision: string;
+    }>(
+      env.api.db,
+      'SELECT status, reason_codes, policy_revision FROM jinxed.verification_runs WHERE subject_task_id = $1 ORDER BY round',
+      [id],
+    );
+    expect(runs[0]).toMatchObject({
+      status: 'INVALIDATED',
+      reason_codes: ['POLICY_REVISION_CHANGED'],
+    });
+    // the old run's reviews no longer count; a fresh run under the new revision decides
+    const stale = await adminQuery<{ n: number }>(
+      env.api.db,
+      `SELECT count(*)::int AS n FROM jinxed.reviews WHERE run_id = $1 AND status <> 'INVALIDATED'
+         AND status <> 'SUPERSEDED'`,
+      [run1!.id],
+    );
+    expect(stale[0]!.n).toBe(0);
+    const t = await settleVerification(env, id, c.reviewers);
+    expect(t.state).toBe('COMPLETED');
+    const after = await adminQuery<{ status: string; outcome: string; policy_revision: string }>(
+      env.api.db,
+      'SELECT status, outcome, policy_revision FROM jinxed.verification_runs WHERE subject_task_id = $1 ORDER BY round',
+      [id],
+    );
+    expect(after.at(-1)).toMatchObject({ status: 'DECIDED', outcome: 'ACCEPTED' });
+    expect(after.at(-1)!.policy_revision).not.toBe(run1!.policy_revision);
+  }, 180_000);
 });
 
 describe('G08: model-family separation (critical profile) and fake marking', () => {
