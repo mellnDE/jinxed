@@ -234,7 +234,7 @@ export default async function AgentsPage({
               name="ref"
               required
               maxLength={100}
-              pattern="[a-z0-9][a-z0-9._-]{0,99}"
+              pattern="[a-z0-9][a-z0-9._\-]{0,99}"
               className={input}
             />
           </label>

@@ -24,7 +24,7 @@ import {
   type SearchParams,
 } from '../../../lib/page';
 
-const input = 'rounded border border-border bg-bg px-2 py-1 text-text';
+const input = 'max-w-full rounded border border-border bg-bg px-2 py-1 text-text';
 const btn =
   'rounded border border-border px-3 py-1.5 text-sm font-medium hover:bg-elevated disabled:cursor-not-allowed disabled:text-muted';
 const ROLES = ['project_admin', 'operator', 'contributor', 'reviewer', 'viewer', 'auditor'];
@@ -75,7 +75,7 @@ export default async function SettingsPage({
         )}
         <form
           action={saveBudget}
-          className="mt-3 flex flex-wrap items-end gap-3 text-sm"
+          className="mt-3 flex flex-wrap items-end gap-3 text-sm *:max-w-full"
           data-testid="budget-form"
         >
           <input type="hidden" name="projectId" value={p.id} />
@@ -127,7 +127,7 @@ export default async function SettingsPage({
         )}
         <form
           action={addMember}
-          className="mt-3 flex flex-wrap items-end gap-3 text-sm"
+          className="mt-3 flex flex-wrap items-end gap-3 text-sm *:max-w-full"
           data-testid="member-form"
         >
           <input type="hidden" name="projectId" value={p.id} />

@@ -2,6 +2,7 @@ pnpm-lock.yaml
 docs/JINXED_SPEC.md
 artifacts/
 .next/
+.next-e2e/
 dist/
 packages/contracts/schemas/
 docs/api/openapi.json

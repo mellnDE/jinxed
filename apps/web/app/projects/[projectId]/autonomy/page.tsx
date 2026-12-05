@@ -37,7 +37,7 @@ const SIM_ACTIONS = [
   'policy.modify',
   'git.branch.protection_bypass',
 ];
-const input = 'rounded border border-border bg-bg px-2 py-1 text-text';
+const input = 'max-w-full rounded border border-border bg-bg px-2 py-1 text-text';
 const btn =
   'rounded border border-border px-3 py-1.5 text-sm font-medium hover:bg-elevated disabled:cursor-not-allowed disabled:text-muted';
 
@@ -106,7 +106,7 @@ export default async function AutonomyPage({
             </p>
             <form
               action={changeAutonomy}
-              className="mt-3 flex flex-wrap items-end gap-3 text-sm"
+              className="mt-3 flex flex-wrap items-end gap-3 text-sm *:max-w-full"
               data-testid="autonomy-form"
             >
               <input type="hidden" name="projectId" value={p.id} />
@@ -231,7 +231,10 @@ export default async function AutonomyPage({
                 )}
               </dd>
             </dl>
-            <form action={killSwitch} className="mt-3 flex flex-wrap items-end gap-2 text-sm">
+            <form
+              action={killSwitch}
+              className="mt-3 flex flex-wrap items-end gap-2 text-sm *:max-w-full"
+            >
               <input type="hidden" name="projectId" value={p.id} />
               <input type="hidden" name="section" value="autonomy" />
               <input type="hidden" name="revision" value={policy.data.killSwitch?.revision ?? 0} />

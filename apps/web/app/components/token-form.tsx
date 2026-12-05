@@ -2,7 +2,7 @@
 import { useActionState } from 'react';
 import { issueWorkerToken, type TokenState } from '../lib/actions';
 
-const input = 'rounded border border-border bg-bg px-2 py-1 text-text';
+const input = 'max-w-full rounded border border-border bg-bg px-2 py-1 text-text';
 
 /** Issues a one-time worker enrollment token; the secret is shown once in this view and never stored by the UI. */
 export function TokenForm({
@@ -17,7 +17,7 @@ export function TokenForm({
   });
   return (
     <div>
-      <form action={action} className="flex flex-wrap items-end gap-3 text-sm">
+      <form action={action} className="flex flex-wrap items-end gap-3 text-sm *:max-w-full">
         <input type="hidden" name="projectId" value={projectId} />
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <label>

@@ -37,22 +37,37 @@ export async function GET(req: Request, ctx: { params: Promise<{ projectId: stri
   }
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  const reader = upstream.body.getReader();
   let buf = '';
-  const transform = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      buf += decoder.decode(chunk, { stream: true });
-      let i: number;
-      while ((i = buf.indexOf('\n\n')) >= 0) {
-        const frame = buf.slice(0, i);
-        buf = buf.slice(i + 2);
-        const lines = frame.split('\n');
-        const isEnd = lines.includes('event: end');
-        const kept = lines.filter((l) => isEnd || !l.startsWith('event:'));
-        controller.enqueue(encoder.encode(`${kept.join('\n')}\n\n`));
+  // Re-frames upstream frames; a client disconnect (abort) or upstream reset ends the stream quietly.
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) return controller.close();
+        buf += decoder.decode(value, { stream: true });
+        let i: number;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const frame = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const lines = frame.split('\n');
+          const isEnd = lines.includes('event: end');
+          const kept = lines.filter((l) => isEnd || !l.startsWith('event:'));
+          controller.enqueue(encoder.encode(`${kept.join('\n')}\n\n`));
+        }
+      } catch {
+        try {
+          controller.close();
+        } catch {
+          // already closed or cancelled by the client
+        }
       }
     },
+    cancel() {
+      void reader.cancel().catch(() => undefined);
+    },
   });
-  return new Response(upstream.body.pipeThrough(transform), {
+  return new Response(body, {
     headers: {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-store',

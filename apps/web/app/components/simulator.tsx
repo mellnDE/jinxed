@@ -2,7 +2,7 @@
 import { useActionState } from 'react';
 import { simulatePolicy, type SimulationState } from '../lib/actions';
 
-const input = 'rounded border border-border bg-bg px-2 py-1 text-text';
+const input = 'max-w-full rounded border border-border bg-bg px-2 py-1 text-text';
 
 /** Policy simulator: server dry-run of one action against the persisted policy state (reason codes + trace). */
 export function Simulator({ projectId, actions }: { projectId: string; actions: string[] }) {
@@ -11,7 +11,7 @@ export function Simulator({ projectId, actions }: { projectId: string; actions: 
   });
   return (
     <div>
-      <form action={action} className="flex flex-wrap items-end gap-3 text-sm">
+      <form action={action} className="flex flex-wrap items-end gap-3 text-sm *:max-w-full">
         <input type="hidden" name="projectId" value={projectId} />
         <label>
           <span className="block text-muted">Action</span>
