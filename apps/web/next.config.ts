@@ -12,6 +12,11 @@ const config: NextConfig = {
   // the gate runs `next dev`, and a future default change must not silently re-enable reuse); static stays at the
   // framework minimum of 30 s and only applies to the few fully static routes (not-found, icon).
   experimental: { staleTimes: { dynamic: 0, static: 30 } },
+  // Browsers probe /favicon.ico on documents without an icon link (e.g. a 404 rendered from the project layout); serve
+  // the app icon there instead of a console-visible 404 (found as an intermittent G09 gate failure).
+  async rewrites() {
+    return [{ source: '/favicon.ico', destination: '/icon.svg' }];
+  },
   async headers() {
     return [
       {
