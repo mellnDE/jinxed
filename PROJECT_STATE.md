@@ -47,7 +47,8 @@ Last updated: 2026-12-05 (WP-10 review round 1 REQUEST_CHANGES fixed — migrati
   write/maintain/admin (`reviewer_permission`) and never `bot_login`; merge outcome + PR/issue mirrors system-only
   (`asSystemPrincipal`); minors per docs/implementation-status.md › WP-10 "Review round 1". Tests:
   `tests/security/git-review-round1.test.ts` + updated G10a/adversarial/unit tests. Scratch DB `jx_wp10_ci` (recreated
-  with 0027); the dev DB `jinxed` stays at 0026 — never touch it.
+  with 0027); the dev DB `jinxed` stays at 0026 — never touch it. Commits 16d4a25, 68434a4, aadfb62 (+ evidence
+  commit); ci:check exit 0 at `aadfb62` (`docs/evidence/ci-check-aadfb62b9fd3.json`).
 - WP-10 gotchas: FOR UPDATE under RLS needs the UPDATE policy → system-only tables are locked as system or by advisory
   lock (merge guard: `pg_advisory_xact_lock('jinxed.git_merge:'||pr)`); policy runs before the executor, so a
   re-merge first needs approval then gets ALREADY_MERGED; the DB merge-attempt trigger refuses agents with JX409
