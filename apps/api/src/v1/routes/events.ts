@@ -119,7 +119,9 @@ export function eventRoutes(app: FastifyInstance, ctx: ApiContext): void {
                      AND EXISTS (SELECT 1 FROM jinxed.project_memberships m
                                  WHERE m.organization_id = $1 AND m.project_id = $2 AND m.user_id = $4
                                    AND m.revoked_at IS NULL)
-                   ORDER BY seq LIMIT ${BATCH}`,
+                   -- the table column, NOT the text alias above: ordering by the alias was lexicographic ("10" < "9"),
+                   -- which regressed the cursor and re-sent events (found by the G09 SSE reconnect gate)
+                   ORDER BY project_events.seq LIMIT ${BATCH}`,
                     [organizationId, projectId, cursor.toString(), principal.id],
                   )
                 ).rows,

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SEED } from '@jinxed/persistence';
-import { newKey } from '../support/api';
+import { newKey, parseSse } from '../support/api';
 import { addMember } from '../support/governance';
 import { adminQuery } from '../support/tasks';
 import {
@@ -280,4 +280,39 @@ describe('WP-09 review round 1', () => {
     expect(d.usage.reservations).toHaveLength(res[0]!.c);
     await settleVerification(env, id, reviewers);
   }, 120_000);
+});
+
+describe('WP-09 review round 1: event order (SSE and global activity)', () => {
+  it('replays in numeric seq order once each and resumes right after Last-Event-ID (past seq 9)', async () => {
+    const seqs = (
+      await adminQuery<{ s: string }>(
+        env.api.db,
+        'SELECT seq::text AS s FROM jinxed.project_events WHERE project_id = $1 ORDER BY seq',
+        [P],
+      )
+    ).map((r) => Number(r.s));
+    expect(seqs.length).toBeGreaterThan(11); // the lexicographic regression needs ids past 9
+    const ids = (body: string) =>
+      parseSse(body)
+        .filter((f) => f.id !== undefined)
+        .map((f) => Number(f.id));
+    const full = await env.api.as('alice').get(`/api/v1/projects/${P}/events`, {
+      'last-event-id': '0',
+    });
+    expect(full.statusCode).toBe(200);
+    expect(ids(full.body)).toEqual(seqs);
+    const resumed = await env.api.as('alice').get(`/api/v1/projects/${P}/events`, {
+      'last-event-id': '9',
+    });
+    expect(ids(resumed.body)).toEqual(seqs.filter((s) => s > 9));
+    // global activity: newest first, numeric tiebreak
+    const act = (await get('alice', `/api/v1/global/activity?projectId=${P}&limit=200`)).json()
+      .items as { seq: number; occurredAt: string }[];
+    for (let i = 1; i < act.length; i++) {
+      const [p, c] = [act[i - 1]!, act[i]!];
+      expect(p.occurredAt > c.occurredAt || (p.occurredAt === c.occurredAt && p.seq > c.seq)).toBe(
+        true,
+      );
+    }
+  });
 });

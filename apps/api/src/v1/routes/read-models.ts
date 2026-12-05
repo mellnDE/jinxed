@@ -832,7 +832,7 @@ export function readModelRoutes(app: FastifyInstance, ctx: ApiContext): void {
                  FROM jinxed.project_events
                  WHERE organization_id = $1 AND project_id = ANY($2::uuid[])
                    AND ($3::text IS NULL OR starts_with(type, $3::text))
-                 ORDER BY occurred_at DESC, seq DESC LIMIT $4`,
+                 ORDER BY occurred_at DESC, project_events.seq DESC LIMIT $4`,
                 [orgId, projects, req.query.typePrefix ?? null, limit],
               )
             ).rows,
