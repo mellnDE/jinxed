@@ -408,113 +408,152 @@ function addUsage(a: Static<typeof UsageView>, b: Static<typeof UsageView>) {
   }
 }
 
-/** Aggregates of ONE member project, computed under the caller's scope (RLS + blind policies apply). */
-async function projectAggregates(
+/**
+ * Aggregates of the caller's member projects of ONE organization, computed under the caller's scope (RLS + blind
+ * policies apply). Set-based: a fixed number of queries per organization, whatever the number of projects (WP-09
+ * review M8 — the per-project form issued 11 queries per project).
+ */
+async function projectsAggregates(
   q: Queryable,
   org: string,
-  project: string,
-): Promise<ProjectAggregates> {
-  const args = [org, project];
-  const [tasks, approvals, agents, sessions, queued, runs, budget, usage, autonomy, kill, last] =
-    await Promise.all([
-      q.query<{ state: string; c: number }>(
-        `SELECT state, count(*)::int AS c FROM jinxed.tasks
-         WHERE organization_id = $1 AND project_id = $2 GROUP BY state`,
-        args,
-      ),
-      q.query<{ c: number }>(
-        `SELECT count(*)::int AS c FROM jinxed.approvals WHERE organization_id = $1 AND project_id = $2
-           AND status = 'requested' AND expires_at > now()`,
-        args,
-      ),
-      q.query<{ c: number }>(
-        `SELECT count(*)::int AS c FROM jinxed.agent_instances WHERE organization_id = $1 AND project_id = $2
-           AND status = 'ACTIVE'`,
-        args,
-      ),
-      q.query<{ c: number }>(
-        `SELECT count(*)::int AS c FROM jinxed.task_attempts WHERE organization_id = $1 AND project_id = $2
-           AND status = 'ACTIVE'`,
-        args,
-      ),
-      q.query<{ s: number | null }>(
-        `SELECT floor(extract(epoch FROM now() - min(created_at)))::int AS s FROM jinxed.tasks
-         WHERE organization_id = $1 AND project_id = $2 AND state = 'QUEUED'`,
-        args,
-      ),
-      q.query<{ status: string; outcome: string | null; c: number }>(
-        `SELECT status, outcome, count(*)::int AS c FROM jinxed.verification_runs
-         WHERE organization_id = $1 AND project_id = $2 GROUP BY status, outcome`,
-        args,
-      ),
-      q.query<{
-        limit_tokens: string;
-        limit_cost_micros: string;
-        reserved_tokens: string;
-        reserved_cost_micros: string;
-        consumed_tokens: string;
-        consumed_cost_micros: string;
-      }>(
-        `SELECT limit_tokens, limit_cost_micros, reserved_tokens, reserved_cost_micros, consumed_tokens,
-                consumed_cost_micros
-         FROM jinxed.budgets WHERE organization_id = $1 AND project_id = $2 AND parent_budget_id IS NULL
-         ORDER BY created_at LIMIT 1`,
-        args,
-      ),
-      q.query<UsageRow>(
-        `SELECT ${USAGE_SELECT} FROM jinxed.usage_records WHERE organization_id = $1 AND project_id = $2`,
-        args,
-      ),
-      q.query<{ preset: string }>(
-        `SELECT preset FROM jinxed.autonomy_profiles WHERE organization_id = $1 AND project_id = $2
-         ORDER BY revision DESC LIMIT 1`,
-        args,
-      ),
-      q.query<{ engaged: boolean }>(
-        `SELECT engaged FROM jinxed.project_kill_switch WHERE organization_id = $1 AND project_id = $2
-         ORDER BY revision DESC LIMIT 1`,
-        args,
-      ),
-      q.query<{ at: Date | null }>(
-        `SELECT max(occurred_at) AS at FROM jinxed.project_events WHERE organization_id = $1 AND project_id = $2`,
-        args,
-      ),
-    ]);
-  const byState: Record<string, number> = {};
-  let total = 0;
-  for (const r of tasks.rows) {
-    byState[r.state] = r.c;
-    total += r.c;
+  projects: string[],
+): Promise<Map<string, ProjectAggregates>> {
+  const out = new Map<string, ProjectAggregates>();
+  if (projects.length === 0) return out;
+  const args = [org, projects];
+  const W = 'organization_id = $1 AND project_id = ANY($2::uuid[])';
+  type P = { project_id: string };
+  const tasks = await q.query<P & { state: string; c: number }>(
+    `SELECT project_id, state, count(*)::int AS c FROM jinxed.tasks WHERE ${W} GROUP BY project_id, state`,
+    args,
+  );
+  const approvals = await q.query<P & { c: number }>(
+    `SELECT project_id, count(*)::int AS c FROM jinxed.approvals WHERE ${W}
+       AND status = 'requested' AND expires_at > now() GROUP BY project_id`,
+    args,
+  );
+  const agents = await q.query<P & { c: number }>(
+    `SELECT project_id, count(*)::int AS c FROM jinxed.agent_instances WHERE ${W} AND status = 'ACTIVE'
+     GROUP BY project_id`,
+    args,
+  );
+  const sessions = await q.query<P & { c: number }>(
+    `SELECT project_id, count(*)::int AS c FROM jinxed.task_attempts WHERE ${W} AND status = 'ACTIVE'
+     GROUP BY project_id`,
+    args,
+  );
+  const queued = await q.query<P & { s: number | null }>(
+    `SELECT project_id, floor(extract(epoch FROM now() - min(created_at)))::int AS s FROM jinxed.tasks
+     WHERE ${W} AND state = 'QUEUED' GROUP BY project_id`,
+    args,
+  );
+  const runs = await q.query<P & { status: string; outcome: string | null; c: number }>(
+    `SELECT project_id, status, outcome, count(*)::int AS c FROM jinxed.verification_runs
+     WHERE ${W} GROUP BY project_id, status, outcome`,
+    args,
+  );
+  const budgets = await q.query<
+    P & {
+      limit_tokens: string;
+      limit_cost_micros: string;
+      reserved_tokens: string;
+      reserved_cost_micros: string;
+      consumed_tokens: string;
+      consumed_cost_micros: string;
+    }
+  >(
+    `SELECT DISTINCT ON (project_id) project_id, limit_tokens, limit_cost_micros, reserved_tokens,
+            reserved_cost_micros, consumed_tokens, consumed_cost_micros
+     FROM jinxed.budgets WHERE ${W} AND parent_budget_id IS NULL ORDER BY project_id, created_at`,
+    args,
+  );
+  const usage = await q.query<P & UsageRow>(
+    `SELECT project_id, ${USAGE_SELECT} FROM jinxed.usage_records WHERE ${W} GROUP BY project_id`,
+    args,
+  );
+  const autonomy = await q.query<P & { preset: string }>(
+    `SELECT DISTINCT ON (project_id) project_id, preset FROM jinxed.autonomy_profiles WHERE ${W}
+     ORDER BY project_id, revision DESC`,
+    args,
+  );
+  const kill = await q.query<P & { engaged: boolean }>(
+    `SELECT DISTINCT ON (project_id) project_id, engaged FROM jinxed.project_kill_switch WHERE ${W}
+     ORDER BY project_id, revision DESC`,
+    args,
+  );
+  const last = await q.query<P & { at: Date | null }>(
+    `SELECT project_id, max(occurred_at) AS at FROM jinxed.project_events WHERE ${W} GROUP BY project_id`,
+    args,
+  );
+  const one = <T extends P>(rows: T[]) => new Map(rows.map((r) => [r.project_id, r]));
+  const [
+    approvalsBy,
+    agentsBy,
+    sessionsBy,
+    queuedBy,
+    budgetBy,
+    usageBy,
+    autonomyBy,
+    killBy,
+    lastBy,
+  ] = [
+    one(approvals.rows),
+    one(agents.rows),
+    one(sessions.rows),
+    one(queued.rows),
+    one(budgets.rows),
+    one(usage.rows),
+    one(autonomy.rows),
+    one(kill.rows),
+    one(last.rows),
+  ] as const;
+  for (const project of projects) {
+    const byState: Record<string, number> = {};
+    let total = 0;
+    for (const r of tasks.rows) {
+      if (r.project_id !== project) continue;
+      byState[r.state] = r.c;
+      total += r.c;
+    }
+    const verification = {
+      open: 0,
+      escalated: 0,
+      accepted: 0,
+      rejectedOrBlocked: 0,
+      invalidated: 0,
+    };
+    for (const r of runs.rows) {
+      if (r.project_id !== project) continue;
+      if (r.status === 'OPEN') verification.open += r.c;
+      else if (r.status === 'ESCALATED') verification.escalated += r.c;
+      else if (r.status === 'INVALIDATED') verification.invalidated += r.c;
+      else if (r.status === 'DECIDED' && r.outcome === 'ACCEPTED') verification.accepted += r.c;
+      else verification.rejectedOrBlocked += r.c;
+    }
+    const b = budgetBy.get(project);
+    const at = lastBy.get(project)?.at;
+    out.set(project, {
+      tasks: { total, byState },
+      openApprovals: approvalsBy.get(project)?.c ?? 0,
+      activeAgents: agentsBy.get(project)?.c ?? 0,
+      activeSessions: sessionsBy.get(project)?.c ?? 0,
+      oldestQueuedSeconds: queuedBy.get(project)?.s ?? null,
+      verification,
+      budget: b
+        ? {
+            limit: { tokens: n(b.limit_tokens), costMicros: n(b.limit_cost_micros) },
+            reserved: { tokens: n(b.reserved_tokens), costMicros: n(b.reserved_cost_micros) },
+            consumed: { tokens: n(b.consumed_tokens), costMicros: n(b.consumed_cost_micros) },
+          }
+        : null,
+      usage: toUsage(usageBy.get(project)),
+      // no row = the documented default (Supervised); the UI says so
+      autonomyPreset: autonomyBy.get(project)?.preset ?? null,
+      killSwitchEngaged: killBy.get(project)?.engaged ?? false,
+      lastActivityAt: at ? isoReq(at) : null,
+    });
   }
-  const verification = { open: 0, escalated: 0, accepted: 0, rejectedOrBlocked: 0, invalidated: 0 };
-  for (const r of runs.rows) {
-    if (r.status === 'OPEN') verification.open += r.c;
-    else if (r.status === 'ESCALATED') verification.escalated += r.c;
-    else if (r.status === 'INVALIDATED') verification.invalidated += r.c;
-    else if (r.status === 'DECIDED' && r.outcome === 'ACCEPTED') verification.accepted += r.c;
-    else verification.rejectedOrBlocked += r.c;
-  }
-  const b = budget.rows[0];
-  return {
-    tasks: { total, byState },
-    openApprovals: approvals.rows[0]!.c,
-    activeAgents: agents.rows[0]!.c,
-    activeSessions: sessions.rows[0]!.c,
-    oldestQueuedSeconds: queued.rows[0]?.s ?? null,
-    verification,
-    budget: b
-      ? {
-          limit: { tokens: n(b.limit_tokens), costMicros: n(b.limit_cost_micros) },
-          reserved: { tokens: n(b.reserved_tokens), costMicros: n(b.reserved_cost_micros) },
-          consumed: { tokens: n(b.consumed_tokens), costMicros: n(b.consumed_cost_micros) },
-        }
-      : null,
-    usage: toUsage(usage.rows[0]),
-    // no row = the documented default (Supervised); the UI says so
-    autonomyPreset: autonomy.rows[0]?.preset ?? null,
-    killSwitchEngaged: kill.rows[0]?.engaged ?? false,
-    lastActivityAt: last.rows[0]?.at ? isoReq(last.rows[0].at) : null,
-  };
+  return out;
 }
 
 interface AttemptRow {
@@ -649,6 +688,11 @@ export function readModelRoutes(app: FastifyInstance, ctx: ApiContext): void {
               [orgId, members],
             )
           ).rows;
+          const aggregates = await projectsAggregates(
+            q,
+            orgId,
+            rows.map((p) => p.id),
+          );
           for (const p of rows) {
             portfolio.push({
               id: p.id,
@@ -660,7 +704,7 @@ export function readModelRoutes(app: FastifyInstance, ctx: ApiContext): void {
               lifecycle: p.lifecycle,
               access: 'member',
               myRoles: [...(principal.projects.get(p.id)?.roles ?? [])],
-              aggregates: await projectAggregates(q, orgId, p.id),
+              aggregates: aggregates.get(p.id)!,
             });
           }
           if (directory) {
