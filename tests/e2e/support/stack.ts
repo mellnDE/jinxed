@@ -99,6 +99,12 @@ async function startWorker(token: string, name: string): Promise<string> {
     leaseTtlSeconds: 30,
     maxRunMs: 60_000,
     pollMs: 250,
+    // attempt errors are otherwise swallowed by the run loop (a lost lease would only show as LOST after the TTL)
+    logger: {
+      info: (m, f) => log(m, { worker: name, ...f }),
+      warn: (m, f) => log(m, { worker: name, ...f }),
+      error: (m, f) => log(m, { worker: name, ...f }),
+    },
   });
   agents.push(agent);
   running.push(agent.run(abort.signal).catch((err) => log('worker.error', { error: String(err) })));
@@ -195,14 +201,42 @@ const control = createServer((req: IncomingMessage, res: ServerResponse) => {
 control.listen(CONTROL_PORT, '127.0.0.1');
 log('e2e stack ready', { api: baseUrl, control: CONTROL_PORT, database: api.db.name });
 
+// Diagnostics (WP-09 review round 2, m5): every attempt that ends LOST (lease expired without a report) is logged
+// with its timing and worker while the stack runs, so a flake is diagnosable from the gate output.
+const reported = new Set<string>();
+async function reportLost() {
+  const c = new pg.Client({ connectionString: api.db.adminUrl });
+  try {
+    await c.connect();
+    const lost = await c.query<{ id: string }>(
+      `SELECT a.id, a.zone, a.attempt_no, w.name AS worker, a.created_at, a.started_at, a.heartbeat_at,
+              a.lease_expires_at, a.finished_at, a.failure_kind
+         FROM jinxed.task_attempts a LEFT JOIN jinxed.workers w ON w.id = a.worker_id
+        WHERE a.status = 'LOST' ORDER BY a.created_at`,
+    );
+    for (const r of lost.rows) {
+      if (reported.has(r.id)) continue;
+      reported.add(r.id);
+      log('attempt.lost', r as unknown as Record<string, unknown>);
+    }
+  } catch (err) {
+    log('attempt.lost_query_failed', { error: String(err) });
+  } finally {
+    await c.end().catch(() => undefined);
+  }
+}
+const lostTimer = setInterval(() => void reportLost(), 5_000);
+
 let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
   abort.abort();
+  clearInterval(lostTimer);
   for (const a of agents) a.stop();
   control.close();
   await Promise.race([Promise.allSettled(running), new Promise((r) => setTimeout(r, 10_000))]);
+  await reportLost();
   await api.close();
   await new WorkspaceManager(root).init().catch(() => undefined);
   await rm(root, { recursive: true, force: true });
