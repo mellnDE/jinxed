@@ -101,3 +101,11 @@ null`. Totals cover member projects only. It includes the caller principal id so
 - Blind reviewers: project-level figures without task linkage (root budget totals, active agent instances, workers)
   stay visible to a pending blind reviewer; they carry no subject content (pinned by
   `tests/isolation/read-models-blind.test.ts`).
+- Blind approvers (review round 2, m1): an approver who is also a pending blind reviewer of the task neither sees
+  nor can decide that task's approvals (RLS hides them; `approval_decide` refuses with the same 404, migration 0030).
+  Such approvals need another approver until the blind report is locked.
+- Governance payload size (review round 2, m2): a governance action (`policy.modify`, `autonomy.modify`) whose
+  canonical payload exceeds 64 KiB is refused (400 `PAYLOAD_TOO_LARGE_FOR_REVIEW`) instead of being approvable on its
+  hash alone; every governance approval carries the full preview.
+- Idempotency keys (review round 2, m4): reusing a key with a different body is refused with 409 (API and Action
+  Broker), never answered with the earlier result.

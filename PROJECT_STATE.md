@@ -28,25 +28,21 @@ Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; b
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
 | WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
 | WP-10 Git provider/issues/PRs  | VERIFIED (G10a); G10b BLOCKED  | review APPROVE (2 rounds); ci:check exit 0 at aadfb62; migrations 0025–0027, ADR-0024           |
-| WP-09 Command centers          | REVIEW (round 1 fixed)         | G09 e2e gate 10 tests; ADR-0025; migrations 0028–0029; round-2 review pending                   |
+| WP-09 Command centers          | VERIFIED                       | review APPROVE (2 rounds); G09 e2e gate 10 tests; ADR-0025; migrations 0028–0030                |
 | WP-11 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-09 → REVIEW. 25df2cd..33c8a5f pushed by the coordinator; review round 1 (REQUEST_CHANGES) resolved in local
-  commits d9c47c7..HEAD (NOT pushed): M1 approval payload preview (migration 0028), M2 inputArtifactRefs key, M3a
-  blind policies on action_requests/approvals/action_executions/budget_reservations (migration 0029) +
-  `tests/isolation/read-models-blind.test.ts`, M3b/M3c e2e SSE reconnect + revocation, real bug fixed: SSE/activity
-  ordered by the `seq::text` alias (lexicographic) → duplicates; minors 1–9 and plausible items (see
-  `docs/implementation-status.md` › WP-09 › Review round 1). Read-model API (`read-models.ts`, overview set-based),
-  web (`apps/web/app/**`), G09 gate (`tests/e2e/`: `support/stack.ts` real API + loops + docker FAKE workers, control
-  :4612, logs to stderr; `next dev` :4611 `JINXED_WEB_DIST_DIR=.next-e2e`; API :4610). Scratch DB `jx_wp09_ci` (never
-  the `jinxed` DB). Screenshots only with `JINXED_E2E_SCREENSHOTS=1`. ci:check exit 0 at `c3dc0fd`
-  (`docs/evidence/ci-check-c3dc0fd015fc.json`, e2e 10/10). Next: round-2 review of WP-09.
+- WP-09 → VERIFIED (review round 2 APPROVE). Pushed through c5c578e by the coordinator; round-2 follow-up in local
+  commits 6c4c95f..HEAD (NOT pushed): F1 git tables blind (migration 0030 + structural db guard,
+  `tests/isolation/git-blind.test.ts`), m1 `approval_decide` refuses blind approvers, m2 governance payload > 64 KiB
+  refused, m4 Idempotency-Key reuse → 409 (API + broker key binding), m5 real deadlock (lease check FOR SHARE → engine
+  FOR UPDATE) fixed + transient DB conflicts 503/retried, m6 sidebar full height; details in
+  `docs/implementation-status.md` › WP-09 › Review round 2. `jinxed` DB is at 0029 (never touch it); scratch DB
+  `jx_wp09_ci`. Next migration number: 0031.
   Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
-  `caret: 'initial'` (else hydration warnings); sr-only text inside scroll containers needs a positioned wrapper;
-  long DEV identity labels widen the top-bar select (capped at 16rem); `ORDER BY x` binds to a SELECT alias `x` first
-  (never alias a cast to the column name you order by);
+  `caret: 'initial'` (else hydration warnings); `ORDER BY x` binds to a SELECT alias `x` first; e2e stack logs worker
+  attempt errors, API errors and LOST attempts to stderr; screenshots only with `JINXED_E2E_SCREENSHOTS=1`;
   docker may be down after a session restart (`dockerd &`, `pnpm infra:up`).
 
 - WP-10 VERIFIED for G10a (review APPROVE, round 2; all commits pushed through e577748; dev DB `jinxed` migrated
@@ -195,5 +191,5 @@ Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; b
 
 ## Next steps (in order)
 
-1. WP-09 (UI) → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. WP-11 (next) → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.
