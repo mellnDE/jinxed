@@ -39,7 +39,8 @@ Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; b
   refused, m4 Idempotency-Key reuse → 409 (API + broker key binding), m5 real deadlock (lease check FOR SHARE → engine
   FOR UPDATE) fixed + transient DB conflicts 503/retried, m6 sidebar full height; details in
   `docs/implementation-status.md` › WP-09 › Review round 2. `jinxed` DB is at 0029 (never touch it); scratch DB
-  `jx_wp09_ci`. Next migration number: 0031.
+  `jx_wp09_ci`. ci:check exit 0 at `89fb2c2` (`docs/evidence/ci-check-89fb2c227791.json`, e2e 10/10). Next
+  migration number: 0031.
   Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
   `caret: 'initial'` (else hydration warnings); `ORDER BY x` binds to a SELECT alias `x` first; e2e stack logs worker
   attempt errors, API errors and LOST attempts to stderr; screenshots only with `JINXED_E2E_SCREENSHOTS=1`;
