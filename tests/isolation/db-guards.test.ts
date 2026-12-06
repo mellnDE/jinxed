@@ -377,48 +377,57 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
   });
 });
 
-describe('WP-09 review round 2 (F1): every task-linked table carries a RESTRICTIVE blind read policy', () => {
-  // Columns that tie a row to a task (directly or through an attempt, session, verification run, action request or
-  // pull request). A new table with one of them and no RESTRICTIVE SELECT policy for the runtime role fails here.
-  const LINK_COLUMNS = [
-    'task_id',
-    'attempt_id',
-    'run_id',
-    'session_id',
-    'subject_task_id',
-    'request_task_id',
-    'verification_run_id',
+describe('WP-09 review rounds 2/3 (F1, R3-1): every task-linked table carries a RESTRICTIVE blind read policy', () => {
+  // Columns that tie a row to a task (directly or through an attempt, run, session, action request or pull request),
+  // matched by PATTERN so a new column such as origin_task_id or pull_request_ids is caught. A table with one of them
+  // needs a RESTRICTIVE SELECT policy for the runtime role whose expression references a blind_* function
+  // (a *_worker_binding or other restrictive policy does not count).
+  const LINK_PATTERNS = [
+    '%task_id%',
+    '%attempt_id%',
+    '%run_id%',
+    '%session_id%',
+    'pull_request_id%',
     'action_request_id',
-    'pull_request_id',
   ];
+  // Tables whose content is tied to tasks without such a column (event envelopes): also need a blind policy.
+  const ENVELOPE_TABLES = ['outbox', 'dead_letters', 'project_events'];
   // Justified exemptions (anything else must have a blind policy).
   const EXEMPT: Record<string, string> = {
     orchestration_work:
       'scheduler bookkeeping (failure counter, timestamps; no content) readable by the system principal only',
   };
 
-  it('no task-linked table in schema jinxed lacks a RESTRICTIVE SELECT policy for jinxed_app', async () => {
+  it('no task-linked table in schema jinxed lacks a RESTRICTIVE blind SELECT policy for jinxed_app', async () => {
     const c = new pg.Client({ connectionString: api.db.adminUrl });
     await c.connect();
     try {
       const rows = (
-        await c.query<{ table_name: string; cols: string[]; restrictive: boolean }>(
-          `SELECT c.table_name, array_agg(c.column_name::text ORDER BY c.column_name) AS cols,
+        await c.query<{ table_name: string; cols: string[]; blind: boolean }>(
+          `WITH linked AS (
+             SELECT c.table_name::text AS table_name, array_agg(c.column_name::text ORDER BY c.column_name) AS cols
+               FROM information_schema.columns c
+               JOIN information_schema.tables t ON t.table_schema = c.table_schema
+                                               AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+              WHERE c.table_schema = 'jinxed' AND c.column_name::text LIKE ANY ($1::text[])
+              GROUP BY c.table_name
+             UNION ALL
+             SELECT unnest($2::text[]), ARRAY['(envelope)'])
+           SELECT l.table_name, l.cols,
                   EXISTS (SELECT 1 FROM pg_policies p
-                           WHERE p.schemaname = 'jinxed' AND p.tablename = c.table_name
+                           WHERE p.schemaname = 'jinxed' AND p.tablename = l.table_name
                              AND p.permissive = 'RESTRICTIVE' AND p.cmd IN ('SELECT', 'ALL')
-                             AND 'jinxed_app' = ANY (p.roles)) AS restrictive
-             FROM information_schema.columns c
-             JOIN information_schema.tables t ON t.table_schema = c.table_schema
-                                             AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-            WHERE c.table_schema = 'jinxed' AND c.column_name = ANY ($1::text[])
-            GROUP BY c.table_name ORDER BY c.table_name`,
-          [LINK_COLUMNS],
+                             AND 'jinxed_app' = ANY (p.roles)
+                             AND p.qual ~ 'jinxed[.]blind_[a-z_]+[(]') AS blind
+             FROM linked l ORDER BY l.table_name`,
+          [LINK_PATTERNS, ENVELOPE_TABLES],
         )
       ).rows;
-      expect(rows.length).toBeGreaterThan(30);
+      expect(rows.length).toBeGreaterThan(35);
+      for (const t of ['git_issues', 'delegations', 'git_releases', 'outbox', 'dead_letters'])
+        expect(rows.map((r) => r.table_name)).toContain(t);
       const missing = rows
-        .filter((r) => !r.restrictive && !(r.table_name in EXEMPT))
+        .filter((r) => !r.blind && !(r.table_name in EXEMPT))
         .map((r) => `${r.table_name} (${r.cols.join(', ')})`);
       expect(missing).toEqual([]);
       // the exemptions are real tables and still have no read path for non-system principals
@@ -427,11 +436,30 @@ describe('WP-09 review round 2 (F1): every task-linked table carries a RESTRICTI
       const reads = (
         await c.query<{ qual: string }>(
           `SELECT qual FROM pg_policies WHERE schemaname = 'jinxed' AND tablename = 'orchestration_work'
-             AND cmd = 'SELECT' AND 'jinxed_app' = ANY (roles)`,
+             AND cmd IN ('SELECT', 'ALL') AND permissive = 'PERMISSIVE' AND 'jinxed_app' = ANY (roles)`,
         )
       ).rows;
       expect(reads.length).toBeGreaterThan(0);
       for (const r of reads) expect(r.qual).toContain('caller_is_system()');
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('the outbox is readable only by the relay (system) and by project owners/admins (DLQ runbook)', async () => {
+    const c = new pg.Client({ connectionString: api.db.adminUrl });
+    await c.connect();
+    try {
+      const reads = (
+        await c.query<{ qual: string }>(
+          `SELECT qual FROM pg_policies WHERE schemaname = 'jinxed' AND tablename = 'outbox'
+             AND cmd IN ('SELECT', 'ALL') AND permissive = 'PERMISSIVE' AND 'jinxed_app' = ANY (roles)`,
+        )
+      ).rows;
+      expect(reads).toHaveLength(1);
+      expect(reads[0]!.qual).toContain('caller_is_system()');
+      expect(reads[0]!.qual).toContain('project_owner');
+      expect(reads[0]!.qual).not.toContain("'viewer'");
     } finally {
       await c.end();
     }

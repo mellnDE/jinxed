@@ -288,7 +288,12 @@ export async function agentWorks(
   g: GitTestApi,
   w: GitWorld,
   taskId: string,
-  o: { changes?: Record<string, string>; report?: boolean } = {},
+  o: {
+    changes?: Record<string, string>;
+    report?: boolean;
+    /** Runs with the executing agent and its lease after the PR, before the result report. */
+    beforeReport?: (agent: string, lease: Lease) => Promise<void>;
+  } = {},
 ): Promise<AgentWork> {
   const { api } = g;
   const pool = api.db.appPool;
@@ -335,6 +340,7 @@ export async function agentWorks(
   const prResult = (
     pr as unknown as { execution: { result: { number: number; pullRequestId: string } } }
   ).execution.result;
+  if (o.beforeReport) await o.beforeReport(agent, lease);
   if (o.report !== false) {
     const ref = await uploadOutput(api, agent, w.pid, lease, 'result.txt', 'pushed fix');
     const r = await inScope(pool, agent, w.pid, (s) =>

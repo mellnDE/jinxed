@@ -327,6 +327,55 @@ describe('WP-09 read models: a pending blind reviewer sees nothing of its subjec
       )[0]!.status,
     ).toBe('requested');
 
+    // ---- m-c (round 3): revoking is refused the same way, even with project_admin (who may revoke any approval).
+    // Fixture: vera is temporarily project_admin (admin role change, restored below).
+    const setRoles = (roles: string[]) =>
+      adminQuery(
+        env.api.db,
+        'UPDATE jinxed.project_memberships SET roles = $3 WHERE project_id = $1 AND user_id = $2',
+        [P, VERA, roles],
+      );
+    await setRoles(['viewer', 'reviewer', 'project_admin']);
+    try {
+      await expect(
+        scoped(VERA, (q) =>
+          q.query('SELECT jinxed.approval_revoke($1, $2, $3, $4)', [
+            ORG,
+            P,
+            approvalId.id,
+            approvalId.version,
+          ]),
+        ),
+      ).rejects.toMatchObject({ code: 'JX404' });
+      const revoke = async (id: string) => {
+        const r = await vera.post(
+          `/api/v1/projects/${P}/approvals/${id}/revoke`,
+          { note: 'blind reviewer tries to revoke' },
+          {
+            'if-match': `"${approvalId.version}"`,
+            'idempotency-key': `blind-revoke-${randomUUID()}`,
+          },
+        );
+        const b = r.json() as { error: Record<string, unknown> };
+        delete b.error.requestId;
+        return { status: r.statusCode, b };
+      };
+      const rv = await revoke(approvalId.id);
+      expect(rv.status).toBe(404);
+      expect(rv).toEqual(await revoke(randomUUID()));
+    } finally {
+      await setRoles(['viewer', 'reviewer']);
+    }
+    expect(
+      (
+        await adminQuery<{ status: string }>(
+          env.api.db,
+          'SELECT status FROM jinxed.approvals WHERE id = $1',
+          [approvalId.id],
+        )
+      )[0]!.status,
+    ).toBe('requested');
+
     // ---- approvals API: the pending approval of the subject's action is not listed
     const ap = await vera.get(`/api/v1/projects/${P}/approvals`);
     if (ap.statusCode === 200) clean(ap.body);

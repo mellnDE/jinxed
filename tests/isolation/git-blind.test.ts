@@ -4,8 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withScope } from '@jinxed/persistence';
 import { TaskEngine } from '@jinxed/task-engine';
 import { VerificationLoop, VerificationService } from '@jinxed/verification';
+import { approve } from '../support/governance';
 import { ACME, adminQuery } from '../support/tasks';
+import { repoResource } from '@jinxed/software-lifecycle';
 import {
+  agentSubmit,
   agentWorks,
   createGitTestApi,
   gitWorld,
@@ -17,7 +20,8 @@ import {
 
 // WP-09 review round 2 (F1, G08/G10a): the candidate's pull request, task branch, pushes, issue link, PR reviews and
 // merge attempts are invisible to a PENDING human blind reviewer (API and runtime-role reads) and visible after the
-// blind lock. Before migration 0030 these WP-10 tables had project-scope read policies only.
+// blind lock. Before migration 0030 these WP-10 tables had project-scope read policies only. Round 3 (R3-1): an issue
+// the executor FILED during the subject task (issue.create, origin_task_id) is hidden as well (migration 0031).
 let g: GitTestApi;
 let w: GitWorld;
 const ARNO = SEED.users.arno.id;
@@ -52,6 +56,7 @@ const rowsAs = (principalId: string, taskId: string, prId: string) =>
           'SELECT 1 FROM jinxed.git_merge_attempts WHERE pull_request_id = $1',
           [prId],
         ),
+        filedIssues: await n('SELECT 1 FROM jinxed.git_issues WHERE origin_task_id = $1', [taskId]),
       };
     },
   );
@@ -59,7 +64,50 @@ const rowsAs = (principalId: string, taskId: string, prId: string) =>
 describe('F1: git rows of a subject tree are hidden from its pending blind reviewer until the lock', () => {
   it('PR list/detail, branches, pushes, issue links, PR reviews, merge attempts', async () => {
     const { taskId, issueId } = await issueTask(g, w, 'Blind git subject');
-    const work = await agentWorks(g, w, taskId); // push + PR (four-eyes) + report → VERIFYING
+    // fixture: the issue-linked work task may also file issues (issue.create), so its lease grants that action
+    const cap = new pg.Client({ connectionString: g.api.db.adminUrl });
+    await cap.connect();
+    try {
+      await cap.query('BEGIN');
+      await cap.query(`SET LOCAL session_replication_role = 'replica'`);
+      await cap.query(
+        `UPDATE jinxed.tasks SET requested_capabilities = array_append(requested_capabilities, 'issue.create')
+          WHERE id = $1`,
+        [taskId],
+      );
+      await cap.query('COMMIT');
+    } finally {
+      await cap.end();
+    }
+    let filedIssueId = '';
+    const filedTitle = `Follow-up filed by the executor ${randomUUID().slice(0, 8)}`;
+    // push + PR (four-eyes) + an issue filed by the agent during the task (issue.create) + report → VERIFYING
+    const work = await agentWorks(g, w, taskId, {
+      beforeReport: async (agent, lease) => {
+        const input = {
+          action: 'issue.create',
+          resourceId: repoResource(w.repositoryId),
+          payload: {
+            title: filedTitle,
+            body: 'executor-only detail: the off-by-one lives in src/index.js',
+            labels: ['jinxed'],
+            reason: 'found while fixing the answer; out of scope for this task',
+            acceptanceCriteria: ['the off-by-one is fixed'],
+            component: 'core',
+          },
+        };
+        const key = randomUUID();
+        let out = await agentSubmit(g, agent, w.pid, lease, input, key);
+        if (out.status === 'approval_required') {
+          const approvalId = (out as { approval: { id: string } }).approval.id;
+          expect((await approve(g.api, w.pid, approvalId, 'vera')).statusCode).toBe(200);
+          out = await agentSubmit(g, agent, w.pid, lease, { ...input, approvalId }, key);
+        }
+        expect(out.status, JSON.stringify(out)).toBe('executed');
+        filedIssueId = (out as unknown as { execution: { result: { issueId: string } } }).execution
+          .result.issueId;
+      },
+    });
     await loop().tickOnce(); // candidate frozen; the blind phase waits for a blind report
     const run = (
       await adminQuery<{ id: string }>(
@@ -107,6 +155,7 @@ describe('F1: git rows of a subject tree are hidden from its pending blind revie
       issueLinks: 1,
       reviews: 1,
       mergeAttempts: 1,
+      filedIssues: 1,
     });
     expect(owner.pushes).toBeGreaterThan(0);
 
@@ -126,6 +175,7 @@ describe('F1: git rows of a subject tree are hidden from its pending blind revie
       issueLinks: 0,
       reviews: 0,
       mergeAttempts: 0,
+      filedIssues: 0,
     });
     // ---- API: the PR list omits it, the PR detail is identical to a missing PR, the issue has no work task
     const list = await arno.get(`/api/v1/projects/${w.pid}/git/pull-requests`);
@@ -148,6 +198,15 @@ describe('F1: git rows of a subject tree are hidden from its pending blind revie
     const issue = await arno.get(`/api/v1/projects/${w.pid}/git/issues/${issueId}`);
     expect(issue.statusCode, issue.body).toBe(200);
     expect(issue.body).not.toContain(taskId);
+    // the issue the executor filed during the subject task: absent from the list, detail = missing issue
+    const issues = await arno.get(`/api/v1/projects/${w.pid}/git/issues`);
+    expect(issues.statusCode, issues.body).toBe(200);
+    for (const x of [filedIssueId, filedTitle, 'executor-only detail'])
+      expect(issues.body).not.toContain(x);
+    const filed = await arno.get(`/api/v1/projects/${w.pid}/git/issues/${filedIssueId}`);
+    const ghostIssue = await arno.get(`/api/v1/projects/${w.pid}/git/issues/${randomUUID()}`);
+    expect(filed.statusCode).toBe(404);
+    expect(strip(filed)).toEqual(strip(ghostIssue));
 
     // ---- the blind report is submitted and locked → the reviewer sees the candidate's git rows
     const brief = (
@@ -189,5 +248,8 @@ describe('F1: git rows of a subject tree are hidden from its pending blind revie
     expect((await arno.get(`/api/v1/projects/${w.pid}/git/pull-requests`)).body).toContain(
       work.pullRequestId,
     );
+    expect(
+      (await arno.get(`/api/v1/projects/${w.pid}/git/issues/${filedIssueId}`)).statusCode,
+    ).toBe(200);
   }, 180_000);
 });
