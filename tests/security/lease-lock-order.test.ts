@@ -72,6 +72,49 @@ describe('m5: lease writes never deadlock against another share-then-update tran
     expect(env.api.logs.filter((l) => l.level === 'error')).toEqual([]);
   }, 60_000);
 
+  it('round 3 (m-a): /leases/report against a share-then-update transaction and concurrent reports/heartbeats', async () => {
+    const { w, id, acq } = await leased('lock-order-report');
+    await w.client.start(acq.lease);
+    const failed = {
+      lease: acq.lease,
+      outcome: 'failed' as const,
+      failureKind: 'POLICY_DENIED' as const,
+      detail: 'lock-order report',
+      usage: null,
+    };
+    const before = env.api.logs.length;
+    const other = new pg.Client({ connectionString: env.api.db.adminUrl });
+    await other.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('SELECT 1 FROM jinxed.tasks WHERE id = $1 FOR SHARE', [id]);
+      // two reports and two heartbeats of the same holder race each other behind the outside share lock
+      const racing = [
+        outcome(w.client.report(failed)),
+        outcome(w.client.report(failed)),
+        outcome(w.client.leaseHeartbeat(acq.lease, 30)),
+        outcome(w.client.leaseHeartbeat(acq.lease, 30)),
+      ];
+      await new Promise((r) => setTimeout(r, 400));
+      const upgrade = await other
+        .query('SELECT 1 FROM jinxed.tasks WHERE id = $1 FOR UPDATE', [id])
+        .then(() => 'ok')
+        .catch((e: { code?: string }) => `pg ${e.code}`);
+      await other.query(upgrade === 'ok' ? 'COMMIT' : 'ROLLBACK');
+      expect(upgrade).toBe('ok');
+      const results = await Promise.all(racing);
+      // the first report applies; the losers see the lease gone (409/404 — a refused write, never a server error)
+      expect(results.filter((r) => /^5\d\d/.test(r) || !/^(ok|409 |404 )/.test(r))).toEqual([]);
+      expect(results.slice(0, 2)).toContain('ok');
+    } finally {
+      await other.end();
+    }
+    expect((await taskRow(env, id)).state).not.toBe('RUNNING');
+    const logs = env.api.logs.slice(before);
+    expect(logs.filter((l) => l.msg === 'db.transient_conflict')).toEqual([]);
+    expect(logs.filter((l) => l.level === 'error')).toEqual([]);
+  }, 60_000);
+
   it('a deadlock victim is answered 503 TRANSIENT_DB_CONFLICT, rolled back, and the worker client retries it', async () => {
     const { w, id, acq } = await leased('lock-order-retry');
     await w.client.start(acq.lease);

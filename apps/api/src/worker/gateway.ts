@@ -956,8 +956,10 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
         }
         return inLease(req, b.lease, 'task.report', async (s, ref) => {
           const w = worker(req);
+          // the report writes the task (engine reportSuccess/reportFailure lock it FOR UPDATE): take the write lock
+          // here already — a FOR SHARE check would deadlock against a concurrent lease write (review round 3, m-a)
           const c = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, ref, {
-            lock: true,
+            lock: 'update',
           });
           // Review round 1 (MAJOR 2): the stored result is BUILT HERE. The worker's claims are kept as untrusted
           // data; trust and provenance come from the server-side worker record; artifact refs must be outputs

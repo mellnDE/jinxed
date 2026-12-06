@@ -13,6 +13,21 @@ import type { ToolResult } from './tool-gateway';
 /** Reason of a 503 whose server transaction was rolled back by a deadlock / serialization failure (safe to retry). */
 export const TRANSIENT_DB_CONFLICT = 'TRANSIENT_DB_CONFLICT';
 const TRANSIENT_RETRIES = 3;
+/**
+ * Endpoints retried on TRANSIENT_DB_CONFLICT: each is ONE database transaction with no effect outside it, so a
+ * rolled-back call left nothing behind. Tool invocations (egress, external effects), artifact uploads (object store
+ * write before the DB row) and anything else that can act outside the transaction are never retried automatically
+ * (WP-09 review round 3, m-b); their caller decides.
+ */
+export const TRANSIENT_RETRY_PATHS: ReadonlySet<string> = new Set([
+  '/enroll',
+  '/session/rotate',
+  '/heartbeat',
+  '/leases',
+  '/leases/heartbeat',
+  '/leases/start',
+  '/leases/report',
+]);
 
 export class GatewayError extends Error {
   override name = 'GatewayError';
@@ -65,7 +80,7 @@ export class WorkerGatewayClient {
   /**
    * A database deadlock / serialization failure is answered 503 TRANSIENT_DB_CONFLICT: the server's transaction was
    * rolled back, so nothing of the call took effect and it is retried (bounded) instead of abandoning the attempt
-   * (an abandoned start left the lease to expire as LOST — WP-09 review round 2, m5).
+   * (an abandoned start left the lease to expire as LOST — WP-09 review round 2, m5). Only TRANSIENT_RETRY_PATHS.
    */
   async #call<T>(
     path: string,
@@ -78,7 +93,7 @@ export class WorkerGatewayClient {
       } catch (err) {
         const transient =
           err instanceof GatewayError && err.status === 503 && err.reason === TRANSIENT_DB_CONFLICT;
-        if (!transient || i >= TRANSIENT_RETRIES) throw err;
+        if (!transient || !TRANSIENT_RETRY_PATHS.has(path) || i >= TRANSIENT_RETRIES) throw err;
         await new Promise((r) => setTimeout(r, 50 * i + Math.floor(Math.random() * 50)));
       }
     }
