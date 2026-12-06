@@ -41,7 +41,7 @@ Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; b
   - m-b: transient retries only on `TRANSIENT_RETRY_PATHS`.
   - m-c: blind `approval_revoke`.
     Details: `docs/implementation-status.md` › WP-09 › Review round 3. `jinxed` DB is at 0030 (never touch it); the
-    scratch DB `jx_wp09_ci` was recreated with 0031. ci:check: see the evidence commit. Next migration number: 0032.
+    scratch DB `jx_wp09_ci` was recreated with 0031. ci:check exit 0 at `bf13d47` (`docs/evidence/ci-check-bf13d47e7bee.json`, e2e 10/10). Next migration number: 0032.
     Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
     `caret: 'initial'` (else hydration warnings); `ORDER BY x` binds to a SELECT alias `x` first; e2e stack logs worker
     attempt errors, API errors and LOST attempts to stderr; screenshots only with `JINXED_E2E_SCREENSHOTS=1`;
