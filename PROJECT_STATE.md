@@ -28,23 +28,24 @@ Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; b
 | WP-06 Native harnesses         | NON-LIVE VERIFIED; G06 BLOCKED | review APPROVE (2 rounds) non-live; migrations 0018–0020, ADR-0022; live needs operator creds   |
 | WP-08 Verification/arbitration | VERIFIED                       | review APPROVE (3 rounds); ci:check exit 0 at f171502; migrations 0021–0024, ADR-0023           |
 | WP-10 Git provider/issues/PRs  | VERIFIED (G10a); G10b BLOCKED  | review APPROVE (2 rounds); ci:check exit 0 at aadfb62; migrations 0025–0027, ADR-0024           |
-| WP-09 Command centers          | VERIFIED                       | review APPROVE (2 rounds); G09 e2e gate 10 tests; ADR-0025; migrations 0028–0030                |
+| WP-09 Command centers          | REVIEW (round 3 fixed)         | round 2 APPROVE, round 3 REQUEST_CHANGES resolved; e2e gate 10 tests; migrations 0028–0031      |
 | WP-11 … WP-14                  | TODO                           | strictly after the previous gate                                                                |
 
 ## Current work in progress
 
-- WP-09 → VERIFIED (review round 2 APPROVE). Pushed through c5c578e by the coordinator; round-2 follow-up in local
-  commits 6c4c95f..HEAD (NOT pushed): F1 git tables blind (migration 0030 + structural db guard,
-  `tests/isolation/git-blind.test.ts`), m1 `approval_decide` refuses blind approvers, m2 governance payload > 64 KiB
-  refused, m4 Idempotency-Key reuse → 409 (API + broker key binding), m5 real deadlock (lease check FOR SHARE → engine
-  FOR UPDATE) fixed + transient DB conflicts 503/retried, m6 sidebar full height; details in
-  `docs/implementation-status.md` › WP-09 › Review round 2. `jinxed` DB is at 0029 (never touch it); scratch DB
-  `jx_wp09_ci`. ci:check exit 0 at `89fb2c2` (`docs/evidence/ci-check-89fb2c227791.json`, e2e 10/10). Next
-  migration number: 0031.
-  Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
-  `caret: 'initial'` (else hydration warnings); `ORDER BY x` binds to a SELECT alias `x` first; e2e stack logs worker
-  attempt errors, API errors and LOST attempts to stderr; screenshots only with `JINXED_E2E_SCREENSHOTS=1`;
-  docker may be down after a session restart (`dockerd &`, `pnpm infra:up`).
+- WP-09 → REVIEW (round 3 REQUEST_CHANGES resolved; re-review pending). Pushed through 6f1448e by the coordinator.
+  Round 2 (F1 git tables blind 0030, m1/m2/m4/m5/m6) is done. Round 3 is in local commits 3e7b918..HEAD (NOT pushed):
+  - R3-1: `git_issues` blind (agent-filed issues), plus blind policies on delegations/git_releases/outbox/dead_letters
+    (migration 0031). The structural guard is pattern-based and requires a `jinxed.blind_*` reference.
+  - m-a: the report lease check takes FOR UPDATE.
+  - m-b: transient retries only on `TRANSIENT_RETRY_PATHS`.
+  - m-c: blind `approval_revoke`.
+    Details: `docs/implementation-status.md` › WP-09 › Review round 3. `jinxed` DB is at 0030 (never touch it); the
+    scratch DB `jx_wp09_ci` was recreated with 0031. ci:check: see the evidence commit. Next migration number: 0032.
+    Gotchas: Playwright CSS pierces the Next dev overlay's shadow root (scope selectors to `#main`); screenshots need
+    `caret: 'initial'` (else hydration warnings); `ORDER BY x` binds to a SELECT alias `x` first; e2e stack logs worker
+    attempt errors, API errors and LOST attempts to stderr; screenshots only with `JINXED_E2E_SCREENSHOTS=1`;
+    docker may be down after a session restart (`dockerd &`, `pnpm infra:up`).
 
 - WP-10 VERIFIED for G10a (review APPROVE, round 2; all commits pushed through e577748; dev DB `jinxed` migrated
   through 0027). G10b BLOCKED (runbook `docs/runbooks/live-git-g10b.md`). Accepted minors with owners:
@@ -192,5 +193,5 @@ Last updated: 2026-12-05 (WP-09 review round 1 fixes done locally, not pushed; b
 
 ## Next steps (in order)
 
-1. WP-11 (next) → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
+1. WP-09 round-3 re-review → WP-11 → WP-12 (needs G06 for full pass) → WP-13 → WP-14. G06 live stays BLOCKED until
    operator inputs exist.

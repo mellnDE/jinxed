@@ -103,7 +103,8 @@ null`. Totals cover member projects only. It includes the caller principal id so
   `tests/isolation/read-models-blind.test.ts`).
 - Blind approvers (review round 2, m1): an approver who is also a pending blind reviewer of the task neither sees
   nor can decide that task's approvals (RLS hides them; `approval_decide` refuses with the same 404, migration 0030).
-  Such approvals need another approver until the blind report is locked.
+  Such approvals need another approver until the blind report is locked. Revoking is refused the same way
+  (`approval_revoke`, migration 0031).
 - Governance payload size (review round 2, m2): a governance action (`policy.modify`, `autonomy.modify`) whose
   canonical payload exceeds 64 KiB is refused (400 `PAYLOAD_TOO_LARGE_FOR_REVIEW`) instead of being approvable on its
   hash alone; every governance approval carries the full preview.
