@@ -88,7 +88,7 @@ export async function AppShell({
           .map((p) => ({ id: p.id, label: p.name, org: p.organizationName }))
       : [];
   return (
-    <div className="min-h-screen">
+    <div className="flex min-h-screen flex-col">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-elevated focus:px-3 focus:py-2"
@@ -128,7 +128,9 @@ export async function AppShell({
           <DevUserSelector current={user} back={back} compact />
         </div>
       </header>
-      <div className="md:flex">
+      {/* shell-body paints the sidebar column (background + border) over the full page height; the sticky aside
+          alone ends after one viewport on long pages (review round 2 m6). */}
+      <div className="shell-body flex-1 md:flex">
         <aside className="border-b border-border bg-surface p-2 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
           <NavLinks items={nav} label={navLabel} />
         </aside>

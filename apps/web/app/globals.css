@@ -65,3 +65,16 @@ body {
     radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.55), transparent) right center / 0.9rem
       100% no-repeat scroll;
 }
+
+/* Sidebar column over the full page height (WP-09 review round 2 m6); md breakpoint = 48rem, aside width 15rem. */
+@media (min-width: 48rem) {
+  .shell-body {
+    background: linear-gradient(
+      to right,
+      var(--jx-surface) calc(15rem - 1px),
+      var(--jx-border) calc(15rem - 1px),
+      var(--jx-border) 15rem,
+      transparent 15rem
+    );
+  }
+}
