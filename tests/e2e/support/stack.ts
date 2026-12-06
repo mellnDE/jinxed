@@ -225,7 +225,18 @@ async function reportLost() {
     await c.end().catch(() => undefined);
   }
 }
-const lostTimer = setInterval(() => void reportLost(), 5_000);
+// API errors (an unhandled 500 answers DEPENDENCY_UNAVAILABLE without detail) go to the gate output as well.
+let apiLogsSeen = 0;
+function reportApiErrors() {
+  for (; apiLogsSeen < api.logs.length; apiLogsSeen++) {
+    const l = api.logs[apiLogsSeen]!;
+    if (l.level === 'error') log('api.error', l);
+  }
+}
+const lostTimer = setInterval(() => {
+  reportApiErrors();
+  void reportLost();
+}, 2_000);
 
 let closing = false;
 async function shutdown() {
@@ -236,6 +247,7 @@ async function shutdown() {
   for (const a of agents) a.stop();
   control.close();
   await Promise.race([Promise.allSettled(running), new Promise((r) => setTimeout(r, 10_000))]);
+  reportApiErrors();
   await reportLost();
   await api.close();
   await new WorkspaceManager(root).init().catch(() => undefined);

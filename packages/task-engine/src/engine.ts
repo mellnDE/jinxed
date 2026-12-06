@@ -523,7 +523,7 @@ export class TaskEngine {
     report: TaskResultReport,
   ): Promise<ReportOutcome> {
     const check = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, lease, {
-      lock: true,
+      lock: 'update',
     });
     if (check.status !== 'valid') return this.#quarantine(s, lease, check, report);
     const task = await requireTask(s, lease.taskId, 'update');
@@ -543,7 +543,7 @@ export class TaskEngine {
     detail: string | null = null,
   ): Promise<ReportOutcome> {
     const check = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, lease, {
-      lock: true,
+      lock: 'update',
     });
     if (check.status !== 'valid') return this.#quarantine(s, lease, check, { failure: kind });
     const task = await requireTask(s, lease.taskId, 'update');
@@ -623,8 +623,9 @@ export class TaskEngine {
   /** Throws CONFLICT LEASE_STALE (with the reason code) — the caller's transaction rolls back; the calling gateway
    *  records the denial in its own transaction (see apps/api access.ts recordDenial). */
   async #requireLease(s: EngineScope, lease: LeaseRef, _action: string): Promise<void> {
+    // both callers (heartbeat, start) write the task: take the write lock up front (no SHARE→UPDATE upgrade)
     const check = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, lease, {
-      lock: true,
+      lock: 'update',
     });
     if (check.status === 'valid') return;
     throw new JinxedError('CONFLICT', 'lease is stale', {

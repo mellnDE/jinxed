@@ -34,6 +34,9 @@ const TOKEN_RE = /^[1-9][0-9]{0,17}$/; // secret-scan:allow fencing-token number
  * FOR SHARE: a concurrent cancel/expiry (which locks it FOR UPDATE and bumps the epoch) cannot interleave between this
  * check and the caller's write — a cancelled task can no longer be written to (§7.1 "Cancel … stoppt weitere
  * Seiteneffekte").
+ * A caller that WRITES the task afterwards passes `lock: 'update'`: two transactions that both hold FOR SHARE and then
+ * both upgrade to FOR UPDATE deadlock (40P01 — seen as an e2e flake, WP-09 review round 2 m5), so writers take the
+ * write lock up front and serialize instead.
  */
 export async function checkLease(
   q: Queryable,
@@ -41,7 +44,7 @@ export async function checkLease(
   projectId: string,
   holderId: string,
   lease: LeaseRef | null | undefined,
-  opts: { lock: boolean; now?: Date } = { lock: true },
+  opts: { lock: boolean | 'update'; now?: Date } = { lock: true },
 ): Promise<LeaseCheck> {
   const none = (reason: string, currentToken: string | null = null): LeaseCheck => ({
     status: reason === 'LEASE_MISSING' ? 'missing' : 'stale',
@@ -53,7 +56,7 @@ export async function checkLease(
   if (!TOKEN_RE.test(lease.fencingToken)) return none('LEASE_TOKEN_INVALID');
   const t = await q.query<{ lease_epoch: string; state: string }>(
     `SELECT lease_epoch, state FROM jinxed.tasks WHERE organization_id = $1 AND project_id = $2 AND id = $3
-     ${opts.lock ? 'FOR SHARE' : ''}`,
+     ${opts.lock === 'update' ? 'FOR UPDATE' : opts.lock ? 'FOR SHARE' : ''}`,
     [organizationId, projectId, lease.taskId],
   );
   const task = t.rows[0];

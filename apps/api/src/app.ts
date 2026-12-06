@@ -83,6 +83,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           });
         }
       }
+      if (mapped.details?.reason === 'TRANSIENT_DB_CONFLICT') {
+        deps.logger.warn('db.transient_conflict', {
+          requestId: req.id,
+          sqlstate: (err as { code?: string }).code,
+          route: req.routeOptions.url ?? 'unmatched',
+        });
+      }
       return send(reply, req.id, mapped.code, mapped.httpStatus, mapped.message, mapped.details);
     }
     const e = err as {

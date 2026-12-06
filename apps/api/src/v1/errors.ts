@@ -46,6 +46,13 @@ export function fromDbError(err: unknown): JinxedError | null {
     case '22P02':
     case '22001':
       return new JinxedError('VALIDATION_ERROR', 'invalid value');
+    case '40P01':
+    case '40001':
+      // Deadlock / serialization failure: the transaction was rolled back, nothing took effect — the caller may
+      // retry (the worker client does, bounded). Not an internal error (WP-09 review round 2, m5).
+      return new JinxedError('DEPENDENCY_UNAVAILABLE', 'transient database conflict; retry', {
+        reason: 'TRANSIENT_DB_CONFLICT',
+      });
     case '42501':
       // RLS WITH CHECK or privilege failure: authz and DB disagree → fail closed.
       return new JinxedError('FORBIDDEN', 'not permitted');

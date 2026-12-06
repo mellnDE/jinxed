@@ -10,6 +10,10 @@ import {
 import type { ToolResult } from './tool-gateway';
 
 /** Typed failure of a worker-gateway call (HTTP status + API error code + optional reason). */
+/** Reason of a 503 whose server transaction was rolled back by a deadlock / serialization failure (safe to retry). */
+export const TRANSIENT_DB_CONFLICT = 'TRANSIENT_DB_CONFLICT';
+const TRANSIENT_RETRIES = 3;
+
 export class GatewayError extends Error {
   override name = 'GatewayError';
   constructor(
@@ -58,10 +62,32 @@ export class WorkerGatewayClient {
     this.#session = token;
   }
 
+  /**
+   * A database deadlock / serialization failure is answered 503 TRANSIENT_DB_CONFLICT: the server's transaction was
+   * rolled back, so nothing of the call took effect and it is retried (bounded) instead of abandoning the attempt
+   * (an abandoned start left the lease to expire as LOST — WP-09 review round 2, m5).
+   */
   async #call<T>(
     path: string,
     body: unknown,
     auth = true,
+  ): Promise<{ status: number; body: T | null }> {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.#callOnce<T>(path, body, auth);
+      } catch (err) {
+        const transient =
+          err instanceof GatewayError && err.status === 503 && err.reason === TRANSIENT_DB_CONFLICT;
+        if (!transient || i >= TRANSIENT_RETRIES) throw err;
+        await new Promise((r) => setTimeout(r, 50 * i + Math.floor(Math.random() * 50)));
+      }
+    }
+  }
+
+  async #callOnce<T>(
+    path: string,
+    body: unknown,
+    auth: boolean,
   ): Promise<{ status: number; body: T | null }> {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (auth) {

@@ -426,10 +426,11 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       ref: LeaseRef,
       lease: LeaseRefBody,
       action: string,
+      // 'update' for endpoints that write the task (heartbeat, start): a FOR SHARE check followed by the engine's
+      // FOR UPDATE deadlocks against a concurrent request doing the same (review round 2 m5)
+      lock: true | 'update' = true,
     ) => {
-      const c = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, ref, {
-        lock: true,
-      });
+      const c = await checkLease(s.q, s.organizationId, s.projectId, s.actorId, ref, { lock });
       if (c.status !== 'valid') throw staleLease(req, lease, action, c.reason ?? 'LEASE_INVALID');
       return c;
     };
@@ -721,7 +722,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       },
       async (req) =>
         inLease(req, req.body.lease, 'task.lease_heartbeat', async (s, ref) => {
-          await requireValidLease(req, s, ref, req.body.lease, 'task.lease_heartbeat');
+          await requireValidLease(req, s, ref, req.body.lease, 'task.lease_heartbeat', 'update');
           return engine.heartbeat(s, ref, req.body.ttlSeconds);
         }),
     );
@@ -739,7 +740,7 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
       },
       async (req) =>
         inLease(req, req.body.lease, 'task.start', async (s, ref) => {
-          await requireValidLease(req, s, ref, req.body.lease, 'task.start');
+          await requireValidLease(req, s, ref, req.body.lease, 'task.start', 'update');
           const t = await engine.start(s, ref);
           await reserve(s, {
             budgetId: t.budget_id,
