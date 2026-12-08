@@ -17,6 +17,7 @@ export const GLOBAL_NAV: NavItem[] = [
   { href: '/global', label: 'Global Command Center' },
   { href: '/global/projects', label: 'All Projects' },
   { href: '/global/agents', label: 'All Agents' },
+  { href: '/global/providers', label: 'Providers & LLMs' },
   { href: '/global/sessions', label: 'Global Sessions' },
   { href: '/global/activity', label: 'Global Activity' },
   { href: '/global/infrastructure', label: 'Infrastructure & Health' },

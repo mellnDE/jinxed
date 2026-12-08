@@ -14,6 +14,13 @@ import { createAssignment, registerAgent } from '../../../lib/actions';
 import { call } from '../../../lib/api';
 import { fmtTime, shortId } from '../../../lib/format';
 import {
+  AUTH_MODES,
+  EXECUTION_MODES,
+  HARNESS_CATALOG,
+  HARNESS_CATEGORIES,
+  capabilityBadgeKind,
+} from '../../../lib/harnesses';
+import {
   hasRole,
   MANAGERS,
   one,
@@ -46,7 +53,7 @@ export default async function AgentsPage({
   const p = await pageProject(params);
   if (!p) return null;
   const sp = await searchParams;
-  const [defs, assignments, instances, orgs] = await Promise.all([
+  const [defs, assignments, instances, orgs, orgProviders] = await Promise.all([
     call((c) =>
       c.get('/api/v1/orgs/{orgId}/agent-definitions', { path: { orgId: p.organizationId } }),
     ),
@@ -60,6 +67,9 @@ export default async function AgentsPage({
       c.get('/api/v1/projects/{projectId}/orchestration/instances', { path: { projectId: p.id } }),
     ),
     call((c) => c.get('/api/v1/organizations', { query: { limit: 200 } })),
+    call((c) =>
+      c.get('/api/v1/orgs/{orgId}/providers', { path: { orgId: p.organizationId } }),
+    ),
   ]);
   const manager = hasRole(p.myRoles, MANAGERS);
   const orgAdmin =
@@ -186,7 +196,7 @@ export default async function AgentsPage({
       <Section
         title="Agent definitions (organization registry)"
         id="definitions"
-        description="Only the FAKE harness is available in this deployment. Native harnesses (pi, codex, claude-code) have adapters but stay unavailable until their live gate (G06) passes with real credentials."
+        description="Register agent templates across Cloud APIs, local inference (Ollama/vLLM), operator subscription CLIs (operator_cli_session: Claude Code, Codex, Antigravity, Gemini CLI, Pi, OpenCode), interactive MCP Bridge, or the fake harness. Unverified / operator_attested policy is enforced by the server and project opt-in."
       >
         {!defs.ok ? (
           <Failure failure={defs} what="agent definitions" />
@@ -195,7 +205,14 @@ export default async function AgentsPage({
         ) : (
           <Table
             caption="Agent definitions"
-            head={['Ref', 'Harness', 'Model family', 'Capability', 'Trust', 'Status']}
+            head={[
+              'Ref',
+              'Harness / Mode',
+              'Model family',
+              'Capability',
+              'Trust',
+              'Status',
+            ]}
           >
             {defs.data.items.map((d) => (
               <tr key={d.id}>
@@ -203,11 +220,17 @@ export default async function AgentsPage({
                   {d.ref} <Mono>{shortId(d.id)}</Mono>
                 </Td>
                 <Td>
-                  {d.harness} {d.harness === 'fake' ? <Badge kind="fake">fake</Badge> : null}
+                  <div>
+                    {d.harness} {d.harness === 'fake' ? <Badge kind="fake">fake</Badge> : null}
+                  </div>
+                  <div className="text-xs text-muted">
+                    {d.authMode} · {d.executionMode}
+                    {d.defaultModel ? ` · ${d.defaultModel}` : ''}
+                  </div>
                 </Td>
                 <Td>{d.modelFamily}</Td>
                 <Td>
-                  <Badge kind={d.capabilityStatus === 'fake' ? 'fake' : 'unverified'}>
+                  <Badge kind={capabilityBadgeKind(d.capabilityStatus)}>
                     {d.capabilityStatus}
                   </Badge>
                 </Td>
@@ -221,7 +244,7 @@ export default async function AgentsPage({
         )}
         <form
           action={registerAgent}
-          className="mt-4 grid gap-3 text-sm md:grid-cols-5"
+          className="mt-4 grid gap-3 text-sm md:grid-cols-4"
           aria-label="Register an agent definition"
         >
           <input type="hidden" name="projectId" value={p.id} />
@@ -234,23 +257,22 @@ export default async function AgentsPage({
               name="ref"
               required
               maxLength={100}
-              pattern="[a-z0-9][a-z0-9._\-]{0,99}"
+              pattern="[A-Za-z0-9._:/@-]{1,100}"
               className={input}
             />
           </label>
           <label>
             <span className="text-muted">Harness</span>
             <select name="harness" className={input} defaultValue="fake">
-              <option value="fake">fake (FAKE)</option>
-              <option value="pi" disabled>
-                pi — unavailable (G06 BLOCKED)
-              </option>
-              <option value="codex" disabled>
-                codex — unavailable (G06 BLOCKED)
-              </option>
-              <option value="claude-code" disabled>
-                claude-code — unavailable (G06 BLOCKED)
-              </option>
+              {HARNESS_CATEGORIES.map((category) => (
+                <optgroup key={category} label={category}>
+                  {HARNESS_CATALOG.filter((e) => e.category === category).map((e) => (
+                    <option key={e.harness} value={e.harness}>
+                      {e.harness} — {e.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
             </select>
           </label>
           <label>
@@ -270,6 +292,73 @@ export default async function AgentsPage({
               <option>standard</option>
               <option>high</option>
             </select>
+          </label>
+          <label>
+            <span className="text-muted">Auth mode</span>
+            <select name="authMode" className={input} defaultValue="">
+              <option value="">auto (harness default)</option>
+              {AUTH_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="text-muted">Execution mode</span>
+            <select name="executionMode" className={input} defaultValue="">
+              <option value="">auto (harness default)</option>
+              {EXECUTION_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="text-muted">Capability status</span>
+            <select name="capabilityStatus" className={input} defaultValue="">
+              <option value="">auto (fake / unverified)</option>
+              <option value="unverified">unverified</option>
+              <option value="operator_attested">operator_attested</option>
+              <option value="fake">fake</option>
+            </select>
+          </label>
+          <label>
+            <span className="text-muted">Provider connection (optional)</span>
+            {orgProviders.ok && orgProviders.data.items.length > 0 ? (
+              <select name="providerConnectionId" className={input} defaultValue="">
+                <option value="">— none / standalone CLI —</option>
+                {orgProviders.data.items.map((op) => (
+                  <option key={op.id} value={op.id}>
+                    {op.name} ({op.harness} · {op.authMode})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                name="providerConnectionId"
+                maxLength={40}
+                placeholder="provider connection uuid"
+                className={input}
+              />
+            )}
+          </label>
+          <label>
+            <span className="text-muted">Default model (optional)</span>
+            <input
+              name="defaultModel"
+              maxLength={120}
+              placeholder="e.g. claude-sonnet-4-6"
+              className={input}
+            />
+          </label>
+          <label className="md:col-span-2 flex items-center gap-2 pt-4">
+            <input type="checkbox" name="operatorTermsAck" value="true" />
+            <span>
+              Operator terms acknowledged (required for{' '}
+              <Mono>operator_cli_session</Mono>)
+            </span>
           </label>
           <div className="flex items-end">
             <button

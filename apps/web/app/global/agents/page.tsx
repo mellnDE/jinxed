@@ -22,7 +22,7 @@ export default async function AllAgents() {
                 key={org.id}
                 title={`Agent definitions — ${org.name}`}
                 id={`agents-${org.id}`}
-                description="Only integrations that are actually configured are listed. Fake definitions are labelled FAKE; native harnesses stay unverified until their live gate passes."
+                description="All configured organization agent definitions across Cloud API, local inference, subscription CLI (operator_cli_session), MCP Bridge, and fake adapters. Fake definitions are labelled FAKE; operator_attested and validated capabilities reflect server-enforced status."
               >
                 {!r.ok ? (
                   <Failure failure={r} what="agent definitions" />

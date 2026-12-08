@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import Link from 'next/link';
 import { TokenForm } from '../../../components/token-form';
 import {
+  Badge,
   Empty,
   Failure,
   Mono,
@@ -11,10 +13,17 @@ import {
   Td,
   Unavailable,
 } from '../../../components/ui';
-import { addMember, saveBudget } from '../../../lib/actions';
+import {
+  addMember,
+  grantProjectProvider,
+  revokeProjectProvider,
+  saveBudget,
+  updateProjectOperatorAttested,
+} from '../../../lib/actions';
 import { call } from '../../../lib/api';
 import { DEV_USERS, devAuthUiEnabled } from '../../../lib/dev-auth';
 import { fmtInt, fmtMicros, fmtTime, shortId } from '../../../lib/format';
+import { capabilityBadgeKind } from '../../../lib/harnesses';
 import {
   hasRole,
   MANAGERS,
@@ -29,7 +38,7 @@ const btn =
   'rounded border border-border px-3 py-1.5 text-sm font-medium hover:bg-elevated disabled:cursor-not-allowed disabled:text-muted';
 const ROLES = ['project_admin', 'operator', 'contributor', 'reviewer', 'viewer', 'auditor'];
 
-/** Project settings: budget, members, worker enrollment. Surfaces without a backend are marked unavailable. */
+/** Project settings: budget, members, provider grants & operator-attested policy, worker enrollment. */
 export default async function SettingsPage({
   params,
   searchParams,
@@ -42,12 +51,17 @@ export default async function SettingsPage({
   const sp = await searchParams;
   const path = { projectId: p.id };
   const manager = hasRole(p.myRoles, MANAGERS);
-  const [budget, members, tokens] = await Promise.all([
+  const [budget, members, grants, orgProviders, tokens] = await Promise.all([
     call((c) => c.get('/api/v1/projects/{projectId}/budget', { path })),
     call((c) => c.get('/api/v1/projects/{projectId}/members', { path })),
+    call((c) => c.get('/api/v1/projects/{projectId}/providers', { path })),
+    call((c) =>
+      c.get('/api/v1/orgs/{orgId}/providers', { path: { orgId: p.organizationId } }),
+    ),
     call((c) => c.get('/api/v1/projects/{projectId}/worker-enrollment-tokens', { path })),
   ]);
   const why = manager ? null : 'requires project_owner or project_admin';
+  const grantedList = grants.ok ? grants.data.items : [];
   return (
     <>
       <Notice ok={one(sp.ok)} error={one(sp.error)} reasons={one(sp.reasons)} />
@@ -110,6 +124,152 @@ export default async function SettingsPage({
           {why ? <span className="text-xs text-muted">{why}</span> : null}
         </form>
       </Section>
+
+      <Section
+        title="Providers & Operator-Attested Policy"
+        id="providers"
+        description="Grant organization LLM providers (Cloud API, Ollama/vLLM, Subscription CLIs, MCP Bridge) to this project and control whether operator_attested harnesses are admitted for orchestration and sensitive tasks."
+      >
+        <div className="mb-4 rounded border border-border p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-medium">
+                Operator-attested harnesses:{' '}
+                <Status
+                  value={p.allowOperatorAttested ? 'ALLOWED' : 'BLOCKED'}
+                  tone={p.allowOperatorAttested ? 'ok' : 'warn'}
+                />
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                When enabled, agent definitions and workers with{' '}
+                <Mono>capabilityStatus = operator_attested</Mono> can hold Primary/Co-Orchestrator,
+                reviewer, and arbiter roles in this project without waiting for live G06 validation.
+              </p>
+            </div>
+            <form action={updateProjectOperatorAttested} data-testid="operator-attested-form">
+              <input type="hidden" name="projectId" value={p.id} />
+              <input type="hidden" name="section" value="settings" />
+              <input type="hidden" name="version" value={p.version} />
+              <input
+                type="hidden"
+                name="allowOperatorAttested"
+                value={p.allowOperatorAttested ? 'false' : 'true'}
+              />
+              <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
+              <button type="submit" className={btn} disabled={!manager} title={why ?? undefined}>
+                {p.allowOperatorAttested ? 'Disable operator_attested' : 'Enable operator_attested'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {!grants.ok ? (
+          <Failure failure={grants} what="project provider grants" />
+        ) : grants.data.items.length === 0 ? (
+          <Empty>
+            No provider connections granted to this project yet. Configure organization connections
+            under{' '}
+            <Link href="/global/providers" className="underline">
+              Providers &amp; LLMs
+            </Link>
+            .
+          </Empty>
+        ) : (
+          <Table
+            caption="Granted provider connections"
+            head={['Connection', 'Harness / Auth', 'Capability', 'Models', 'Per-task max', 'Actions']}
+          >
+            {grants.data.items.map((g) => (
+              <tr key={g.id} data-granted-provider={g.name}>
+                <Td>
+                  {g.name} <Mono>{shortId(g.providerConnectionId)}</Mono>
+                </Td>
+                <Td>
+                  <div>{g.harness}</div>
+                  <div className="text-xs text-muted">
+                    {g.authMode} · {g.executionMode}
+                  </div>
+                </Td>
+                <Td>
+                  <Badge kind={capabilityBadgeKind(g.capabilityStatus)}>
+                    {g.capabilityStatus}
+                  </Badge>
+                </Td>
+                <Td>
+                  <div className="font-mono text-xs">{g.defaultModel ?? '—'}</div>
+                  {g.allowedModels && g.allowedModels.length > 0 ? (
+                    <div className="text-[11px] text-muted">{g.allowedModels.join(', ')}</div>
+                  ) : null}
+                </Td>
+                <Td>{g.maxTokensPerTask ?? 'unlimited'}</Td>
+                <Td>
+                  <form action={revokeProjectProvider}>
+                    <input type="hidden" name="projectId" value={p.id} />
+                    <input type="hidden" name="section" value="settings" />
+                    <input type="hidden" name="providerId" value={g.providerConnectionId} />
+                    <button
+                      type="submit"
+                      disabled={!manager}
+                      title={why ?? undefined}
+                      className="rounded border border-danger/50 px-2 py-0.5 text-xs text-danger hover:bg-elevated disabled:opacity-50"
+                    >
+                      Revoke
+                    </button>
+                  </form>
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        )}
+
+        <form
+          action={grantProjectProvider}
+          aria-label="Grant provider connection"
+          className="mt-3 flex flex-wrap items-end gap-3 text-sm *:max-w-full"
+          data-testid="grant-provider-form"
+        >
+          <input type="hidden" name="projectId" value={p.id} />
+          <input type="hidden" name="section" value="settings" />
+          <input type="hidden" name="idempotencyKey" value={`web-${randomUUID()}`} />
+          <label>
+            <span className="block text-muted">Provider connection</span>
+            {orgProviders.ok && orgProviders.data.items.length > 0 ? (
+              <select name="providerConnectionId" required className={input}>
+                {orgProviders.data.items.map((op) => (
+                  <option key={op.id} value={op.id}>
+                    {op.name} ({op.harness} · {op.authMode})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                name="providerConnectionId"
+                required
+                maxLength={40}
+                placeholder="provider connection uuid"
+                className={input}
+              />
+            )}
+          </label>
+          <label>
+            <span className="block text-muted">Allowed models override (optional)</span>
+            <input
+              name="allowedModels"
+              maxLength={1000}
+              placeholder="comma-separated"
+              className={input}
+            />
+          </label>
+          <label>
+            <span className="block text-muted">Max tokens / task (optional)</span>
+            <input name="maxTokensPerTask" type="number" min={1} className={input} />
+          </label>
+          <button type="submit" className={btn} disabled={!manager} title={why ?? undefined}>
+            Grant provider
+          </button>
+        </form>
+      </Section>
+
       <Section title="Members" id="members">
         {!members.ok ? (
           <Failure failure={members} what="members" />
@@ -164,10 +324,20 @@ export default async function SettingsPage({
       <Section
         title="Workers"
         id="workers"
-        description="Enroll a worker with a one-time token. Only the fake harness is available; native harnesses are blocked (G06)."
+        description="Enroll workers with a one-time token across Cloud APIs, Ollama/vLLM, subscription CLIs (operator_cli_session), MCP Bridge, or the fake harness."
       >
         {manager ? (
-          <TokenForm projectId={p.id} idempotencyKey={`web-${randomUUID()}`} />
+          <TokenForm
+            projectId={p.id}
+            idempotencyKey={`web-${randomUUID()}`}
+            providers={grantedList.map((g) => ({
+              providerConnectionId: g.providerConnectionId,
+              name: g.name,
+              harness: g.harness,
+              authMode: g.authMode,
+              defaultModel: g.defaultModel,
+            }))}
+          />
         ) : (
           <p className="text-sm text-muted">
             Issuing tokens requires project_owner or project_admin.
@@ -181,13 +351,40 @@ export default async function SettingsPage({
           ) : (
             <Table
               caption="Enrollment tokens"
-              head={['Token', 'Tier', 'Harness', 'Status', 'Expires', 'Used by']}
+              head={[
+                'Token',
+                'Tier',
+                'Harness / Auth',
+                'Capability',
+                'Family / Roles',
+                'Status',
+                'Expires',
+                'Used by',
+              ]}
             >
               {tokens.data.items.map((t) => (
                 <tr key={t.id}>
                   <Td mono>{shortId(t.id)}</Td>
                   <Td>{t.sandboxTier}</Td>
-                  <Td>{t.harness}</Td>
+                  <Td>
+                    <div>{t.harness}</div>
+                    <div className="text-xs text-muted">{t.authMode}</div>
+                  </Td>
+                  <Td>
+                    <Badge kind={capabilityBadgeKind(t.capabilityStatus)}>
+                      {t.capabilityStatus}
+                    </Badge>
+                  </Td>
+                  <Td>
+                    <div className="text-xs">{t.modelFamily ?? '—'}</div>
+                    <div className="text-[11px] text-muted">
+                      {t.servesRole
+                        ? `serves: ${t.servesRole}`
+                        : t.supportedRoles.length > 0
+                          ? t.supportedRoles.join(', ')
+                          : 'all roles'}
+                    </div>
+                  </Td>
                   <Td>
                     <Status value={t.status} />
                   </Td>

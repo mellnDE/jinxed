@@ -380,6 +380,12 @@ const OK_TEXT: Record<string, string> = {
   'killswitch.released': 'Kill switch released.',
   'task.cancelled': 'Task cancelled.',
   'token.issued': 'Enrollment token issued.',
+  'provider.created': 'Provider connection created.',
+  'provider.updated': 'Provider connection updated.',
+  'provider.deleted': 'Provider connection deleted.',
+  'grant.created': 'Provider granted to project.',
+  'grant.revoked': 'Provider grant revoked.',
+  'project.policy_saved': 'Project operator-attested policy updated.',
 };
 const ERROR_TEXT: Record<string, string> = {
   VALIDATION_ERROR: 'The input was rejected by validation.',

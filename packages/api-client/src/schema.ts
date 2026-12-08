@@ -970,7 +970,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Register an agent definition (org owner/admin). Capability status is `fake` for the fake harness, otherwise `unverified` (no live evidence before WP-06). */
+        /** Register an agent definition (org owner/admin). Capability status defaults to `fake` for the fake harness or `unverified` (accepts `operator_attested` under explicit opt-in; `validated` requires recorded live evidence). */
         post: {
             parameters: {
                 query?: never;
@@ -1361,6 +1361,7 @@ export interface paths {
                             region: string | null;
                             /** Format: date-time */
                             updatedAt: string;
+                            version?: number;
                         };
                     };
                 };
@@ -1570,6 +1571,7 @@ export interface paths {
                             region: string | null;
                             /** Format: date-time */
                             updatedAt: string;
+                            version?: number;
                         };
                     };
                 };
@@ -13827,6 +13829,7 @@ export interface paths {
                                 bundleHash: string | null;
                                 candidateDigest: string | null;
                                 candidateFake: boolean | null;
+                                councilSize: number;
                                 /** Format: date-time */
                                 createdAt: string;
                                 criteriaHash: string;
@@ -13862,9 +13865,14 @@ export interface paths {
                                         separateModelFamily: "yes" | "no" | "unknown";
                                     } | null;
                                     contaminatedReviews: number;
+                                    councilAllIndependent?: boolean;
+                                    councilReviews?: number;
+                                    councilSize?: number;
+                                    profile?: string;
                                     scoring: string;
                                 } | null;
                                 inputHash: string;
+                                maxReviewRounds: number;
                                 outcome: ("ACCEPTED" | "CHANGES_REQUESTED" | "REJECTED" | "BLOCKED" | "HUMAN_ESCALATION") | (never | null);
                                 policyRevision: string;
                                 profile: string;
@@ -13872,6 +13880,9 @@ export interface paths {
                                 requiresFamilySeparation: boolean;
                                 requiresHuman: boolean;
                                 requiresRunner: boolean;
+                                reworkFeedback: {
+                                    [key: string]: unknown;
+                                } | null;
                                 round: number;
                                 snapshotHash: string;
                                 status: string;
@@ -13979,6 +13990,7 @@ export interface paths {
                             bundleHash: string | null;
                             candidateDigest: string | null;
                             candidateFake: boolean | null;
+                            councilSize: number;
                             /** Format: date-time */
                             createdAt: string;
                             criteriaHash: string;
@@ -14027,10 +14039,15 @@ export interface paths {
                                     separateModelFamily: "yes" | "no" | "unknown";
                                 } | null;
                                 contaminatedReviews: number;
+                                councilAllIndependent?: boolean;
+                                councilReviews?: number;
+                                councilSize?: number;
+                                profile?: string;
                                 scoring: string;
                             } | null;
                             inputHash: string;
                             lockHash: string | null;
+                            maxReviewRounds: number;
                             outcome: ("ACCEPTED" | "CHANGES_REQUESTED" | "REJECTED" | "BLOCKED" | "HUMAN_ESCALATION") | (never | null);
                             policyRevision: string;
                             profile: string;
@@ -14054,6 +14071,9 @@ export interface paths {
                                 taskId: string | null;
                                 version: number;
                             }[];
+                            reworkFeedback: {
+                                [key: string]: unknown;
+                            } | null;
                             round: number;
                             snapshotHash: string;
                             status: string;
@@ -14282,6 +14302,7 @@ export interface paths {
                             bundleHash: string | null;
                             candidateDigest: string | null;
                             candidateFake: boolean | null;
+                            councilSize: number;
                             /** Format: date-time */
                             createdAt: string;
                             criteriaHash: string;
@@ -14317,9 +14338,14 @@ export interface paths {
                                     separateModelFamily: "yes" | "no" | "unknown";
                                 } | null;
                                 contaminatedReviews: number;
+                                councilAllIndependent?: boolean;
+                                councilReviews?: number;
+                                councilSize?: number;
+                                profile?: string;
                                 scoring: string;
                             } | null;
                             inputHash: string;
+                            maxReviewRounds: number;
                             outcome: ("ACCEPTED" | "CHANGES_REQUESTED" | "REJECTED" | "BLOCKED" | "HUMAN_ESCALATION") | (never | null);
                             policyRevision: string;
                             profile: string;
@@ -14327,6 +14353,9 @@ export interface paths {
                             requiresFamilySeparation: boolean;
                             requiresHuman: boolean;
                             requiresRunner: boolean;
+                            reworkFeedback: {
+                                [key: string]: unknown;
+                            } | null;
                             round: number;
                             snapshotHash: string;
                             status: string;
@@ -15618,21 +15647,39 @@ export interface paths {
                             };
                             task: {
                                 acceptanceCriteria: string[];
+                                allowedModels?: string[];
+                                allowOperatorAttested?: boolean;
                                 answers?: {
                                     answer: string;
                                     key: string;
                                     question: string;
                                 }[];
+                                authMode?: string;
+                                capabilityStatus?: string;
                                 classification?: string;
                                 deadlineAt: string;
                                 details: string | null;
+                                executionMode?: string;
                                 goal: string;
+                                inputArtifactRefs?: string[];
                                 kind: string;
+                                providerConnectionId?: string | null;
                                 requestedCapabilities?: string[];
+                                reviewRound?: number | null;
+                                reworkFeedback?: {
+                                    blockerClaims: string[];
+                                    previousAttemptId: string;
+                                    reviewerNotes: string[];
+                                    reviewRound: number;
+                                    suggestedFixes: string[];
+                                    summary: string;
+                                } | null;
                                 riskClass?: string;
                                 role?: string;
                                 timeoutSeconds: number;
                                 title: string;
+                                verificationRole?: string | null;
+                                verificationSubjectId?: string | null;
                                 zone: "A_EXECUTION" | "B_BLIND" | "C_ADVERSARIAL" | "D_ARBITRATION";
                             };
                         };
@@ -16866,6 +16913,296 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worker/messages/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** M2.5: acknowledge a delivered inter-agent message (never Zone B blind). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        lease: {
+                            attemptId: string;
+                            fencingToken: string;
+                            projectId: string;
+                            taskId: string;
+                        };
+                        messageId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            acknowledged: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/messages/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** M2.5: deliver and poll messages addressed to the leased task (never Zone B blind). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        lease: {
+                            attemptId: string;
+                            fencingToken: string;
+                            projectId: string;
+                            taskId: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            messages: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/messages/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** M2.5: send an inter-agent message within the leased project (never Zone B blind). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        lease: {
+                            attemptId: string;
+                            fencingToken: string;
+                            projectId: string;
+                            taskId: string;
+                        };
+                        message: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            messageId: string;
+                            replayed: boolean;
+                            status: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/worker/session/rotate": {
         parameters: {
             query?: never;
@@ -17209,6 +17546,7 @@ export interface components {
             region: string | null;
             /** Format: date-time */
             updatedAt: string;
+            version?: number;
         };
         RiskClass: "low" | "medium" | "high" | "critical";
     };

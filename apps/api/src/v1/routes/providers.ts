@@ -134,6 +134,7 @@ const toView = (r: ProviderRow) => ({
   enabled: r.enabled,
   hasSecret: r.secret_ref !== null,
   operatorTermsAck: r.operator_terms_ack,
+  version: r.version,
   createdAt: iso(r.created_at)!,
   updatedAt: iso(r.updated_at)!,
 });
@@ -369,6 +370,7 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
             allowLocalProviders: ctx.llmProxy.allowLocalProviders,
             localProviderAllowlist: ctx.llmProxy.localProviderAllowlist,
             requireHttpsForPublic: ctx.profile === 'production',
+            lookupFn: ctx.llmProxy.lookupFn,
           });
         }
 

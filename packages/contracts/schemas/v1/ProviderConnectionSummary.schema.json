@@ -192,6 +192,10 @@
     "operatorTermsAck": {
       "type": "boolean"
     },
+    "version": {
+      "minimum": 1,
+      "type": "integer"
+    },
     "createdAt": {
       "format": "date-time",
       "maxLength": 40,

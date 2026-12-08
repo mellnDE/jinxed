@@ -52,6 +52,7 @@ export const ProviderConnectionSummary = Type.Object(
     enabled: Type.Boolean(),
     hasSecret: Type.Boolean(),
     operatorTermsAck: Type.Boolean(),
+    version: Type.Optional(Type.Integer({ minimum: 1 })),
     createdAt: IsoDateTime,
     updatedAt: IsoDateTime,
   },

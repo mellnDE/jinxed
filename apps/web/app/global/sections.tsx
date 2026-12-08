@@ -414,8 +414,11 @@ export function OrgSettings({ o }: { o: GlobalOverview }) {
         ))}
       </Table>
       <Unavailable title="Users, teams, global policies, budgets and retention">
-        No organization-level management API exists yet beyond memberships and the agent/worker
-        registries; these settings are not editable from the UI.
+        Provider connections, API keys, local endpoints and subscription CLI presets live under{' '}
+        <Link href="/global/providers" className="underline">
+          Providers &amp; LLMs
+        </Link>
+        . Organization user/team/retention management APIs are not editable from the UI yet.
       </Unavailable>
     </div>
   );

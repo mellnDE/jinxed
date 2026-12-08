@@ -32,7 +32,7 @@ export default async function VerificationPage({ params }: { params: ProjectPara
       <Section
         title="Verification runs"
         id="verification"
-        description="Blind review, adversarial review, runner evidence and arbitration per subject task. Gates are computed by the server; this view never overrides them."
+        description="Standard, critical, peer_review (iterative rework), and council (3-seat adversarial consensus) verification runs per subject task. Gates are computed by the server; this view never overrides them."
       >
         {runs.length === 0 ? (
           <Empty>No verification runs yet. Runs start when an executor reports a result.</Empty>
@@ -70,7 +70,10 @@ export default async function VerificationPage({ params }: { params: ProjectPara
                   </Link>
                 </Td>
                 <Td>{v.round}</Td>
-                <Td>{v.profile}</Td>
+                <Td>
+                  {v.profile}
+                  {v.profile === 'council' && v.councilSize ? ` (${v.councilSize} seats)` : ''}
+                </Td>
                 <Td>
                   <Status value={v.status} />
                 </Td>

@@ -105,6 +105,8 @@ export function TaskForm({
         <select name="verificationProfile" defaultValue="standard" className={input}>
           <option value="standard">standard (blind + adversarial review, Co arbitration)</option>
           <option value="critical">critical (adds human decision)</option>
+          <option value="peer_review">peer_review (peer review + rework loop)</option>
+          <option value="council">council (3-seat independent adversarial panel, 2/3 consensus)</option>
         </select>
       </label>
       <label>

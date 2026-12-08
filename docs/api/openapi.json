@@ -285,6 +285,10 @@
           "operatorTermsAck": {
             "type": "boolean"
           },
+          "version": {
+            "minimum": 1,
+            "type": "integer"
+          },
           "createdAt": {
             "format": "date-time",
             "maxLength": 40,
@@ -3757,6 +3761,10 @@
                     "operatorTermsAck": {
                       "type": "boolean"
                     },
+                    "version": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
                     "createdAt": {
                       "format": "date-time",
                       "maxLength": 40,
@@ -4210,6 +4218,10 @@
                     },
                     "operatorTermsAck": {
                       "type": "boolean"
+                    },
+                    "version": {
+                      "minimum": 1,
+                      "type": "integer"
                     },
                     "createdAt": {
                       "format": "date-time",
@@ -20063,7 +20075,7 @@
         }
       },
       "post": {
-        "summary": "Register an agent definition (org owner/admin). Capability status is `fake` for the fake harness, otherwise `unverified` (no live evidence before WP-06).",
+        "summary": "Register an agent definition (org owner/admin). Capability status defaults to `fake` for the fake harness or `unverified` (accepts `operator_attested` under explicit opt-in; `validated` requires recorded live evidence).",
         "tags": [
           "agent-registry"
         ],
@@ -20689,6 +20701,12 @@
                           "profile": {
                             "type": "string"
                           },
+                          "councilSize": {
+                            "type": "integer"
+                          },
+                          "maxReviewRounds": {
+                            "type": "integer"
+                          },
                           "status": {
                             "type": "string"
                           },
@@ -20986,6 +21004,18 @@
                               },
                               "scoring": {
                                 "type": "string"
+                              },
+                              "profile": {
+                                "type": "string"
+                              },
+                              "councilSize": {
+                                "type": "integer"
+                              },
+                              "councilReviews": {
+                                "type": "integer"
+                              },
+                              "councilAllIndependent": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -20994,6 +21024,11 @@
                               "contaminatedReviews",
                               "scoring"
                             ],
+                            "nullable": true
+                          },
+                          "reworkFeedback": {
+                            "type": "object",
+                            "additionalProperties": {},
                             "nullable": true
                           },
                           "version": {
@@ -21009,6 +21044,8 @@
                           "subjectTaskId",
                           "round",
                           "profile",
+                          "councilSize",
+                          "maxReviewRounds",
                           "status",
                           "outcome",
                           "reasonCodes",
@@ -21027,6 +21064,7 @@
                           "gates",
                           "gatesPassed",
                           "independence",
+                          "reworkFeedback",
                           "version",
                           "createdAt"
                         ]
@@ -21150,6 +21188,12 @@
                     },
                     "profile": {
                       "type": "string"
+                    },
+                    "councilSize": {
+                      "type": "integer"
+                    },
+                    "maxReviewRounds": {
+                      "type": "integer"
                     },
                     "status": {
                       "type": "string"
@@ -21448,6 +21492,18 @@
                         },
                         "scoring": {
                           "type": "string"
+                        },
+                        "profile": {
+                          "type": "string"
+                        },
+                        "councilSize": {
+                          "type": "integer"
+                        },
+                        "councilReviews": {
+                          "type": "integer"
+                        },
+                        "councilAllIndependent": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -21456,6 +21512,11 @@
                         "contaminatedReviews",
                         "scoring"
                       ],
+                      "nullable": true
+                    },
+                    "reworkFeedback": {
+                      "type": "object",
+                      "additionalProperties": {},
                       "nullable": true
                     },
                     "version": {
@@ -21588,6 +21649,8 @@
                     "subjectTaskId",
                     "round",
                     "profile",
+                    "councilSize",
+                    "maxReviewRounds",
                     "status",
                     "outcome",
                     "reasonCodes",
@@ -21606,6 +21669,7 @@
                     "gates",
                     "gatesPassed",
                     "independence",
+                    "reworkFeedback",
                     "version",
                     "createdAt",
                     "lockHash",
@@ -22719,6 +22783,12 @@
                     "profile": {
                       "type": "string"
                     },
+                    "councilSize": {
+                      "type": "integer"
+                    },
+                    "maxReviewRounds": {
+                      "type": "integer"
+                    },
                     "status": {
                       "type": "string"
                     },
@@ -23016,6 +23086,18 @@
                         },
                         "scoring": {
                           "type": "string"
+                        },
+                        "profile": {
+                          "type": "string"
+                        },
+                        "councilSize": {
+                          "type": "integer"
+                        },
+                        "councilReviews": {
+                          "type": "integer"
+                        },
+                        "councilAllIndependent": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -23024,6 +23106,11 @@
                         "contaminatedReviews",
                         "scoring"
                       ],
+                      "nullable": true
+                    },
+                    "reworkFeedback": {
+                      "type": "object",
+                      "additionalProperties": {},
                       "nullable": true
                     },
                     "version": {
@@ -23039,6 +23126,8 @@
                     "subjectTaskId",
                     "round",
                     "profile",
+                    "councilSize",
+                    "maxReviewRounds",
                     "status",
                     "outcome",
                     "reasonCodes",
@@ -23057,6 +23146,7 @@
                     "gates",
                     "gatesPassed",
                     "independence",
+                    "reworkFeedback",
                     "version",
                     "createdAt"
                   ]
@@ -34878,6 +34968,110 @@
                             "maxLength": 100,
                             "type": "string"
                           }
+                        },
+                        "verificationRole": {
+                          "maxLength": 40,
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "verificationSubjectId": {
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "reviewRound": {
+                          "minimum": 1,
+                          "maximum": 20,
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "allowedModels": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "maxLength": 120,
+                            "type": "string"
+                          }
+                        },
+                        "inputArtifactRefs": {
+                          "maxItems": 256,
+                          "type": "array",
+                          "items": {
+                            "maxLength": 120,
+                            "type": "string"
+                          }
+                        },
+                        "providerConnectionId": {
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "authMode": {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        "executionMode": {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        "capabilityStatus": {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        "allowOperatorAttested": {
+                          "type": "boolean"
+                        },
+                        "reworkFeedback": {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "properties": {
+                            "reviewRound": {
+                              "minimum": 1,
+                              "maximum": 20,
+                              "type": "integer"
+                            },
+                            "previousAttemptId": {
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                              "type": "string"
+                            },
+                            "summary": {
+                              "maxLength": 2000,
+                              "type": "string"
+                            },
+                            "blockerClaims": {
+                              "maxItems": 50,
+                              "type": "array",
+                              "items": {
+                                "maxLength": 1000,
+                                "type": "string"
+                              }
+                            },
+                            "suggestedFixes": {
+                              "maxItems": 50,
+                              "type": "array",
+                              "items": {
+                                "maxLength": 1000,
+                                "type": "string"
+                              }
+                            },
+                            "reviewerNotes": {
+                              "maxItems": 50,
+                              "type": "array",
+                              "items": {
+                                "maxLength": 1000,
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "reviewRound",
+                            "previousAttemptId",
+                            "summary",
+                            "blockerClaims",
+                            "suggestedFixes",
+                            "reviewerNotes"
+                          ],
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -35308,6 +35502,413 @@
                     "ref",
                     "state",
                     "sha256"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/messages/send": {
+      "post": {
+        "summary": "M2.5: send an inter-agent message within the leased project (never Zone B blind).",
+        "tags": [
+          "worker-protocol"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "lease": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "attemptId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "fencingToken": {
+                        "pattern": "^[1-9][0-9]{0,17}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "taskId",
+                      "attemptId",
+                      "fencingToken"
+                    ]
+                  },
+                  "message": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "lease",
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "messageId": {
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "messageId",
+                    "status",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/messages/poll": {
+      "post": {
+        "summary": "M2.5: deliver and poll messages addressed to the leased task (never Zone B blind).",
+        "tags": [
+          "worker-protocol"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "lease": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "attemptId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "fencingToken": {
+                        "pattern": "^[1-9][0-9]{0,17}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "taskId",
+                      "attemptId",
+                      "fencingToken"
+                    ]
+                  }
+                },
+                "required": [
+                  "lease"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    }
+                  },
+                  "required": [
+                    "messages"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/messages/ack": {
+      "post": {
+        "summary": "M2.5: acknowledge a delivered inter-agent message (never Zone B blind).",
+        "tags": [
+          "worker-protocol"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "lease": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "attemptId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "fencingToken": {
+                        "pattern": "^[1-9][0-9]{0,17}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "taskId",
+                      "attemptId",
+                      "fencingToken"
+                    ]
+                  },
+                  "messageId": {
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "lease",
+                  "messageId"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "acknowledged": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "acknowledged"
                   ]
                 }
               }

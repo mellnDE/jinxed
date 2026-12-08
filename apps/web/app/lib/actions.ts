@@ -3,6 +3,19 @@ import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { call, type ApiFailure } from './api';
 import { isUuid } from './format';
+import {
+  AUTH_MODES,
+  CAPABILITY_STATUSES,
+  EXECUTION_MODES,
+  HARNESS_NAMES,
+  VERIFICATION_PROFILES,
+  WORKER_ROLES,
+  type AuthMode,
+  type CapabilityStatus,
+  type ExecutionMode,
+  type HarnessName,
+  type VerificationProfileName,
+} from './harnesses';
 
 /**
  * Server actions for every mutation of the command centers. The UI is NOT a security boundary (spec §16.4): each
@@ -110,7 +123,7 @@ export async function createTask(f: FormData): Promise<void> {
   const riskClass = str(f, 'riskClass') as Risk;
   const classification = str(f, 'classification') as Classification;
   const tokens = int(f, 'budgetTokens');
-  const verificationProfile = str(f, 'verificationProfile');
+  const verificationProfile = str(f, 'verificationProfile', 40) as VerificationProfileName;
   if (
     !title ||
     !goal ||
@@ -120,6 +133,8 @@ export async function createTask(f: FormData): Promise<void> {
     !Number.isInteger(tokens) ||
     tokens < 1
   )
+    fail(back, invalid);
+  if (verificationProfile && !VERIFICATION_PROFILES.includes(verificationProfile))
     fail(back, invalid);
   const r = await call((c) =>
     c.post('/api/v1/projects/{projectId}/tasks', {
@@ -133,7 +148,7 @@ export async function createTask(f: FormData): Promise<void> {
         riskClass,
         classification,
         budget: { tokens, costMicros: 0 },
-        ...(verificationProfile === 'critical' ? { verificationProfile: 'critical' } : {}),
+        ...(verificationProfile ? { verificationProfile } : {}),
       },
     }),
   );
@@ -244,17 +259,41 @@ export async function registerAgent(f: FormData): Promise<void> {
   const back = target(f, projectId);
   const orgId = str(f, 'orgId', 40);
   const ref = str(f, 'ref', 100).trim();
-  const harness = str(f, 'harness');
+  const harness = str(f, 'harness', 64) as HarnessName;
   const modelFamily = str(f, 'modelFamily', 100).trim();
   const trust = str(f, 'trustLevel') as 'low' | 'standard' | 'high';
-  // Only integrations that actually exist are offered; the server decides capability status anyway.
-  if (!isUuid(orgId) || harness !== 'fake' || !ref || !modelFamily) fail(back, invalid);
+  const authMode = str(f, 'authMode', 40) as AuthMode;
+  const executionMode = str(f, 'executionMode', 40) as ExecutionMode;
+  const capabilityStatus = str(f, 'capabilityStatus', 40) as CapabilityStatus;
+  const providerConnectionId = str(f, 'providerConnectionId', 40).trim();
+  const defaultModel = str(f, 'defaultModel', 120).trim();
+  const operatorTermsAck = str(f, 'operatorTermsAck') === 'true';
+
+  if (!isUuid(orgId) || !HARNESS_NAMES.includes(harness) || !ref || !modelFamily) fail(back, invalid);
   if (!['low', 'standard', 'high'].includes(trust)) fail(back, invalid);
+  if (authMode && !AUTH_MODES.includes(authMode)) fail(back, invalid);
+  if (executionMode && !EXECUTION_MODES.includes(executionMode)) fail(back, invalid);
+  if (capabilityStatus && !CAPABILITY_STATUSES.includes(capabilityStatus)) fail(back, invalid);
+  if (providerConnectionId && !isUuid(providerConnectionId)) fail(back, invalid);
+
   const r = await call((c) =>
     c.post('/api/v1/orgs/{orgId}/agent-definitions', {
       path: { orgId },
       headers: { 'idempotency-key': key(f) },
-      body: { ref, harness, modelFamily, trustLevel: trust, capabilities: [], regions: ['eu'] },
+      body: {
+        ref,
+        harness,
+        modelFamily,
+        trustLevel: trust,
+        capabilities: [],
+        regions: ['eu'],
+        ...(authMode ? { authMode } : {}),
+        ...(executionMode ? { executionMode } : {}),
+        ...(capabilityStatus ? { capabilityStatus } : {}),
+        ...(providerConnectionId ? { providerConnectionId } : {}),
+        ...(defaultModel ? { defaultModel } : {}),
+        ...(operatorTermsAck ? { operatorTermsAck: true } : {}),
+      },
     }),
   );
   if (!r.ok) fail(back, r);
@@ -345,18 +384,52 @@ export type TokenState =
 export async function issueWorkerToken(_prev: TokenState, f: FormData): Promise<TokenState> {
   const projectId = str(f, 'projectId', 40);
   const tier = str(f, 'sandboxTier') as 'process' | 'container';
+  const harness = (str(f, 'harness', 64) || 'fake') as HarnessName;
+  const modelFamily = str(f, 'modelFamily', 64).trim();
+  const authMode = str(f, 'authMode', 40) as AuthMode;
+  const executionMode = str(f, 'executionMode', 40) as ExecutionMode;
+  const capabilityStatus = str(f, 'capabilityStatus', 40) as CapabilityStatus;
+  const providerConnectionId = str(f, 'providerConnectionId', 40).trim();
   const co = str(f, 'servesRole') === 'co_orchestrator';
-  if (!isUuid(projectId) || !['process', 'container'].includes(tier))
+  const operatorTermsAck = str(f, 'operatorTermsAck') === 'true';
+  const rawRoles = f.getAll('supportedRoles').map((x) => String(x));
+  const supportedRoles = rawRoles.filter((r): r is (typeof WORKER_ROLES)[number] =>
+    (WORKER_ROLES as readonly string[]).includes(r),
+  );
+
+  if (
+    !isUuid(projectId) ||
+    !['process', 'container'].includes(tier) ||
+    !HARNESS_NAMES.includes(harness)
+  )
     return { status: 'error', code: 'VALIDATION_ERROR' };
+  if (authMode && !AUTH_MODES.includes(authMode))
+    return { status: 'error', code: 'VALIDATION_ERROR' };
+  if (executionMode && !EXECUTION_MODES.includes(executionMode))
+    return { status: 'error', code: 'VALIDATION_ERROR' };
+  if (capabilityStatus && !CAPABILITY_STATUSES.includes(capabilityStatus))
+    return { status: 'error', code: 'VALIDATION_ERROR' };
+  if (providerConnectionId && !isUuid(providerConnectionId))
+    return { status: 'error', code: 'VALIDATION_ERROR' };
+  if (modelFamily && !/^[a-z0-9][a-z0-9:._-]{0,62}$/.test(modelFamily))
+    return { status: 'error', code: 'VALIDATION_ERROR' };
+
   const r = await call((c) =>
     c.post('/api/v1/projects/{projectId}/worker-enrollment-tokens', {
       path: { projectId },
       headers: { 'idempotency-key': key(f) },
       body: {
         sandboxTier: tier,
-        harness: 'fake',
+        harness,
         ttlSeconds: 3600,
+        ...(modelFamily ? { modelFamily } : {}),
+        ...(authMode ? { authMode } : {}),
+        ...(executionMode ? { executionMode } : {}),
+        ...(capabilityStatus ? { capabilityStatus } : {}),
+        ...(providerConnectionId ? { providerConnectionId } : {}),
         ...(co ? { servesRole: 'co_orchestrator' as const } : {}),
+        ...(supportedRoles.length > 0 ? { supportedRoles } : {}),
+        ...(operatorTermsAck ? { operatorTermsAck: true } : {}),
       },
     }),
   );
@@ -472,4 +545,170 @@ export async function simulatePolicy(
     })),
     policyRevision: r.data.decision.policyRevision,
   };
+}
+
+// ------------------------------------------------------------------------------------------------ providers & grants
+export type ProbeState =
+  | { status: 'idle' }
+  | { status: 'done'; reachable: boolean; source: 'live' | 'catalog'; models: string[]; detail?: string }
+  | { status: 'error'; code: string };
+
+export async function createProvider(f: FormData): Promise<void> {
+  const orgId = str(f, 'orgId', 40);
+  const back = '/global/providers';
+  const name = str(f, 'name', 80).trim();
+  const harness = str(f, 'harness', 64) as HarnessName;
+  const authMode = str(f, 'authMode', 40) as AuthMode;
+  const executionMode = str(f, 'executionMode', 40) as ExecutionMode;
+  const capabilityStatus = str(f, 'capabilityStatus', 40) as CapabilityStatus;
+  const baseUrl = str(f, 'baseUrl', 500).trim();
+  const apiKey = str(f, 'apiKey', 2000).trim();
+  const defaultModel = str(f, 'defaultModel', 120).trim();
+  const allowedModels = str(f, 'allowedModels', 4000)
+    .split(/[\n,]+/)
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .slice(0, 100);
+  const region = str(f, 'region', 64).trim();
+  const operatorTermsAck = str(f, 'operatorTermsAck') === 'true';
+
+  if (!isUuid(orgId) || !name || !HARNESS_NAMES.includes(harness)) fail(back, invalid);
+  if (authMode && !AUTH_MODES.includes(authMode)) fail(back, invalid);
+  if (executionMode && !EXECUTION_MODES.includes(executionMode)) fail(back, invalid);
+  if (capabilityStatus && !CAPABILITY_STATUSES.includes(capabilityStatus)) fail(back, invalid);
+
+  const r = await call((c) =>
+    c.post('/api/v1/orgs/{orgId}/providers', {
+      path: { orgId },
+      headers: { 'idempotency-key': key(f) },
+      body: {
+        name,
+        harness,
+        ...(authMode ? { authMode } : {}),
+        ...(executionMode ? { executionMode } : {}),
+        ...(capabilityStatus ? { capabilityStatus } : {}),
+        ...(baseUrl ? { baseUrl } : {}),
+        ...(apiKey ? { apiKey } : {}),
+        ...(defaultModel ? { defaultModel } : {}),
+        ...(allowedModels.length > 0 ? { allowedModels } : {}),
+        ...(region ? { region } : {}),
+        enabled: true,
+        ...(operatorTermsAck ? { operatorTermsAck: true } : {}),
+      },
+    }),
+  );
+  if (!r.ok) fail(back, r);
+  done(back, 'provider.created');
+}
+
+export async function toggleProvider(f: FormData): Promise<void> {
+  const orgId = str(f, 'orgId', 40);
+  const providerId = str(f, 'providerId', 40);
+  const version = int(f, 'version');
+  const enabled = str(f, 'enabled') === 'true';
+  const back = '/global/providers';
+  if (!isUuid(orgId) || !isUuid(providerId) || !Number.isInteger(version)) fail(back, invalid);
+  const r = await call((c) =>
+    c.patch('/api/v1/orgs/{orgId}/providers/{providerId}', {
+      path: { orgId, providerId },
+      headers: { 'if-match': `"${version}"`, 'idempotency-key': key(f) },
+      body: { enabled },
+    }),
+  );
+  if (!r.ok) fail(back, r);
+  done(back, 'provider.updated');
+}
+
+export async function deleteProvider(f: FormData): Promise<void> {
+  const orgId = str(f, 'orgId', 40);
+  const providerId = str(f, 'providerId', 40);
+  const back = '/global/providers';
+  if (!isUuid(orgId) || !isUuid(providerId)) fail(back, invalid);
+  const r = await call((c) =>
+    c.delete('/api/v1/orgs/{orgId}/providers/{providerId}', {
+      path: { orgId, providerId },
+    }),
+  );
+  if (!r.ok) fail(back, r);
+  done(back, 'provider.deleted');
+}
+
+export async function probeProvider(_prev: ProbeState, f: FormData): Promise<ProbeState> {
+  const orgId = str(f, 'orgId', 40);
+  const providerId = str(f, 'providerId', 40);
+  if (!isUuid(orgId) || !isUuid(providerId)) return { status: 'error', code: 'VALIDATION_ERROR' };
+  const r = await call((c) =>
+    c.post('/api/v1/orgs/{orgId}/providers/{providerId}/discover-models', {
+      path: { orgId, providerId },
+    }),
+  );
+  if (!r.ok) return { status: 'error', code: r.code };
+  return {
+    status: 'done',
+    reachable: r.data.reachable,
+    source: r.data.source,
+    models: r.data.models,
+    ...(r.data.detail ? { detail: r.data.detail } : {}),
+  };
+}
+
+export async function grantProjectProvider(f: FormData): Promise<void> {
+  const projectId = projectOf(f);
+  const back = target(f, projectId);
+  const providerConnectionId = str(f, 'providerConnectionId', 40).trim();
+  const maxTokensRaw = str(f, 'maxTokensPerTask', 20).trim();
+  const maxTokensPerTask = maxTokensRaw ? int(f, 'maxTokensPerTask') : undefined;
+  const allowedModels = str(f, 'allowedModels', 4000)
+    .split(/[\n,]+/)
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .slice(0, 100);
+  if (!isUuid(providerConnectionId)) fail(back, invalid);
+  if (maxTokensRaw && (!Number.isInteger(maxTokensPerTask) || (maxTokensPerTask ?? 0) < 1))
+    fail(back, invalid);
+  const r = await call((c) =>
+    c.post('/api/v1/projects/{projectId}/providers', {
+      path: { projectId },
+      headers: { 'idempotency-key': key(f) },
+      body: {
+        providerConnectionId,
+        enabled: true,
+        ...(allowedModels.length > 0 ? { allowedModels } : {}),
+        ...(maxTokensPerTask !== undefined ? { maxTokensPerTask } : {}),
+      },
+    }),
+  );
+  if (!r.ok) fail(back, r);
+  done(back, 'grant.created');
+}
+
+export async function revokeProjectProvider(f: FormData): Promise<void> {
+  const projectId = projectOf(f);
+  const back = target(f, projectId);
+  const providerId = str(f, 'providerId', 40).trim();
+  if (!isUuid(providerId)) fail(back, invalid);
+  const r = await call((c) =>
+    c.delete('/api/v1/projects/{projectId}/providers/{providerId}', {
+      path: { projectId, providerId },
+    }),
+  );
+  if (!r.ok) fail(back, r);
+  done(back, 'grant.revoked');
+}
+
+export async function updateProjectOperatorAttested(f: FormData): Promise<void> {
+  const projectId = projectOf(f);
+  const back = target(f, projectId);
+  const version = int(f, 'version');
+  const allowOperatorAttested = str(f, 'allowOperatorAttested') === 'true';
+  if (!Number.isInteger(version)) fail(back, invalid);
+  const r = await call((c) =>
+    c.patch('/api/v1/projects/{projectId}', {
+      path: { projectId },
+      headers: { 'if-match': `"${version}"`, 'idempotency-key': key(f) },
+      body: { allowOperatorAttested },
+    }),
+  );
+  if (!r.ok) fail(back, r);
+  done(back, 'project.policy_saved');
 }

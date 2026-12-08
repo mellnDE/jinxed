@@ -42,7 +42,10 @@ export default async function VerificationRunPage({
         </Link>{' '}
         / <span className="font-mono">{shortId(v.id)}</span>
       </nav>
-      <Section title={`Verification run ${shortId(v.id)} (round ${v.round})`} id="run">
+      <Section
+        title={`Verification run ${shortId(v.id)} (round ${v.round} / ${v.maxReviewRounds})`}
+        id="run"
+      >
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm" data-testid="run-summary">
           <dt className="text-muted">Subject task</dt>
           <dd>
@@ -56,8 +59,10 @@ export default async function VerificationRunPage({
           </dd>
           <dt className="text-muted">Profile</dt>
           <dd>
-            {v.profile} · runner {v.requiresRunner ? 'required' : 'not required'} · family
-            separation {v.requiresFamilySeparation ? 'required' : 'not required'} · human{' '}
+            {v.profile}
+            {v.profile === 'council' ? ` (${v.councilSize} seats)` : ''} · runner{' '}
+            {v.requiresRunner ? 'required' : 'not required'} · family separation{' '}
+            {v.requiresFamilySeparation ? 'required' : 'not required'} · human{' '}
             {v.requiresHuman ? 'required' : 'not required'}
           </dd>
           <dt className="text-muted">Bound hashes</dt>
@@ -83,6 +88,15 @@ export default async function VerificationRunPage({
           </dd>
         </dl>
       </Section>
+      {v.reworkFeedback && typeof v.reworkFeedback === 'object' ? (
+        <Section
+          title="Rework feedback"
+          id="rework-feedback"
+          description="Structured feedback forwarded to the executor on CHANGES_REQUESTED."
+        >
+          <ReworkFeedbackCard feedback={v.reworkFeedback} />
+        </Section>
+      ) : null}
       <Section
         title="Gates"
         id="gates"
@@ -247,5 +261,53 @@ export default async function VerificationRunPage({
         )}
       </Section>
     </>
+  );
+}
+
+function listStrings(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function ReworkFeedbackCard({ feedback }: { feedback: Record<string, unknown> }) {
+  const summary = typeof feedback.summary === 'string' ? feedback.summary : null;
+  const round = typeof feedback.reviewRound === 'number' ? feedback.reviewRound : null;
+  const blockerClaims = listStrings(feedback.blockerClaims);
+  const suggestedFixes = listStrings(feedback.suggestedFixes);
+  const reviewerNotes = listStrings(feedback.reviewerNotes);
+  return (
+    <div className="space-y-2 rounded border border-border p-3 text-sm" data-testid="rework-feedback">
+      {round !== null ? <div className="text-xs text-muted">Review round {round}</div> : null}
+      {summary ? <p>{summary}</p> : null}
+      {blockerClaims.length > 0 ? (
+        <div>
+          <div className="text-xs font-semibold text-muted">Blocker claims</div>
+          <ul className="list-disc pl-5 text-xs">
+            {blockerClaims.map((b, i) => (
+              <li key={i}>{b}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {suggestedFixes.length > 0 ? (
+        <div>
+          <div className="text-xs font-semibold text-muted">Suggested fixes</div>
+          <ul className="list-disc pl-5 text-xs">
+            {suggestedFixes.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {reviewerNotes.length > 0 ? (
+        <div>
+          <div className="text-xs font-semibold text-muted">Reviewer notes</div>
+          <ul className="list-disc pl-5 text-xs">
+            {reviewerNotes.map((n, i) => (
+              <li key={i}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }
