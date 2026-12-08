@@ -10,10 +10,13 @@
  * Gap (ADR-0023): a lighter "lean" profile for trivial tasks is not offered — every task gets the full standard path.
  */
 export interface ResolvedProfile {
-  profile: 'standard' | 'critical';
+  profile: 'standard' | 'critical' | 'peer_review' | 'council';
+  requiresBlind: boolean;
   requiresRunner: boolean;
   requiresFamilySeparation: boolean;
   requiresHuman: boolean;
+  councilSize: number;
+  maxReviewRounds: number;
 }
 
 export type ProfileResolution = ResolvedProfile | { blocked: 'VERIFICATION_PROFILE_UNKNOWN' };
@@ -24,15 +27,47 @@ export function resolveProfile(t: {
   verification_profile: string | null;
 }): ProfileResolution {
   const named = t.verification_profile;
-  if (named !== null && named !== 'standard' && named !== 'critical') {
+  if (
+    named !== null &&
+    named !== 'standard' &&
+    named !== 'critical' &&
+    named !== 'peer_review' &&
+    named !== 'council'
+  ) {
     return { blocked: 'VERIFICATION_PROFILE_UNKNOWN' };
   }
-  const critical = named === 'critical' || t.risk_class === 'high' || t.risk_class === 'critical';
+  const highRisk = t.risk_class === 'high' || t.risk_class === 'critical';
+  if (named === 'council') {
+    return {
+      profile: 'council',
+      requiresBlind: true,
+      requiresRunner: t.kind === 'software',
+      requiresFamilySeparation: highRisk,
+      requiresHuman: highRisk,
+      councilSize: 3,
+      maxReviewRounds: 3,
+    };
+  }
+  if (named === 'peer_review' && !highRisk) {
+    return {
+      profile: 'peer_review',
+      requiresBlind: false,
+      requiresRunner: t.kind === 'software',
+      requiresFamilySeparation: false,
+      requiresHuman: false,
+      councilSize: 1,
+      maxReviewRounds: 3,
+    };
+  }
+  const critical = named === 'critical' || highRisk;
   return {
     profile: critical ? 'critical' : 'standard',
+    requiresBlind: true,
     requiresRunner: t.kind === 'software',
     requiresFamilySeparation: critical,
     requiresHuman: critical,
+    councilSize: 1,
+    maxReviewRounds: 2,
   };
 }
 

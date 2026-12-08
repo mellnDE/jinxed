@@ -10,7 +10,17 @@ import {
   recordOrgMutation,
   recordProjectMutation,
 } from '../access';
-import { JinxedError } from '@jinxed/contracts';
+import {
+  AUTH_MODES,
+  CAPABILITY_STATUSES,
+  EXECUTION_MODES,
+  HARNESS_NAMES,
+  JinxedError,
+  type AuthMode,
+  type CapabilityStatus,
+  type ExecutionMode,
+  type HarnessName,
+} from '@jinxed/contracts';
 import { notFound } from '../errors';
 import { iso, requireIfMatch } from '../http';
 import { withScope } from '@jinxed/persistence';
@@ -25,6 +35,9 @@ import {
   withErrors,
 } from '../schemas';
 
+const ROLE_NAME_RE =
+  '^(primary_orchestrator|co_orchestrator|executor|blind_reviewer|adversarial_reviewer|reviewer|arbiter|researcher|qa|security_analyst|release_agent)$';
+
 const Tier = Type.Union([
   Type.Literal('fake'),
   Type.Literal('process'),
@@ -36,39 +49,67 @@ const CreateToken = Type.Object(
     sandboxTier: Tier,
     ttlSeconds: Type.Optional(Type.Integer({ minimum: 60, maximum: 86_400 })),
     /**
-     * WP-06: the harness this worker is GRANTED (default `fake`). Real adapters (`pi`, `codex`, `claude-code`) are
-     * capability status `unverified`: such a worker receives non-sensitive tasks only and its results carry
-     * provenance `fake: false`. The worker must declare exactly this harness at enrollment.
+     * Operator-granted harness adapter (default `fake`). Real adapters carry capabilityStatus `unverified`
+     * unless `operator_attested` (with terms ack) or `validated` (via live gate).
      */
-    harness: Type.Optional(
-      Type.Union([
-        Type.Literal('fake'),
-        Type.Literal('pi'),
-        Type.Literal('codex'),
-        Type.Literal('claude-code'),
-      ]),
-    ),
-    /**
-     * WP-08 (additive): the model family this worker is GRANTED (operator decision, never worker-declared). Used for
-     * the model-family separation of critical verification. A fake harness grant must name a `fake:` family (default
-     * `fake:default`); a real adapter without a family is "unknown" and never counts as a separate family.
-     */
+    harness: Type.Optional(Type.Union(HARNESS_NAMES.map((h) => Type.Literal(h)))),
     modelFamily: Type.Optional(Type.String({ pattern: '^[a-z0-9][a-z0-9:._-]{0,62}$' })),
-    /**
-     * WP-08 review round 1 (additive): operator grant of the Co-Orchestrator role. A worker enrolled with this token
-     * leases ONLY Co-Orchestrator work (plan reviews, zone-D arbitration) — it never executes or reviews — and that
-     * work is never leased to any other worker (migration 0023).
-     */
     servesRole: Type.Optional(Type.Literal('co_orchestrator')),
+    authMode: Type.Optional(Type.Union(AUTH_MODES.map((m) => Type.Literal(m)))),
+    executionMode: Type.Optional(Type.Union(EXECUTION_MODES.map((m) => Type.Literal(m)))),
+    capabilityStatus: Type.Optional(Type.Union(CAPABILITY_STATUSES.map((c) => Type.Literal(c)))),
+    region: Type.Optional(Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,62}$' })),
+    providerConnectionId: Type.Optional(Uuid),
+    operatorTermsAck: Type.Optional(Type.Boolean()),
+    supportedRoles: Type.Optional(
+      Type.Array(Type.String({ pattern: ROLE_NAME_RE }), { maxItems: 12 }),
+    ),
   },
   { additionalProperties: false },
 );
 type CreateToken = Static<typeof CreateToken>;
+
+function defaultAuthModeForHarness(harness: HarnessName): AuthMode {
+  if (harness === 'fake') return 'fake';
+  if (harness === 'ollama' || harness === 'vllm') return 'local_no_auth';
+  if (harness === 'mcp-bridge') return 'mcp_bridge';
+  return 'api_key';
+}
+
+function defaultExecutionModeForHarness(harness: HarnessName): ExecutionMode {
+  if (harness === 'fake') return 'in_process';
+  if (
+    harness === 'anthropic-api' ||
+    harness === 'openai-api' ||
+    harness === 'gemini-api' ||
+    harness === 'ollama' ||
+    harness === 'vllm' ||
+    harness === 'openai-compat'
+  ) {
+    return 'proxy_api';
+  }
+  if (harness === 'mcp-bridge') return 'interactive_bridge';
+  return 'headless_cli';
+}
+
+function defaultCapabilityStatusForHarness(harness: HarnessName): CapabilityStatus {
+  return harness === 'fake' ? 'fake' : 'unverified';
+}
+
 const TokenView = Type.Object({
   id: Uuid,
   projectIds: Type.Array(Uuid),
   sandboxTier: Type.String(),
   harness: Type.String(),
+  modelFamily: Type.Union([Type.String(), Type.Null()]),
+  servesRole: Type.Union([Type.String(), Type.Null()]),
+  authMode: Type.String(),
+  executionMode: Type.String(),
+  capabilityStatus: Type.String(),
+  region: Type.Union([Type.String(), Type.Null()]),
+  providerConnectionId: Type.Union([Uuid, Type.Null()]),
+  operatorTermsAck: Type.Boolean(),
+  supportedRoles: Type.Array(Type.String()),
   expiresAt: DateTime,
   /** If-Match version for revocation. */
   version: Type.Integer(),
@@ -80,6 +121,15 @@ const TokenMeta = Type.Object({
   projectIds: Type.Array(Uuid),
   sandboxTier: Type.String(),
   harness: Type.String(),
+  modelFamily: Type.Union([Type.String(), Type.Null()]),
+  servesRole: Type.Union([Type.String(), Type.Null()]),
+  authMode: Type.String(),
+  executionMode: Type.String(),
+  capabilityStatus: Type.String(),
+  region: Type.Union([Type.String(), Type.Null()]),
+  providerConnectionId: Type.Union([Uuid, Type.Null()]),
+  operatorTermsAck: Type.Boolean(),
+  supportedRoles: Type.Array(Type.String()),
   status: Type.Union([
     Type.Literal('ACTIVE'),
     Type.Literal('USED'),
@@ -100,6 +150,15 @@ interface TokenRow {
   o_project_ids: string[];
   o_sandbox_tier: string;
   o_harness: string;
+  o_model_family: string | null;
+  o_serves_role: string | null;
+  o_auth_mode: string;
+  o_execution_mode: string;
+  o_capability_status: string;
+  o_region: string | null;
+  o_provider_connection_id: string | null;
+  o_operator_terms_ack: boolean;
+  o_supported_roles: string[];
   o_created_by: string;
   o_created_at: Date;
   o_expires_at: Date;
@@ -113,6 +172,15 @@ const toTokenMeta = (t: TokenRow) => ({
   projectIds: t.o_project_ids,
   sandboxTier: t.o_sandbox_tier,
   harness: t.o_harness,
+  modelFamily: t.o_model_family,
+  servesRole: t.o_serves_role,
+  authMode: t.o_auth_mode,
+  executionMode: t.o_execution_mode,
+  capabilityStatus: t.o_capability_status,
+  region: t.o_region,
+  providerConnectionId: t.o_provider_connection_id,
+  operatorTermsAck: t.o_operator_terms_ack,
+  supportedRoles: t.o_supported_roles ?? [],
   status: t.o_revoked_at
     ? ('REVOKED' as const)
     : t.o_used_at
@@ -196,7 +264,31 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req, reply) => {
       const { projectId } = req.params;
       const token = `jxe_${randomBytes(32).toString('base64url')}`;
-      const harness = req.body.harness ?? 'fake';
+      const harness: HarnessName = req.body.harness ?? 'fake';
+      const authMode: AuthMode = req.body.authMode ?? defaultAuthModeForHarness(harness);
+      const executionMode: ExecutionMode =
+        req.body.executionMode ?? defaultExecutionModeForHarness(harness);
+      const capabilityStatus: CapabilityStatus =
+        req.body.capabilityStatus ?? defaultCapabilityStatusForHarness(harness);
+      const region = req.body.region ?? null;
+      const providerConnectionId = req.body.providerConnectionId ?? null;
+      const operatorTermsAck = req.body.operatorTermsAck ?? false;
+      const supportedRoles = req.body.supportedRoles ?? [];
+      const modelFamily = req.body.modelFamily ?? null;
+      const servesRole = req.body.servesRole ?? null;
+      if (authMode === 'operator_cli_session' && ctx.profile === 'production') {
+        throw new JinxedError(
+          'POLICY_DENIED',
+          'operator_cli_session is disabled in production profile',
+          { reason: 'OPERATOR_CLI_FORBIDDEN_IN_PRODUCTION' },
+        );
+      }
+      if (authMode === 'operator_cli_session' && !operatorTermsAck) {
+        throw new JinxedError(
+          'VALIDATION_ERROR',
+          'operator_cli_session requires explicit operatorTermsAck = true',
+        );
+      }
       const res = await inProject(
         ctx,
         req,
@@ -206,7 +298,7 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         ({ q, organizationId }) =>
           idempotent(req, q, { organizationId, projectId }, async () => {
             const r = await q.query<{ o_id: string; o_expires_at: Date }>(
-              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5, $6, $7, $8)',
+              'SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)',
               [
                 organizationId,
                 [projectId],
@@ -214,8 +306,15 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 req.body.ttlSeconds ?? 3600,
                 createHash('sha256').update(token, 'utf8').digest('hex'),
                 harness,
-                req.body.modelFamily ?? null,
-                req.body.servesRole ?? null,
+                modelFamily,
+                servesRole,
+                authMode,
+                executionMode,
+                capabilityStatus,
+                region,
+                providerConnectionId,
+                operatorTermsAck,
+                supportedRoles,
               ],
             );
             const row = r.rows[0]!;
@@ -229,12 +328,16 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
               eventType: 'project.worker_enrollment_token_created',
               payload: {
                 sandboxTier: req.body.sandboxTier,
-                // WP-06: the harness grant is audited (a real adapter grant is an operator decision)
                 harness,
-                // WP-08: so is the model-family grant
-                modelFamily: req.body.modelFamily ?? null,
-                // review round 1: and the Co-Orchestrator role grant
-                servesRole: req.body.servesRole ?? null,
+                modelFamily,
+                servesRole,
+                authMode,
+                executionMode,
+                capabilityStatus,
+                region,
+                providerConnectionId,
+                operatorTermsAck,
+                supportedRoles,
                 expiresAt: row.o_expires_at.toISOString(),
               },
             });
@@ -245,6 +348,15 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 projectIds: [projectId],
                 sandboxTier: req.body.sandboxTier,
                 harness,
+                modelFamily,
+                servesRole,
+                authMode,
+                executionMode,
+                capabilityStatus,
+                region,
+                providerConnectionId,
+                operatorTermsAck,
+                supportedRoles,
                 expiresAt: row.o_expires_at.toISOString(),
                 version: 1,
                 token: null,
@@ -279,10 +391,10 @@ export function workerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         { lock: false },
         async ({ q, organizationId }) =>
           (
-            await q.query<TokenRow>('SELECT * FROM jinxed.worker_enrollment_token_list($1, $2)', [
-              organizationId,
-              projectId,
-            ])
+            await q.query<TokenRow>(
+              'SELECT * FROM jinxed.worker_enrollment_token_list_ext($1, $2)',
+              [organizationId, projectId],
+            )
           ).rows,
       );
       return { items: rows.map(toTokenMeta), nextCursor: null };

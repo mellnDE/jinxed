@@ -56,6 +56,265 @@
           "error"
         ]
       },
+      "ProviderConnectionSummary": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          },
+          "organizationId": {
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "maxLength": 80,
+            "type": "string"
+          },
+          "harness": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fake"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "anthropic-api"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "openai-api"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "gemini-api"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "ollama"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "vllm"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "openai-compat"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "pi"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "codex"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "claude-code"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "antigravity"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "gemini-cli"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "opencode"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "mcp-bridge"
+                ]
+              }
+            ]
+          },
+          "authMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fake"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "api_key"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "local_no_auth"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "operator_cli_session"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "mcp_bridge"
+                ]
+              }
+            ]
+          },
+          "executionMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in_process"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "proxy_api"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "headless_cli"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "interactive_bridge"
+                ]
+              }
+            ]
+          },
+          "capabilityStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fake"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unverified"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "operator_attested"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "validated"
+                ]
+              }
+            ]
+          },
+          "baseUrl": {
+            "maxLength": 500,
+            "type": "string",
+            "nullable": true
+          },
+          "defaultModel": {
+            "maxLength": 120,
+            "type": "string",
+            "nullable": true
+          },
+          "allowedModels": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          "region": {
+            "maxLength": 64,
+            "type": "string",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "operatorTermsAck": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "name",
+          "harness",
+          "authMode",
+          "executionMode",
+          "capabilityStatus",
+          "baseUrl",
+          "defaultModel",
+          "allowedModels",
+          "region",
+          "enabled",
+          "hasSecret",
+          "operatorTermsAck",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "RiskClass": {
         "anyOf": [
           {
@@ -1227,6 +1486,9 @@
                     "goal": {
                       "type": "string"
                     },
+                    "allowOperatorAttested": {
+                      "type": "boolean"
+                    },
                     "myRoles": {
                       "type": "array",
                       "items": {
@@ -1288,6 +1550,7 @@
                     "createdAt",
                     "updatedAt",
                     "goal",
+                    "allowOperatorAttested",
                     "myRoles"
                   ]
                 }
@@ -1460,6 +1723,9 @@
                     "goal": {
                       "type": "string"
                     },
+                    "allowOperatorAttested": {
+                      "type": "boolean"
+                    },
                     "myRoles": {
                       "type": "array",
                       "items": {
@@ -1521,6 +1787,7 @@
                     "createdAt",
                     "updatedAt",
                     "goal",
+                    "allowOperatorAttested",
                     "myRoles"
                   ]
                 }
@@ -1610,6 +1877,9 @@
                   "goal": {
                     "maxLength": 4000,
                     "type": "string"
+                  },
+                  "allowOperatorAttested": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -1732,6 +2002,9 @@
                     "goal": {
                       "type": "string"
                     },
+                    "allowOperatorAttested": {
+                      "type": "boolean"
+                    },
                     "myRoles": {
                       "type": "array",
                       "items": {
@@ -1793,6 +2066,7 @@
                     "createdAt",
                     "updatedAt",
                     "goal",
+                    "allowOperatorAttested",
                     "myRoles"
                   ]
                 }
@@ -1984,6 +2258,9 @@
                     "goal": {
                       "type": "string"
                     },
+                    "allowOperatorAttested": {
+                      "type": "boolean"
+                    },
                     "myRoles": {
                       "type": "array",
                       "items": {
@@ -2045,6 +2322,7 @@
                     "createdAt",
                     "updatedAt",
                     "goal",
+                    "allowOperatorAttested",
                     "myRoles"
                   ]
                 }
@@ -2236,6 +2514,9 @@
                     "goal": {
                       "type": "string"
                     },
+                    "allowOperatorAttested": {
+                      "type": "boolean"
+                    },
                     "myRoles": {
                       "type": "array",
                       "items": {
@@ -2297,6 +2578,7 @@
                     "createdAt",
                     "updatedAt",
                     "goal",
+                    "allowOperatorAttested",
                     "myRoles"
                   ]
                 }
@@ -2488,6 +2770,9 @@
                     "goal": {
                       "type": "string"
                     },
+                    "allowOperatorAttested": {
+                      "type": "boolean"
+                    },
                     "myRoles": {
                       "type": "array",
                       "items": {
@@ -2549,6 +2834,7 @@
                     "createdAt",
                     "updatedAt",
                     "goal",
+                    "allowOperatorAttested",
                     "myRoles"
                   ]
                 }
@@ -2740,6 +3026,9 @@
                     "goal": {
                       "type": "string"
                     },
+                    "allowOperatorAttested": {
+                      "type": "boolean"
+                    },
                     "myRoles": {
                       "type": "array",
                       "items": {
@@ -2801,11 +3090,1802 @@
                     "createdAt",
                     "updatedAt",
                     "goal",
+                    "allowOperatorAttested",
                     "myRoles"
                   ]
                 }
               }
             }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/providers": {
+      "get": {
+        "summary": "List organization provider connections (metadata only; never returns secrets).",
+        "tags": [
+          "providers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProviderConnectionSummary"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Register a central LLM API, local inference endpoint, or subscription CLI preset.",
+        "tags": [
+          "providers"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,78}$",
+                    "type": "string"
+                  },
+                  "harness": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "anthropic-api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "openai-api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "gemini-api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ollama"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "vllm"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "openai-compat"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pi"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "codex"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "claude-code"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "antigravity"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "gemini-cli"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "opencode"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "mcp-bridge"
+                        ]
+                      }
+                    ]
+                  },
+                  "authMode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "api_key"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "local_no_auth"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator_cli_session"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "mcp_bridge"
+                        ]
+                      }
+                    ]
+                  },
+                  "executionMode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "in_process"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "proxy_api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "headless_cli"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "interactive_bridge"
+                        ]
+                      }
+                    ]
+                  },
+                  "capabilityStatus": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unverified"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator_attested"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "validated"
+                        ]
+                      }
+                    ]
+                  },
+                  "baseUrl": {
+                    "minLength": 8,
+                    "maxLength": 500,
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "apiKey": {
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "defaultModel": {
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "allowedModels": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "type": "string"
+                    }
+                  },
+                  "region": {
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "operatorTermsAck": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "harness"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                      "type": "string"
+                    },
+                    "organizationId": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                      "type": "string"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    "harness": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "fake"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "anthropic-api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "openai-api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "gemini-api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ollama"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "vllm"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "openai-compat"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "pi"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "codex"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "claude-code"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "antigravity"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "gemini-cli"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "opencode"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "mcp-bridge"
+                          ]
+                        }
+                      ]
+                    },
+                    "authMode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "fake"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "api_key"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "local_no_auth"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "operator_cli_session"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "mcp_bridge"
+                          ]
+                        }
+                      ]
+                    },
+                    "executionMode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "in_process"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "proxy_api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "headless_cli"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "interactive_bridge"
+                          ]
+                        }
+                      ]
+                    },
+                    "capabilityStatus": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "fake"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unverified"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "operator_attested"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "validated"
+                          ]
+                        }
+                      ]
+                    },
+                    "baseUrl": {
+                      "maxLength": 500,
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "defaultModel": {
+                      "maxLength": 120,
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "allowedModels": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "maxLength": 120,
+                        "type": "string"
+                      }
+                    },
+                    "region": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "hasSecret": {
+                      "type": "boolean"
+                    },
+                    "operatorTermsAck": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "maxLength": 40,
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "maxLength": 40,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "organizationId",
+                    "name",
+                    "harness",
+                    "authMode",
+                    "executionMode",
+                    "capabilityStatus",
+                    "baseUrl",
+                    "defaultModel",
+                    "allowedModels",
+                    "region",
+                    "enabled",
+                    "hasSecret",
+                    "operatorTermsAck",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/providers/{providerId}": {
+      "patch": {
+        "summary": "Update a provider connection or rotate its write-only API key.",
+        "tags": [
+          "providers"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "minProperties": 1,
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "capabilityStatus": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unverified"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator_attested"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "validated"
+                        ]
+                      }
+                    ]
+                  },
+                  "baseUrl": {
+                    "minLength": 8,
+                    "maxLength": 500,
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "apiKey": {
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "defaultModel": {
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "allowedModels": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "type": "string"
+                    }
+                  },
+                  "region": {
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "operatorTermsAck": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "providerId",
+            "required": true
+          },
+          {
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true
+          },
+          {
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{8,200}$",
+              "type": "string"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                      "type": "string"
+                    },
+                    "organizationId": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                      "type": "string"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    "harness": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "fake"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "anthropic-api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "openai-api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "gemini-api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ollama"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "vllm"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "openai-compat"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "pi"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "codex"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "claude-code"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "antigravity"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "gemini-cli"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "opencode"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "mcp-bridge"
+                          ]
+                        }
+                      ]
+                    },
+                    "authMode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "fake"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "api_key"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "local_no_auth"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "operator_cli_session"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "mcp_bridge"
+                          ]
+                        }
+                      ]
+                    },
+                    "executionMode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "in_process"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "proxy_api"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "headless_cli"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "interactive_bridge"
+                          ]
+                        }
+                      ]
+                    },
+                    "capabilityStatus": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "fake"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unverified"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "operator_attested"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "validated"
+                          ]
+                        }
+                      ]
+                    },
+                    "baseUrl": {
+                      "maxLength": 500,
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "defaultModel": {
+                      "maxLength": 120,
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "allowedModels": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "maxLength": 120,
+                        "type": "string"
+                      }
+                    },
+                    "region": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "hasSecret": {
+                      "type": "boolean"
+                    },
+                    "operatorTermsAck": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "maxLength": 40,
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "maxLength": 40,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "organizationId",
+                    "name",
+                    "harness",
+                    "authMode",
+                    "executionMode",
+                    "capabilityStatus",
+                    "baseUrl",
+                    "defaultModel",
+                    "allowedModels",
+                    "region",
+                    "enabled",
+                    "hasSecret",
+                    "operatorTermsAck",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a provider connection and wipe its stored secret ref.",
+        "tags": [
+          "providers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "providerId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/providers/{providerId}/discover-models": {
+      "post": {
+        "summary": "Probe an HTTP/local provider connection for available models or return its catalog.",
+        "tags": [
+          "providers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orgId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "providerId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "live"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "catalog"
+                          ]
+                        }
+                      ]
+                    },
+                    "reachable": {
+                      "type": "boolean"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "models",
+                    "source",
+                    "reachable"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/providers": {
+      "get": {
+        "summary": "List provider connections granted to this project.",
+        "tags": [
+          "providers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "organizationId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "providerConnectionId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "harness": {
+                            "type": "string"
+                          },
+                          "authMode": {
+                            "type": "string"
+                          },
+                          "executionMode": {
+                            "type": "string"
+                          },
+                          "capabilityStatus": {
+                            "type": "string"
+                          },
+                          "baseUrl": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "defaultModel": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "allowedModels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "nullable": true
+                          },
+                          "maxTokensPerTask": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "hasSecret": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "organizationId",
+                          "projectId",
+                          "providerConnectionId",
+                          "name",
+                          "harness",
+                          "authMode",
+                          "executionMode",
+                          "capabilityStatus",
+                          "baseUrl",
+                          "defaultModel",
+                          "allowedModels",
+                          "maxTokensPerTask",
+                          "enabled",
+                          "hasSecret",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Grant (or update grant of) an organization provider connection to this project.",
+        "tags": [
+          "providers"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "providerConnectionId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "allowedModels": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "maxLength": 120,
+                      "type": "string"
+                    },
+                    "nullable": true
+                  },
+                  "maxTokensPerTask": {
+                    "minimum": 1,
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "providerConnectionId"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "granted": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "granted",
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/providers/{providerId}": {
+      "delete": {
+        "summary": "Revoke a provider connection grant from this project.",
+        "tags": [
+          "providers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "providerId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
           },
           "400": {
             "description": "Default Response",
@@ -15130,6 +17210,42 @@
                       {
                         "type": "string",
                         "enum": [
+                          "anthropic-api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "openai-api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "gemini-api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ollama"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "vllm"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "openai-compat"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
                           "pi"
                         ]
                       },
@@ -15144,6 +17260,30 @@
                         "enum": [
                           "claude-code"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "antigravity"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "gemini-cli"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "opencode"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "mcp-bridge"
+                        ]
                       }
                     ]
                   },
@@ -15156,6 +17296,115 @@
                     "enum": [
                       "co_orchestrator"
                     ]
+                  },
+                  "authMode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "api_key"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "local_no_auth"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator_cli_session"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "mcp_bridge"
+                        ]
+                      }
+                    ]
+                  },
+                  "executionMode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "in_process"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "proxy_api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "headless_cli"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "interactive_bridge"
+                        ]
+                      }
+                    ]
+                  },
+                  "capabilityStatus": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unverified"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator_attested"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "validated"
+                        ]
+                      }
+                    ]
+                  },
+                  "region": {
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+                    "type": "string"
+                  },
+                  "providerConnectionId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "operatorTermsAck": {
+                    "type": "boolean"
+                  },
+                  "supportedRoles": {
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "pattern": "^(primary_orchestrator|co_orchestrator|executor|blind_reviewer|adversarial_reviewer|reviewer|arbiter|researcher|qa|security_analyst|release_agent)$",
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -15210,6 +17459,41 @@
                     "harness": {
                       "type": "string"
                     },
+                    "modelFamily": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "servesRole": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "authMode": {
+                      "type": "string"
+                    },
+                    "executionMode": {
+                      "type": "string"
+                    },
+                    "capabilityStatus": {
+                      "type": "string"
+                    },
+                    "region": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "providerConnectionId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "operatorTermsAck": {
+                      "type": "boolean"
+                    },
+                    "supportedRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "expiresAt": {
                       "format": "date-time",
                       "type": "string"
@@ -15227,6 +17511,15 @@
                     "projectIds",
                     "sandboxTier",
                     "harness",
+                    "modelFamily",
+                    "servesRole",
+                    "authMode",
+                    "executionMode",
+                    "capabilityStatus",
+                    "region",
+                    "providerConnectionId",
+                    "operatorTermsAck",
+                    "supportedRoles",
                     "expiresAt",
                     "version",
                     "token"
@@ -15343,6 +17636,41 @@
                           "harness": {
                             "type": "string"
                           },
+                          "modelFamily": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "servesRole": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "authMode": {
+                            "type": "string"
+                          },
+                          "executionMode": {
+                            "type": "string"
+                          },
+                          "capabilityStatus": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "providerConnectionId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "operatorTermsAck": {
+                            "type": "boolean"
+                          },
+                          "supportedRoles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "status": {
                             "anyOf": [
                               {
@@ -15407,6 +17735,15 @@
                           "projectIds",
                           "sandboxTier",
                           "harness",
+                          "modelFamily",
+                          "servesRole",
+                          "authMode",
+                          "executionMode",
+                          "capabilityStatus",
+                          "region",
+                          "providerConnectionId",
+                          "operatorTermsAck",
+                          "supportedRoles",
                           "status",
                           "createdBy",
                           "createdAt",
@@ -17588,6 +19925,24 @@
                           "capabilityStatus": {
                             "type": "string"
                           },
+                          "authMode": {
+                            "type": "string"
+                          },
+                          "executionMode": {
+                            "type": "string"
+                          },
+                          "providerConnectionId": {
+                            "format": "uuid",
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "defaultModel": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "operatorTermsAck": {
+                            "type": "boolean"
+                          },
                           "trustLevel": {
                             "type": "string"
                           },
@@ -17622,6 +19977,11 @@
                           "modelFamily",
                           "capabilities",
                           "capabilityStatus",
+                          "authMode",
+                          "executionMode",
+                          "providerConnectionId",
+                          "defaultModel",
+                          "operatorTermsAck",
                           "trustLevel",
                           "regions",
                           "maxInstances",
@@ -17772,6 +20132,110 @@
                     "minimum": 1,
                     "maximum": 1000,
                     "type": "integer"
+                  },
+                  "authMode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "api_key"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "local_no_auth"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator_cli_session"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "mcp_bridge"
+                        ]
+                      }
+                    ]
+                  },
+                  "executionMode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "in_process"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "proxy_api"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "headless_cli"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "interactive_bridge"
+                        ]
+                      }
+                    ]
+                  },
+                  "capabilityStatus": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fake"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unverified"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator_attested"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "validated"
+                        ]
+                      }
+                    ]
+                  },
+                  "providerConnectionId": {
+                    "format": "uuid",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "defaultModel": {
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "operatorTermsAck": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -17834,6 +20298,24 @@
                     "capabilityStatus": {
                       "type": "string"
                     },
+                    "authMode": {
+                      "type": "string"
+                    },
+                    "executionMode": {
+                      "type": "string"
+                    },
+                    "providerConnectionId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "defaultModel": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "operatorTermsAck": {
+                      "type": "boolean"
+                    },
                     "trustLevel": {
                       "type": "string"
                     },
@@ -17868,6 +20350,11 @@
                     "modelFamily",
                     "capabilities",
                     "capabilityStatus",
+                    "authMode",
+                    "executionMode",
+                    "providerConnectionId",
+                    "defaultModel",
+                    "operatorTermsAck",
                     "trustLevel",
                     "regions",
                     "maxInstances",
@@ -18017,6 +20504,24 @@
                     "capabilityStatus": {
                       "type": "string"
                     },
+                    "authMode": {
+                      "type": "string"
+                    },
+                    "executionMode": {
+                      "type": "string"
+                    },
+                    "providerConnectionId": {
+                      "format": "uuid",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "defaultModel": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "operatorTermsAck": {
+                      "type": "boolean"
+                    },
                     "trustLevel": {
                       "type": "string"
                     },
@@ -18051,6 +20556,11 @@
                     "modelFamily",
                     "capabilities",
                     "capabilityStatus",
+                    "authMode",
+                    "executionMode",
+                    "providerConnectionId",
+                    "defaultModel",
+                    "operatorTermsAck",
                     "trustLevel",
                     "regions",
                     "maxInstances",
@@ -34199,6 +36709,349 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/llm/chat": {
+      "post": {
+        "summary": "Credential-injecting LLM inference proxy for workers holding an active lease.",
+        "tags": [
+          "worker"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "lease": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "attemptId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "fencingToken": {
+                        "pattern": "^[1-9][0-9]{0,17}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "taskId",
+                      "attemptId",
+                      "fencingToken"
+                    ]
+                  },
+                  "providerConnectionId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "model": {
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  "messages": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "system"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "user"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "assistant"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "tool"
+                              ]
+                            }
+                          ]
+                        },
+                        "content": {
+                          "maxLength": 200000,
+                          "type": "string"
+                        },
+                        "toolCallId": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
+                        "name": {
+                          "maxLength": 80,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "content"
+                      ]
+                    }
+                  },
+                  "tools": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "type": "string"
+                        },
+                        "description": {
+                          "maxLength": 1000,
+                          "type": "string"
+                        },
+                        "inputSchema": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "description",
+                        "inputSchema"
+                      ]
+                    }
+                  },
+                  "maxTokens": {
+                    "minimum": 1,
+                    "maximum": 65536,
+                    "type": "integer"
+                  },
+                  "temperature": {
+                    "minimum": 0,
+                    "maximum": 2,
+                    "type": "number"
+                  },
+                  "jsonSchema": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "lease",
+                  "providerConnectionId",
+                  "messages"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "string"
+                    },
+                    "toolCalls": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "arguments": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "arguments"
+                        ]
+                      }
+                    },
+                    "usage": {
+                      "type": "object",
+                      "properties": {
+                        "inputTokens": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "outputTokens": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "source": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "actual"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unknown"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "inputTokens",
+                        "outputTokens",
+                        "source"
+                      ]
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "finishReason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content",
+                    "toolCalls",
+                    "usage",
+                    "model",
+                    "finishReason"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/llm/proxy-token": {
+      "post": {
+        "summary": "Mint a short-lived lease-bound token for native CLI API-key proxy calls.",
+        "tags": [
+          "worker"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "lease": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "attemptId": {
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                        "type": "string"
+                      },
+                      "fencingToken": {
+                        "pattern": "^[1-9][0-9]{0,17}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "taskId",
+                      "attemptId",
+                      "fencingToken"
+                    ]
+                  },
+                  "providerConnectionId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "ttlSeconds": {
+                    "minimum": 30,
+                    "maximum": 1800,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "lease",
+                  "providerConnectionId"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "expiresAt"
+                  ]
                 }
               }
             }

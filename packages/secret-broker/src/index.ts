@@ -1,6 +1,19 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { inspect } from 'node:util';
 import { JinxedError } from '@jinxed/contracts';
+import {
+  EncryptedLocalSecretBroker,
+  LOCALENC_REF_RE,
+  isWritableSecretBroker,
+  type WritableSecretBroker,
+} from './encrypted-local';
+
+export {
+  EncryptedLocalSecretBroker,
+  LOCALENC_REF_RE,
+  isWritableSecretBroker,
+  type WritableSecretBroker,
+};
 
 /**
  * Secret Broker port (spec §8.1, ADR-0007). The database stores only references (`jinxed.secret_refs`); material is
@@ -10,7 +23,7 @@ import { JinxedError } from '@jinxed/contracts';
  */
 export interface SecretScope {
   organizationId: string;
-  projectId: string;
+  projectId: string | null;
   principalId: string;
 }
 
@@ -25,7 +38,7 @@ export interface SecretHandle {
 }
 
 export interface SecretBroker {
-  readonly kind: 'fake' | 'external';
+  readonly kind: 'fake' | 'local-encrypted' | 'external';
   resolve(ref: string, purpose: string, scope: SecretScope): Promise<SecretHandle>;
   revoke(handleId: string): Promise<void>;
   /** Rotates the material behind a ref; all handles issued before become unusable. */
@@ -61,7 +74,7 @@ export async function resolveRegistered(
   return broker.resolve(registered.ref, purpose, scope);
 }
 
-export const SECRET_REF_RE = /^(fake|vault|kms):\/\/[A-Za-z0-9._/-]{1,200}$/; // secret-scan:allow regex source, not a credential
+export const SECRET_REF_RE = /^(fake|vault|kms|localenc):\/\/[A-Za-z0-9._/-]{1,200}$/; // secret-scan:allow regex source, not a credential
 export const HANDLE_TTL_MS = 60_000;
 
 const denied = (reason: string) =>
@@ -113,22 +126,17 @@ class Handle implements SecretHandle {
   }
 }
 
-interface FakeEntry {
-  organizationId: string;
-  projectId: string;
-  purposes: readonly string[];
-  version: number;
-  material: string;
-}
-
 /**
  * FAKE secret broker for development and tests. Every value is synthetic, contains a canary marker
  * `JINXED_CANARY_<random>` assembled at runtime (never a literal in the repository) and is labelled dev-only.
  * Leak tests scan logs, API responses, DB rows, audit rows and stored objects for these canaries.
  */
-export class FakeSecretBroker implements SecretBroker {
+export class FakeSecretBroker implements SecretBroker, WritableSecretBroker {
   readonly kind = 'fake' as const;
-  readonly #entries = new Map<string, FakeEntry>();
+  readonly #entries = new Map<
+    string,
+    { organizationId: string; projectId: string | null; purposes: string[]; version: number; material: string }
+  >();
   readonly #handles = new Map<string, HandleState>();
   readonly #issued: string[] = [];
   constructor(private readonly now: () => Date = () => new Date()) {}
@@ -142,6 +150,45 @@ export class FakeSecretBroker implements SecretBroker {
       throw new Error('fake broker only serves fake:// refs');
     }
     this.#entries.set(ref, { ...binding, version: 1, material: this.#mint() });
+  }
+
+  /** Stores an explicit org/project secret in memory for tests (`localenc://...`). */
+  async store(opts: {
+    organizationId: string;
+    projectId?: string | null;
+    name: string;
+    purposes: string[];
+    plaintext: string;
+    existingRef?: string | null;
+  }): Promise<{ ref: string; version: number }> {
+    const orgSlug = createHash('sha256')
+      .update(opts.organizationId, 'utf8')
+      .digest('hex')
+      .slice(0, 16);
+    const ref =
+      opts.existingRef && LOCALENC_REF_RE.test(opts.existingRef)
+        ? opts.existingRef
+        : `localenc://${orgSlug}/${randomUUID().replace(/-/g, '')}`;
+    const prev = this.#entries.get(ref);
+    if (prev && prev.organizationId !== opts.organizationId) {
+      throw denied('SCOPE_MISMATCH');
+    }
+    const version = (prev?.version ?? 0) + 1;
+    this.#entries.set(ref, {
+      organizationId: opts.organizationId,
+      projectId: opts.projectId ?? null,
+      purposes: [...opts.purposes],
+      version,
+      material: opts.plaintext,
+    });
+    return { ref, version };
+  }
+
+  async deleteRef(ref: string, organizationId: string): Promise<void> {
+    const prev = this.#entries.get(ref);
+    if (!prev) return;
+    if (prev.organizationId !== organizationId) throw denied('SCOPE_MISMATCH');
+    this.#entries.delete(ref);
   }
 
   #mint(): string {
@@ -159,7 +206,10 @@ export class FakeSecretBroker implements SecretBroker {
     if (!SECRET_REF_RE.test(ref)) throw denied('INVALID_REF');
     const e = this.#entries.get(ref);
     if (!e) throw denied('UNKNOWN_REF');
-    if (e.organizationId !== scope.organizationId || e.projectId !== scope.projectId) {
+    if (
+      e.organizationId !== scope.organizationId ||
+      (e.projectId !== null && e.projectId !== scope.projectId)
+    ) {
       throw denied('SCOPE_MISMATCH');
     }
     if (!e.purposes.includes(purpose)) throw denied('PURPOSE_NOT_ALLOWED');
@@ -194,14 +244,30 @@ export class FakeSecretBroker implements SecretBroker {
 }
 
 /**
- * Selects the broker for a profile. Production has no implemented backend yet (operator decision, ADR-0007), so the
- * production profile FAILS CLOSED unless an external broker is supplied.
+ * Selects the broker for a profile. Production refuses fake backends (operator decision, ADR-0007)
+ * unless an external broker or explicit local-encrypted broker with key is supplied.
  */
 export function createSecretBroker(opts: {
   profile: string;
   external?: SecretBroker;
+  backend?: 'fake' | 'local-encrypted';
+  storeDir?: string;
+  localKey?: string | null;
 }): SecretBroker {
   if (opts.external) return opts.external;
+  if (opts.backend === 'local-encrypted') {
+    if (!opts.localKey) {
+      throw new Error(
+        'JINXED_LOCAL_SECRET_KEY is required when secretBroker.backend is local-encrypted',
+      );
+    }
+    return new EncryptedLocalSecretBroker({
+      storeDir: opts.storeDir ?? '.jinxed-secrets',
+      masterKey: opts.localKey,
+      profile:
+        opts.profile === 'production' || opts.profile === 'test' ? opts.profile : 'development',
+    });
+  }
   if (opts.profile === 'production') {
     throw new Error(
       'no production secret backend configured: secret manager/KMS is an operator decision (ADR-0007)',

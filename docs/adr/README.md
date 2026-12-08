@@ -27,6 +27,7 @@
 | [0023](0023-verification-evidence-arbitration.md)  | Verification, evidence, arbitration (zones B/C/D, trusted runner, independence)       | Accepted (WP-08 REVIEW)                    | 2026-12-05 |
 | [0024](0024-git-lifecycle.md)                      | Git lifecycle: provider port, brokered writes, SHA-bound merge gate, signed webhooks  | Accepted (WP-10 REVIEW; live G10b BLOCKED) | 2026-12-05 |
 | [0025](0025-ui-architecture.md)                    | Command center UI: server-rendered BFF, authorized read models, per-project live feed | Accepted (WP-09 REVIEW)                    | 2026-12-05 |
+| [0026](0026-unified-multi-agent-providers-and-subscriptions.md) | Unified multi-agent LLM hub: providers, subscription CLIs, LLM proxy, routing & council | Accepted (Track M2.5, pre-WP-11)           | 2026-12-08 |
 
 Operator decisions (spec §21) are recorded as _open_ until an authorized operator decides; agents never
 record agreement on the operator's behalf.

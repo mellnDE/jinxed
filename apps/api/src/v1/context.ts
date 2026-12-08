@@ -1,3 +1,4 @@
+import type { Profile } from '@jinxed/config';
 import type { ActionBroker } from '@jinxed/action-broker';
 import type { ArtifactGateway, ObjectStore, Scanner } from '@jinxed/artifact-gateway';
 import type { AuthzPrincipal } from '@jinxed/authz';
@@ -26,12 +27,22 @@ export const DEFAULT_SSE: SseOptions = {
   retryMs: 3000,
 };
 
+export interface LlmProxyOptions {
+  allowLocalProviders?: boolean;
+  localProviderAllowlist?: readonly string[];
+  signingSecret?: string;
+  fetchImpl?: typeof fetch;
+  lookupFn?: (hostname: string) => Promise<Array<{ address: string; family: number }>>;
+}
+
 export interface ApiDeps {
   pool: pg.Pool;
   authenticator: Authenticator;
   directory: PrincipalDirectory;
   /** Secret Broker port (fake in dev/test; production fails closed without a backend, ADR-0007). */
   secrets: SecretBroker;
+  /** Runtime profile (default 'development' in unit/test helpers unless explicitly overridden). */
+  profile?: Profile;
   /** Artifact storage (content-addressed object store + malware scanner). Absent → artifact routes return 503. */
   artifacts?: { store: ObjectStore; scanner: Scanner };
   sse?: Partial<SseOptions>;
@@ -41,6 +52,8 @@ export interface ApiDeps {
     fetchAllowlist?: readonly string[];
     unauthenticated?: UnauthGuardOptions;
   };
+  /** M2.5: control-plane credential-injecting LLM proxy options (ADR-0026). */
+  llmProxy?: LlmProxyOptions;
   rateLimit?: { max: number; timeWindowMs: number };
   /**
    * WP-10 Git lifecycle (ADR-0024). Absent → the git routes and the webhook endpoint answer 503 and the broker has no
@@ -54,9 +67,18 @@ export interface ApiContext {
   logger: Logger;
   authenticator: Authenticator;
   directory: PrincipalDirectory;
+  profile: Profile;
+  secrets: SecretBroker;
   sse: SseOptions;
   broker: ActionBroker;
   artifacts: ArtifactGateway | null;
+  llmProxy: {
+    allowLocalProviders: boolean;
+    localProviderAllowlist: readonly string[];
+    signingSecret: string;
+    fetchImpl?: typeof fetch;
+    lookupFn?: (hostname: string) => Promise<Array<{ address: string; family: number }>>;
+  };
   /** WP-10: null when no provider is configured (routes answer 503 DEPENDENCY_UNAVAILABLE). */
   git: GitLifecycleService | null;
 }

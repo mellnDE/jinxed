@@ -6,6 +6,7 @@ import {
   JinxedError,
   type ArbitrationDecision,
   type ArbitrationOutcome,
+  type ReworkFeedbackData,
 } from '@jinxed/contracts';
 import { combine, gatesPassed, type Gates } from '@jinxed/arbitration';
 import {
@@ -42,7 +43,7 @@ export interface RunRow {
   subject_task_id: string;
   subject_root_id: string;
   round: number;
-  profile: 'standard' | 'critical';
+  profile: 'standard' | 'critical' | 'peer_review' | 'council';
   input_hash: string;
   criteria_hash: string;
   snapshot: Record<string, unknown>;
@@ -51,6 +52,9 @@ export interface RunRow {
   requires_runner: boolean;
   requires_family_separation: boolean;
   requires_human: boolean;
+  council_size: number;
+  max_review_rounds: number;
+  rework_feedback: ReworkFeedbackData | null;
   test_baseline_id: string | null;
   test_baseline_hash: string | null;
   candidate_digest: string | null;
@@ -71,8 +75,9 @@ export interface RunRow {
 
 export const RUN_COLUMNS = `id, organization_id, project_id, subject_task_id, subject_root_id, round, profile, input_hash,
   criteria_hash, snapshot, snapshot_hash, policy_revision, requires_runner, requires_family_separation, requires_human,
-  test_baseline_id, test_baseline_hash, candidate_digest, candidate_attempt_id, candidate, candidate_family,
-  reviewer_replacements, status, outcome, reason_codes, bundle, bundle_hash, gates, gates_passed, version, created_at`;
+  council_size, max_review_rounds, rework_feedback, test_baseline_id, test_baseline_hash, candidate_digest,
+  candidate_attempt_id, candidate, candidate_family, reviewer_replacements, status, outcome, reason_codes, bundle,
+  bundle_hash, gates, gates_passed, version, created_at`;
 
 export interface Candidate {
   attemptId: string | null;
@@ -278,9 +283,9 @@ export class VerificationService {
       `INSERT INTO jinxed.verification_runs (organization_id, project_id, subject_task_id, subject_root_id, round,
          profile, input_hash, criteria_hash, snapshot, snapshot_hash, policy_revision, requires_runner,
          requires_family_separation, requires_human, test_baseline_id, test_baseline_hash, status, outcome,
-         reason_codes, created_by)
+         reason_codes, created_by, council_size, max_review_rounds)
        VALUES ($1, $2, $3, $4, $5, $6, $7, jinxed.jsonb_digest($8::jsonb), $9, repeat('0', 64), $10, $11, $12, $13,
-               $14, $15, $16, $17, $18, $19)
+               $14, $15, $16, $17, $18, $19, $20, $21)
        RETURNING ${RUN_COLUMNS}`,
       [
         s.organizationId,
@@ -302,6 +307,8 @@ export class VerificationService {
         blocked.length > 0 ? 'BLOCKED' : null,
         blocked,
         s.actorId,
+        p?.councilSize ?? 1,
+        p?.maxReviewRounds ?? MAX_REVIEW_ROUNDS,
       ],
     );
     const run = r.rows[0]!;
@@ -315,6 +322,7 @@ export class VerificationService {
         subjectTaskId: t.id,
         round,
         profile: run.profile,
+        councilSize: run.council_size,
         snapshotHash: run.snapshot_hash,
         policyRevision: run.policy_revision,
       },
@@ -323,8 +331,10 @@ export class VerificationService {
       out.blocked++;
       return;
     }
-    await this.#createBlindReview(s, run);
-    out.reviewTasks++;
+    if (p?.requiresBlind !== false) {
+      await this.#createBlindReview(s, run);
+      out.reviewTasks++;
+    }
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -481,15 +491,17 @@ export class VerificationService {
       'SELECT lock_hash, review_id FROM jinxed.review_locks WHERE run_id = $1',
       [run.id],
     );
-    let lockHash = lock.rows[0]?.lock_hash ?? null;
-    // --- blind phase ---
-    if (!lockHash) {
-      const r = await this.#blindPhase(s, run, reviews, out);
-      if (r === 'blocked') return;
-      lockHash = r;
-      if (!lockHash) return;
-    } else {
-      await this.#closeSupersededBlindTasks(s, reviews);
+    let lockHash: string | null = lock.rows[0]?.lock_hash ?? null;
+    if (run.profile !== 'peer_review') {
+      // --- blind phase ---
+      if (!lockHash) {
+        const r = await this.#blindPhase(s, run, reviews, out);
+        if (r === 'blocked') return;
+        lockHash = r;
+        if (!lockHash) return;
+      } else {
+        await this.#closeSupersededBlindTasks(s, reviews);
+      }
     }
     if (!run.candidate || !run.candidate_digest) return;
     // --- adversarial phase ---
@@ -895,12 +907,11 @@ export class VerificationService {
     s: EngineScope,
     run: RunRow,
     reviews: ReviewRow[],
-    lockHash: string,
+    lockHash: string | null,
     out: VerificationTickResult,
   ): Promise<AdversarialReviewReport | null | 'blocked'> {
     const adv = reviews.filter((r) => r.kind === 'ADVERSARIAL');
-    const done = adv.find((r) => r.status === 'SUBMITTED');
-    if (done) return done.report as AdversarialReviewReport;
+    const targetCount = run.council_size;
     for (const rv of adv) {
       if (rv.status !== 'PENDING' || !rv.task_id) continue;
       const t = await requireTask(s, rv.task_id, 'update');
@@ -920,6 +931,9 @@ export class VerificationService {
           fake: isFake(prov),
           attempt_id: await this.#lastAttempt(s, t.id),
         });
+        rv.status = 'SUBMITTED';
+        rv.report = report as unknown as Record<string, unknown>;
+        rv.fake = isFake(prov);
         await this.#finishReviewTask(s, t.id, true);
         await audit(s, {
           action: 'verification.adversarial_submit',
@@ -927,15 +941,23 @@ export class VerificationService {
           decision: 'SUCCEEDED',
           payload: { overall: report.overall, fake: isFake(prov) },
         });
-        return report;
-      }
-      if (['FAILED', 'TIMED_OUT', 'CANCELLED', 'BLOCKED'].includes(t.state)) {
+      } else if (['FAILED', 'TIMED_OUT', 'CANCELLED', 'BLOCKED'].includes(t.state)) {
         await this.#setReview(s, rv, { status: 'INVALIDATED', reason_codes: ['REVIEWER_FAILED'] });
         rv.status = 'INVALIDATED';
         out.invalidatedReviews++;
       }
     }
-    if (adv.some((r) => r.status === 'PENDING')) return null;
+    const submitted = adv.filter((r) => r.status === 'SUBMITTED');
+    if (submitted.length >= targetCount) {
+      if (targetCount === 1) {
+        return submitted[0]!.report as AdversarialReviewReport;
+      }
+      return this.#mergeCouncilReports(run, lockHash, submitted.slice(0, targetCount));
+    }
+    const pendingCount = adv.filter((r) => r.status === 'PENDING').length;
+    const toSpawn = targetCount - submitted.length - pendingCount;
+    if (toSpawn <= 0) return null;
+
     const failed = adv.filter((r) => r.status === 'INVALIDATED').length;
     if (failed > 0) {
       const cur = (
@@ -944,65 +966,121 @@ export class VerificationService {
           [run.id],
         )
       ).rows[0]!;
-      if (cur.reviewer_replacements >= MAX_REVIEWER_REPLACEMENTS) {
+      const delta = Math.max(0, Math.min(toSpawn, failed - cur.reviewer_replacements));
+      if (cur.reviewer_replacements + delta > MAX_REVIEWER_REPLACEMENTS) {
         await this.#block(s, { ...run, version: cur.version }, ['REVIEWER_UNAVAILABLE'], out);
         return 'blocked';
       }
-      Object.assign(
-        run,
-        await this.#updateRun(
-          s,
-          { ...run, version: cur.version },
-          { reviewer_replacements: cur.reviewer_replacements + 1 },
-        ),
-      );
+      if (delta > 0) {
+        Object.assign(
+          run,
+          await this.#updateRun(
+            s,
+            { ...run, version: cur.version },
+            { reviewer_replacements: cur.reviewer_replacements + delta },
+          ),
+        );
+      }
     }
     const blind = reviews.find((r) => r.kind === 'BLIND' && r.status === 'LOCKED');
     const br = blind?.report as BlindReviewReport | undefined;
-    // Zone C: after the lock — the candidate (summary + hash-bound artifact refs) and the blind checks.
-    const task = await this.#createVerificationTask(s, run, 'adversarial_reviewer', {
-      runId: run.id,
-      candidateDigest: run.candidate_digest,
-      blindLockHash: lockHash,
-      acceptanceCriteria: run.snapshot.acceptanceCriteria,
-      subjectGoal: run.snapshot.goal,
-      blindChecks: br
-        ? {
-            criteriaChecks: br.criteriaChecks,
-            counterexamples: br.counterexamples,
-            testPlan: br.testPlan,
-          }
-        : null,
-      candidate: {
-        summary: run.candidate!.summary,
-        artifacts: run.candidate!.artifacts.map((a) => ({
-          ref: a.ref,
-          sha256: a.sha256,
-          name: a.name,
-        })),
-        // B1: the pushed change is the candidate — read it through the worker gateway
-        // (`/leases/git/candidate`: the diff vs base, re-hashed against this digest)
-        ...(run.candidate!.git
+    for (let i = 0; i < toSpawn; i++) {
+      const seat = submitted.length + pendingCount + i + 1;
+      // Zone C: candidate (summary + hash-bound artifact refs) and locked blind checks (when required).
+      const task = await this.#createVerificationTask(s, run, 'adversarial_reviewer', {
+        runId: run.id,
+        candidateDigest: run.candidate_digest,
+        blindLockHash: lockHash,
+        ...(targetCount > 1 ? { councilSeat: seat, councilSize: targetCount } : {}),
+        acceptanceCriteria: run.snapshot.acceptanceCriteria,
+        subjectGoal: run.snapshot.goal,
+        blindChecks: br
           ? {
-              git: {
-                repositoryId: run.candidate!.git.repositoryId,
-                headSha: run.candidate!.git.headSha,
-                baseSha: run.candidate!.git.baseSha,
-                treeDigest: run.candidate!.git.treeDigest,
-                read: 'POST /leases/git/candidate',
-              },
+              criteriaChecks: br.criteriaChecks,
+              counterexamples: br.counterexamples,
+              testPlan: br.testPlan,
             }
-          : {}),
-      },
-    });
-    await this.#insertReview(s, run, 'ADVERSARIAL', task.id);
-    out.reviewTasks++;
+          : null,
+        candidate: {
+          summary: run.candidate!.summary,
+          artifacts: run.candidate!.artifacts.map((a) => ({
+            ref: a.ref,
+            sha256: a.sha256,
+            name: a.name,
+          })),
+          // B1: the pushed change is the candidate — read it through the worker gateway
+          // (`/leases/git/candidate`: the diff vs base, re-hashed against this digest)
+          ...(run.candidate!.git
+            ? {
+                git: {
+                  repositoryId: run.candidate!.git.repositoryId,
+                  headSha: run.candidate!.git.headSha,
+                  baseSha: run.candidate!.git.baseSha,
+                  treeDigest: run.candidate!.git.treeDigest,
+                  read: 'POST /leases/git/candidate',
+                },
+              }
+            : {}),
+        },
+      });
+      await this.#insertReview(s, run, 'ADVERSARIAL', task.id);
+      out.reviewTasks++;
+    }
     return null;
+  }
+
+  #mergeCouncilReports(
+    run: RunRow,
+    lockHash: string | null,
+    members: ReviewRow[],
+  ): AdversarialReviewReport {
+    const reports = members.map((m) => m.report as AdversarialReviewReport);
+    const n = (run.snapshot.acceptanceCriteria as unknown[]).length;
+    const majority = Math.ceil(reports.length / 2);
+    const findings: AdversarialReviewReport['findings'] = [];
+    for (let criterion = 0; criterion < n; criterion++) {
+      const perCrit = reports
+        .map((r) => r.findings.find((f) => f.criterion === criterion))
+        .filter((f): f is NonNullable<typeof f> => f !== undefined);
+      const contradicted = perCrit.some((f) => f.verdict === 'contradicted');
+      const supportedCount = perCrit.filter((f) => f.verdict === 'supported').length;
+      const verdict: AdversarialReviewReport['findings'][number]['verdict'] = contradicted
+        ? 'contradicted'
+        : supportedCount >= majority
+          ? 'supported'
+          : 'insufficient';
+      const evidenceRefs = [...new Set(perCrit.flatMap((f) => f.evidenceRefs))].slice(0, 8);
+      const comment = perCrit
+        .map((f) => f.comment)
+        .filter((c): c is string => typeof c === 'string' && c.length > 0)
+        .join(' | ')
+        .slice(0, 2000);
+      findings.push({
+        criterion,
+        verdict,
+        evidenceRefs,
+        ...(comment ? { comment } : {}),
+      });
+    }
+    const passVotes = reports.filter((r) => r.overall === 'PASS').length;
+    const overall: 'PASS' | 'FAIL' =
+      passVotes >= majority && findings.every((f) => f.verdict === 'supported') ? 'PASS' : 'FAIL';
+    const reasonCodes = [...new Set(reports.flatMap((r) => r.reasonCodes))].slice(0, 10);
+    return {
+      schemaVersion: 1,
+      kind: 'adversarial_review',
+      runId: run.id,
+      candidateDigest: run.candidate_digest!,
+      blindLockHash: lockHash,
+      findings,
+      overall,
+      reasonCodes,
+    };
   }
 
   #validAdversarial(
     run: RunRow,
-    lockHash: string,
+    lockHash: string | null,
     report: unknown,
   ): report is AdversarialReviewReport {
     if (!isValid(AdversarialReviewReport, report)) return false;
@@ -1010,7 +1088,7 @@ export class VerificationService {
     return (
       report.runId === run.id &&
       report.candidateDigest === run.candidate_digest &&
-      report.blindLockHash === lockHash &&
+      (lockHash === null ? report.blindLockHash === null : report.blindLockHash === lockHash) &&
       report.findings.every((f) => f.criterion < n)
     );
   }
@@ -1055,7 +1133,7 @@ export class VerificationService {
     s: EngineScope,
     run: RunRow,
     subject: TaskRow,
-    lockHash: string,
+    lockHash: string | null,
     adv: AdversarialReviewReport,
     runner: RunnerFact[],
     expectedChecks: number,
@@ -1114,7 +1192,7 @@ export class VerificationService {
       );
     }
     const blind = reviews.find((r) => r.kind === 'BLIND' && r.status === 'LOCKED');
-    const advRow = reviews.find((r) => r.kind === 'ADVERSARIAL' && r.status === 'SUBMITTED');
+    const advRows = reviews.filter((r) => r.kind === 'ADVERSARIAL' && r.status === 'SUBMITTED');
     const family = run.requires_family_separation ? await this.#familiesSeparated(s, run) : true;
     // Independence Profile: derived by the DB from server-known identities / access history (0022), never from a
     // reviewer's statement; the bundle guard re-derives it and refuses any difference.
@@ -1126,8 +1204,8 @@ export class VerificationService {
         )
       ).rows[0]?.p ?? null;
     const gates: Gates = {
-      blindLocked: true,
-      adversarialReviewed: true,
+      blindLocked: run.profile === 'peer_review' ? true : lockHash !== null,
+      adversarialReviewed: advRows.length >= run.council_size,
       runnerPassed: run.requires_runner
         ? runner.length === expectedChecks &&
           runner.length > 0 &&
@@ -1138,7 +1216,9 @@ export class VerificationService {
       policyCurrent: rev === run.policy_revision,
       independent: independenceSatisfied(independence),
     };
-    const fakeReviewers = [blind?.fake, advRow?.fake].some((f) => f !== false);
+    const fakeReviewers = [...(blind ? [blind.fake] : []), ...advRows.map((x) => x.fake)].some(
+      (f) => f !== false,
+    );
     const bundle = {
       schemaVersion: 1,
       runId: run.id,
@@ -1164,6 +1244,18 @@ export class VerificationService {
         reportHash: r.reportHash,
       })),
       adversarial: { overall: adv.overall, reasonCodes: adv.reasonCodes },
+      ...(run.council_size > 1
+        ? {
+            council: {
+              size: run.council_size,
+              reviewCount: advRows.length,
+              verdicts: advRows.map((x) => ({
+                reviewId: x.id,
+                overall: (x.report as AdversarialReviewReport).overall,
+              })),
+            },
+          }
+        : {}),
       gates,
       gatesPassed: gatesPassed(gates),
       // Fake profiles are marked in the bundle the arbiter sees and in the stored evidence.
@@ -1211,6 +1303,46 @@ export class VerificationService {
     subject: TaskRow,
     out: VerificationTickResult,
   ) {
+    if (run.profile === 'peer_review' && !run.requires_human) {
+      const adv = (run.bundle?.adversarial as { overall?: string } | undefined)?.overall;
+      const decision: ArbitrationDecision =
+        adv === 'PASS' && run.gates_passed === true ? 'ACCEPT' : 'CHANGES_REQUESTED';
+      const reasons =
+        decision === 'ACCEPT' ? ['PEER_REVIEW_ACCEPTED'] : ['PEER_REVIEW_CHANGES_REQUESTED'];
+      const existing = await s.q.query<{ id: string }>(
+        `SELECT id FROM jinxed.arbitration_decisions WHERE run_id = $1 AND source = 'system'`,
+        [run.id],
+      );
+      if (!existing.rows[0]) {
+        await s.q.query(
+          `INSERT INTO jinxed.arbitration_decisions (organization_id, project_id, run_id, source, decision, bundle_hash,
+             candidate_digest, input_hash, criteria_hash, policy_revision, reason_codes, comment, decided_by)
+           VALUES ($1, $2, $3, 'system', $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          [
+            s.organizationId,
+            s.projectId,
+            run.id,
+            decision,
+            run.bundle_hash,
+            run.candidate_digest,
+            run.input_hash,
+            run.criteria_hash,
+            run.policy_revision,
+            reasons,
+            'Automated peer review decision',
+            s.actorId,
+          ],
+        );
+      }
+      const c = combine({
+        gates: run.gates!,
+        co: decision,
+        requiresHuman: false,
+        human: null,
+      });
+      await this.#apply(s, run, subject, c.outcome, c.reasonCodes, out);
+      return;
+    }
     const d = await s.q.query<TaskRow>(
       `SELECT ${TASK_COLUMNS} FROM jinxed.tasks WHERE verification_run_id = $1 AND verification_role = 'arbiter'
        ORDER BY created_at`,
@@ -1356,10 +1488,15 @@ export class VerificationService {
   ): Promise<void> {
     if (outcome === 'HUMAN_ESCALATION') return this.#escalate(s, run, reasons, out);
     if (outcome === 'BLOCKED') return this.#block(s, run, reasons, out);
+    let reworkFeedback: ReworkFeedbackData | null = null;
+    if (outcome === 'CHANGES_REQUESTED') {
+      reworkFeedback = await this.#buildReworkFeedback(s, run, reasons);
+    }
     await this.#updateRun(s, run, {
       status: 'DECIDED',
       outcome,
       reason_codes: reasons.slice(0, 20),
+      ...(reworkFeedback ? { rework_feedback: reworkFeedback } : {}),
     });
     out.decided++;
     await audit(s, {
@@ -1381,7 +1518,7 @@ export class VerificationService {
         [subject.id],
       )
     ).rows[0]!.n;
-    if (outcome === 'REJECTED' || rounds >= MAX_REVIEW_ROUNDS) {
+    if (outcome === 'REJECTED' || rounds >= run.max_review_rounds) {
       await transition(
         s,
         changes,
@@ -1395,6 +1532,88 @@ export class VerificationService {
       return;
     }
     await transition(s, changes, 'READY', 'REWORK_REQUESTED');
+  }
+
+  async #buildReworkFeedback(
+    s: EngineScope,
+    run: RunRow,
+    reasons: string[],
+  ): Promise<ReworkFeedbackData> {
+    const blockerClaims: string[] = [];
+    const suggestedFixes: string[] = [];
+    const reviewerNotes: string[] = [];
+
+    const claims = await s.q.query<{ criterion: number; statement: string; status: string }>(
+      `SELECT criterion, statement, status FROM jinxed.claims WHERE run_id = $1 ORDER BY criterion`,
+      [run.id],
+    );
+    for (const c of claims.rows) {
+      if (c.status === 'contradicted' || c.status === 'insufficient') {
+        blockerClaims.push(`criterion[${c.criterion}] (${c.status}): ${c.statement}`.slice(0, 1000));
+      }
+    }
+    if (run.gates) {
+      for (const [k, ok] of Object.entries(run.gates)) {
+        if (ok === false) blockerClaims.push(`gate:${k}=false`.slice(0, 1000));
+      }
+    }
+
+    const advReviews = await s.q.query<{ report: AdversarialReviewReport | null }>(
+      `SELECT report FROM jinxed.reviews WHERE run_id = $1 AND kind = 'ADVERSARIAL' AND status = 'SUBMITTED'
+       ORDER BY created_at`,
+      [run.id],
+    );
+    for (const rv of advReviews.rows) {
+      for (const f of rv.report?.findings ?? []) {
+        if (f.verdict !== 'supported' && f.comment) {
+          suggestedFixes.push(`criterion[${f.criterion}] ${f.comment}`.slice(0, 1000));
+        }
+      }
+      for (const rc of rv.report?.reasonCodes ?? []) {
+        reviewerNotes.push(rc.slice(0, 1000));
+      }
+    }
+
+    if (run.requires_runner) {
+      const runners = await s.q.query<{ check_name: string; check_kind: string; exit_code: number | null }>(
+        `SELECT check_name, check_kind, exit_code FROM jinxed.runner_reports
+         WHERE run_id = $1 AND candidate_digest = $2 AND exit_code IS DISTINCT FROM 0
+         ORDER BY check_name`,
+        [run.id, run.candidate_digest],
+      );
+      for (const rr of runners.rows) {
+        suggestedFixes.push(
+          `runner check ${rr.check_name} (${rr.check_kind}) exited ${rr.exit_code ?? 'null'}`.slice(0, 1000),
+        );
+      }
+    }
+
+    const decisions = await s.q.query<{ source: string; decision: string; comment: string | null }>(
+      `SELECT source, decision, comment FROM jinxed.arbitration_decisions
+       WHERE run_id = $1 AND bundle_hash = $2 ORDER BY created_at`,
+      [run.id, run.bundle_hash],
+    );
+    for (const d of decisions.rows) {
+      if (d.comment) reviewerNotes.push(`${d.source}:${d.decision}: ${d.comment}`.slice(0, 1000));
+    }
+    for (const r of reasons) {
+      reviewerNotes.push(r.slice(0, 1000));
+    }
+
+    const summaryParts = [
+      `Round ${run.round} (${run.profile}) requested changes`,
+      reasons.length > 0 ? `reasons: ${reasons.slice(0, 5).join(', ')}` : '',
+      suggestedFixes.length > 0 ? `fixes: ${suggestedFixes[0]}` : '',
+    ].filter(Boolean);
+
+    return {
+      reviewRound: run.round,
+      previousAttemptId: run.candidate_attempt_id ?? '00000000-0000-0000-0000-000000000000',
+      summary: summaryParts.join(' — ').slice(0, 2000),
+      blockerClaims: [...new Set(blockerClaims)].slice(0, 50),
+      suggestedFixes: [...new Set(suggestedFixes)].slice(0, 50),
+      reviewerNotes: [...new Set(reviewerNotes)].slice(0, 50),
+    };
   }
 
   async #acceptSubject(s: EngineScope, taskId: string, out: VerificationTickResult): Promise<void> {

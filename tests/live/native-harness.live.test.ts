@@ -30,6 +30,9 @@ const BIN: Record<RealAdapterId, string> = {
   pi: 'JINXED_LIVE_PI_BIN',
   codex: 'JINXED_LIVE_CODEX_BIN',
   'claude-code': 'JINXED_LIVE_CLAUDE_CODE_BIN',
+  antigravity: 'JINXED_LIVE_ANTIGRAVITY_BIN',
+  'gemini-cli': 'JINXED_LIVE_GEMINI_BIN',
+  opencode: 'JINXED_LIVE_OPENCODE_BIN',
 };
 
 if (pre.status === 'READY') {

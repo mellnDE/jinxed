@@ -7,10 +7,15 @@ import { appendAuditEvent } from '@jinxed/audit';
 import type { Logger } from '@jinxed/observability';
 import { withScope } from '@jinxed/persistence';
 import {
+  acknowledgeMessage,
   checkLease,
   commitUsage,
+  markDelivered,
+  receiveMessages,
   requireTask,
   reserve,
+  sendMessage,
+  SYSTEM_PRINCIPAL_ID,
   TaskEngine,
   type BudgetAmounts,
   type EngineScope,
@@ -40,13 +45,23 @@ import {
   type ArtifactReadRequest as ArtifactReadBody,
   type LeaseRefBody,
   type ReportRequest as ReportBody,
+  type TaskBrief,
   type ToolAuditRecord,
   type ToolManifest,
+  WorkerMessageAckRequest,
+  WorkerMessagePollRequest,
+  WorkerMessagePollResponse,
+  WorkerMessageSendRequest,
+  WorkerMessageSendResponse,
+  type WorkerMessageAckRequest as WorkerMessageAckBody,
+  type WorkerMessagePollRequest as WorkerMessagePollBody,
+  type WorkerMessageSendRequest as WorkerMessageSendBody,
 } from '@jinxed/worker-runtime';
 import type pg from 'pg';
 import { ErrorBody } from '../v1/schemas';
 import { UnauthGuard, type UnauthGuardOptions } from './unauth-guard';
 import { gitLeaseRoutes } from './git-routes';
+import { registerWorkerLlmProxy, type LlmProxyConfig } from './llm-proxy';
 import type { ActionBroker } from '@jinxed/action-broker';
 import type { GitLifecycleService } from '@jinxed/software-lifecycle';
 
@@ -77,6 +92,8 @@ export interface WorkerGatewayOptions {
   /** WP-10: the API's Action Broker (with the provider executors) and Git lifecycle; absent → git routes answer 503. */
   broker?: ActionBroker | null;
   git?: GitLifecycleService | null;
+  /** M2.5: control-plane credential-injecting LLM proxy config (ADR-0026). */
+  llmProxy?: LlmProxyConfig;
 }
 
 interface WorkerIdentity {
@@ -223,7 +240,8 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           throw new JinxedError('RATE_LIMITED', 'too many unauthenticated requests');
         }
       };
-      if (req.url.split('?')[0] === '/api/v1/worker/enroll') {
+      const rawPath = req.url.split('?')[0] ?? '';
+      if (rawPath === '/api/v1/worker/enroll' || rawPath.startsWith('/api/v1/worker/llm/proxy/')) {
         blocked();
         return;
       }
@@ -666,6 +684,82 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
                     )
                   ).rows
                 : [];
+            const wRow = (
+              await s.q.query<{
+                auth_mode: string;
+                execution_mode: string;
+                capability_status: string;
+                provider_connection_id: string | null;
+              }>(
+                `SELECT auth_mode, execution_mode, capability_status, provider_connection_id
+                 FROM jinxed.workers WHERE id = $1`,
+                [w.workerId],
+              )
+            ).rows[0];
+            const allowOperatorAttested =
+              (
+                await s.q.query<{ allow_operator_attested: boolean }>(
+                  `SELECT allow_operator_attested FROM jinxed.projects
+                   WHERE organization_id = $1 AND id = $2`,
+                  [s.organizationId, s.projectId],
+                )
+              ).rows[0]?.allow_operator_attested ?? false;
+            const reviewRound = t.verification_run_id
+              ? ((
+                  await s.q.query<{ round: number }>(
+                    `SELECT round FROM jinxed.verification_runs
+                     WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
+                    [s.organizationId, s.projectId, t.verification_run_id],
+                  )
+                ).rows[0]?.round ?? null)
+              : null;
+            const reworkFeedback =
+              t.zone === 'A_EXECUTION'
+                ? ((
+                    await s.q.query<{ fb: TaskBrief['reworkFeedback'] }>(
+                      'SELECT jinxed.task_rework_feedback($1, $2, $3) AS fb',
+                      [s.organizationId, s.projectId, t.id],
+                    )
+                  ).rows[0]?.fb ?? null)
+                : null;
+            const taskBrief: TaskBrief = {
+              title: t.title,
+              kind: t.kind,
+              goal: String((t.input as { goal?: unknown }).goal ?? ''),
+              details:
+                typeof (t.input as { details?: unknown }).details === 'string'
+                  ? (t.input as { details: string }).details
+                  : null,
+              acceptanceCriteria: t.acceptance_criteria,
+              timeoutSeconds: t.timeout_seconds,
+              deadlineAt: t.deadline_at.toISOString(),
+              zone: t.zone,
+              // WP-08: a verification attempt runs in its verification role (B/C/D); else the WP-07 role
+              ...(t.verification_role
+                ? { role: t.verification_role }
+                : t.orchestration_role
+                  ? { role: t.orchestration_role }
+                  : {}),
+              ...(answers.length > 0 ? { answers } : {}),
+              // WP-06: sensitivity attributes for the worker's harness gate (server-derived)
+              classification: t.classification,
+              riskClass: t.risk_class,
+              requestedCapabilities: t.requested_capabilities,
+              // M2.5: verification context, provider routing metadata, and rework feedback
+              verificationRole: t.verification_role,
+              verificationSubjectId: t.verification_subject_id,
+              reviewRound,
+              reworkFeedback,
+              providerConnectionId: wRow?.provider_connection_id ?? null,
+              ...(wRow
+                ? {
+                    authMode: wRow.auth_mode,
+                    executionMode: wRow.execution_mode,
+                    capabilityStatus: wRow.capability_status,
+                  }
+                : {}),
+              allowOperatorAttested,
+            };
             return {
               lease: {
                 projectId,
@@ -676,33 +770,49 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
                 expiresAt: lease.expiresAt,
                 grantedActions: lease.grantedActions,
               },
-              task: {
-                title: t.title,
-                kind: t.kind,
-                goal: String((t.input as { goal?: unknown }).goal ?? ''),
-                details:
-                  typeof (t.input as { details?: unknown }).details === 'string'
-                    ? (t.input as { details: string }).details
-                    : null,
-                acceptanceCriteria: t.acceptance_criteria,
-                timeoutSeconds: t.timeout_seconds,
-                deadlineAt: t.deadline_at.toISOString(),
-                zone: t.zone,
-                // WP-08: a verification attempt runs in its verification role (B/C/D); else the WP-07 role
-                ...(t.verification_role
-                  ? { role: t.verification_role }
-                  : t.orchestration_role
-                    ? { role: t.orchestration_role }
-                    : {}),
-                ...(answers.length > 0 ? { answers } : {}),
-                // WP-06: sensitivity attributes for the worker's harness gate (server-derived)
-                classification: t.classification,
-                riskClass: t.risk_class,
-                requestedCapabilities: t.requested_capabilities,
-              },
+              task: taskBrief,
             };
           });
-          if (got) return got;
+          if (got) {
+            if (got.task.providerConnectionId) {
+              const connRow = await withScope(
+                opts.pool,
+                {
+                  principalId: WORKER_GATEWAY_PRINCIPAL_ID,
+                  organizationId: w.organizationId,
+                  projectIds: [projectId],
+                },
+                async (gq) =>
+                  (
+                    await gq.query<{
+                      o_default_model: string | null;
+                      o_conn_allowed_models: string[] | null;
+                      o_grant_allowed_models: string[] | null;
+                    }>(
+                      `SELECT o_default_model, o_conn_allowed_models, o_grant_allowed_models
+                       FROM jinxed.worker_provider_connection_get($1, $2, $3)`,
+                      [w.organizationId, projectId, got.task.providerConnectionId],
+                    )
+                  ).rows[0],
+              );
+              if (connRow) {
+                const cm = connRow.o_conn_allowed_models ?? [];
+                const gm = connRow.o_grant_allowed_models ?? [];
+                let resolved: string[] = [];
+                if (cm.length > 0 && gm.length > 0) {
+                  const gSet = new Set(gm);
+                  resolved = cm.filter((m) => gSet.has(m));
+                } else {
+                  resolved = gm.length > 0 ? gm : cm;
+                }
+                if (resolved.length === 0 && connRow.o_default_model) {
+                  resolved = [connRow.o_default_model];
+                }
+                if (resolved.length > 0) got.task.allowedModels = resolved;
+              }
+            }
+            return got;
+          }
         }
         return reply.status(204).send();
       },
@@ -796,6 +906,175 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
           );
         });
         return reply.status(201).send({ ref: v.ref, state: v.state, sha256: v.sha256 });
+      },
+    );
+
+    app.post<{ Body: WorkerMessageSendBody }>(
+      '/messages/send',
+      {
+        schema: {
+          tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
+          summary: 'M2.5: send an inter-agent message within the leased project (never Zone B blind).',
+          body: WorkerMessageSendRequest,
+          response: workerErrors({ 201: WorkerMessageSendResponse }),
+        },
+      },
+      async (req, reply) => {
+        const scopeIds = await inLease(req, req.body.lease, 'message.send', async (s, ref) => {
+          await requireValidLease(req, s, ref, req.body.lease, 'message.send');
+          const sender = await requireTask(s, ref.taskId);
+          if (sender.zone === 'B_BLIND') {
+            deny(req, {
+              action: 'message.send',
+              reasonCode: 'ZONE_BLIND_DENIED',
+              projectId: s.projectId,
+              resourceId: `task:${ref.taskId}`,
+            });
+            throw new JinxedError('FORBIDDEN', 'blind zone messaging is forbidden', {
+              reason: 'ZONE_BLIND_DENIED',
+            });
+          }
+          return { orgId: s.organizationId, projectId: s.projectId };
+        });
+        const rawRecipientId =
+          typeof req.body.message.recipientId === 'string' ? req.body.message.recipientId : '';
+        const match = /^task:([0-9a-f-]{36})$/.exec(rawRecipientId);
+        if (match) {
+          const recipientZone = await withScope(
+            opts.pool,
+            {
+              principalId: SYSTEM_PRINCIPAL_ID,
+              organizationId: scopeIds.orgId,
+              projectIds: [scopeIds.projectId],
+            },
+            async (sq) =>
+              (
+                await sq.query<{ zone: string }>(
+                  `SELECT zone FROM jinxed.tasks
+                   WHERE organization_id = $1 AND project_id = $2 AND id = $3`,
+                  [scopeIds.orgId, scopeIds.projectId, match[1]!],
+                )
+              ).rows[0]?.zone ?? null,
+          );
+          if (recipientZone === 'B_BLIND') {
+            deny(req, {
+              action: 'message.send',
+              reasonCode: 'ZONE_BLIND_DENIED',
+              projectId: req.body.lease.projectId,
+              resourceId: `task:${match[1]!}`,
+            });
+            throw new JinxedError('FORBIDDEN', 'blind zone messaging is forbidden', {
+              reason: 'ZONE_BLIND_DENIED',
+            });
+          }
+        }
+        const sent = await inLease(req, req.body.lease, 'message.send', async (s, ref) => {
+          await requireValidLease(req, s, ref, req.body.lease, 'message.send');
+          return sendMessage(
+            s,
+            ref,
+            req.body.message as unknown as Parameters<typeof sendMessage>[2],
+          );
+        });
+        return reply.status(201).send(sent);
+      },
+    );
+
+    app.post<{ Body: WorkerMessagePollBody }>(
+      '/messages/poll',
+      {
+        schema: {
+          tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
+          summary:
+            'M2.5: deliver and poll messages addressed to the leased task (never Zone B blind).',
+          body: WorkerMessagePollRequest,
+          response: workerErrors({ 200: WorkerMessagePollResponse }),
+        },
+      },
+      async (req) => {
+        const scopeIds = await inLease(req, req.body.lease, 'message.poll', async (s, ref) => {
+          await requireValidLease(req, s, ref, req.body.lease, 'message.poll');
+          const t = await requireTask(s, ref.taskId);
+          if (t.zone === 'B_BLIND') {
+            deny(req, {
+              action: 'message.poll',
+              reasonCode: 'ZONE_BLIND_DENIED',
+              projectId: s.projectId,
+              resourceId: `task:${ref.taskId}`,
+            });
+            throw new JinxedError('FORBIDDEN', 'blind zone messaging is forbidden', {
+              reason: 'ZONE_BLIND_DENIED',
+            });
+          }
+          return { orgId: s.organizationId, projectId: s.projectId, taskId: ref.taskId };
+        });
+        await withScope(
+          opts.pool,
+          {
+            principalId: SYSTEM_PRINCIPAL_ID,
+            organizationId: scopeIds.orgId,
+            projectIds: [scopeIds.projectId],
+          },
+          async (sq) => {
+            const sysScope: EngineScope = {
+              q: sq,
+              organizationId: scopeIds.orgId,
+              projectId: scopeIds.projectId,
+              actorId: SYSTEM_PRINCIPAL_ID,
+            };
+            const queued = await sq.query<{ id: string }>(
+              `SELECT id FROM jinxed.agent_messages
+               WHERE organization_id = $1 AND project_id = $2 AND recipient_task_id = $3
+                 AND delivery_status = 'QUEUED' AND expires_at > now()
+               ORDER BY created_at, id LIMIT 100`,
+              [scopeIds.orgId, scopeIds.projectId, scopeIds.taskId],
+            );
+            for (const row of queued.rows) {
+              await markDelivered(sysScope, row.id);
+            }
+          },
+        );
+        const messages = await inLease(req, req.body.lease, 'message.poll', async (s, ref) => {
+          await requireValidLease(req, s, ref, req.body.lease, 'message.poll');
+          return receiveMessages(s, ref);
+        });
+        return { messages: messages as unknown as Record<string, unknown>[] };
+      },
+    );
+
+    app.post<{ Body: WorkerMessageAckBody }>(
+      '/messages/ack',
+      {
+        schema: {
+          tags: ['worker-protocol'],
+          security: [{ workerSession: [] }],
+          summary: 'M2.5: acknowledge a delivered inter-agent message (never Zone B blind).',
+          body: WorkerMessageAckRequest,
+          response: workerErrors({
+            200: Type.Object({ acknowledged: Type.Boolean() }, { additionalProperties: false }),
+          }),
+        },
+      },
+      async (req) => {
+        await inLease(req, req.body.lease, 'message.ack', async (s, ref) => {
+          await requireValidLease(req, s, ref, req.body.lease, 'message.ack', 'update');
+          const t = await requireTask(s, ref.taskId);
+          if (t.zone === 'B_BLIND') {
+            deny(req, {
+              action: 'message.ack',
+              reasonCode: 'ZONE_BLIND_DENIED',
+              projectId: s.projectId,
+              resourceId: `task:${ref.taskId}`,
+            });
+            throw new JinxedError('FORBIDDEN', 'blind zone messaging is forbidden', {
+              reason: 'ZONE_BLIND_DENIED',
+            });
+          }
+          await acknowledgeMessage(s, ref, req.body.messageId);
+        });
+        return { acknowledged: true };
       },
     );
 
@@ -1081,5 +1360,42 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
         });
       },
     );
+
+    if (opts.llmProxy) {
+      registerWorkerLlmProxy(app, {
+        pool: opts.pool,
+        logger: opts.logger,
+        cfg: opts.llmProxy,
+        assertActiveLeaseAndFetchConn: async (req, lease, action, connectionId) => {
+          const w = worker(req);
+          const verified = await inLease(req, lease, action, async (s, ref) => {
+            await requireValidLease(req, s, ref, lease, action, true);
+            return { organizationId: s.organizationId, projectId: s.projectId };
+          });
+          const conn = await withScope(
+            opts.pool,
+            {
+              principalId: WORKER_GATEWAY_PRINCIPAL_ID,
+              organizationId: verified.organizationId,
+              projectIds: [verified.projectId],
+            },
+            async (q) => {
+              const r = await q.query<Record<string, unknown>>(
+                'SELECT * FROM jinxed.worker_provider_connection_get($1, $2, $3)',
+                [verified.organizationId, verified.projectId, connectionId],
+              );
+              return r.rows[0] ?? null;
+            },
+          );
+          return {
+            organizationId: verified.organizationId,
+            projectId: verified.projectId,
+            workerId: w.workerId,
+            principalId: w.principalId,
+            conn: conn as never,
+          };
+        },
+      });
+    }
   };
 }

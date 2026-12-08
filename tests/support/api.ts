@@ -47,8 +47,11 @@ export async function createTestApi(
   opts: {
     sse?: Partial<SseOptions>;
     rateLimit?: { max: number; timeWindowMs: number };
+    profile?: ApiDeps['profile'];
     /** WP-05 worker gateway options. */
     worker?: NonNullable<ApiDeps['worker']>;
+    /** M2.5 credential-injecting worker LLM proxy options. */
+    llmProxy?: NonNullable<ApiDeps['llmProxy']>;
     /** WP-10 Git providers (FakeGitProvider in tests; never a real provider). */
     git?: NonNullable<ApiDeps['git']>;
   } = {},
@@ -83,6 +86,8 @@ export async function createTestApi(
       rateLimit: opts.rateLimit ?? { max: 100_000, timeWindowMs: 60_000 },
       secrets,
       artifacts: { store: objects.store, scanner: new FakeScanner() },
+      ...(opts.profile ? { profile: opts.profile } : {}),
+      ...(opts.llmProxy ? { llmProxy: opts.llmProxy } : {}),
       ...(opts.git ? { git: opts.git } : {}),
       // Tests send many unauthenticated requests from one IP: the per-IP unauthenticated-failure guard is relaxed
       // unless a test configures it (tests/security/worker-review-r1.test.ts › MINOR 10 exercises the defaults' logic).

@@ -23,6 +23,44 @@ export const HarnessCapabilities = Type.Object(
 );
 export type HarnessCapabilities = Static<typeof HarnessCapabilities>;
 
+/** How credentials/sessions are supplied for an agent or provider connection (ADR-0026). */
+export const AUTH_MODES = [
+  'fake',
+  'api_key',
+  'local_no_auth',
+  'operator_cli_session',
+  'mcp_bridge',
+] as const;
+export type AuthMode = (typeof AUTH_MODES)[number];
+
+/** How an agent harness executes inference/tool loops (ADR-0026). */
+export const EXECUTION_MODES = [
+  'in_process',
+  'proxy_api',
+  'headless_cli',
+  'interactive_bridge',
+] as const;
+export type ExecutionMode = (typeof EXECUTION_MODES)[number];
+
+/** Evidence level backing a provider/harness capability claim (ADR-0022, ADR-0026). */
+export const CAPABILITY_STATUSES = [
+  'fake',
+  'unverified',
+  'operator_attested',
+  'validated',
+] as const;
+export type CapabilityStatus = (typeof CAPABILITY_STATUSES)[number];
+
+/** Structured rejection feedback forwarded to the next attempt after CHANGES_REQUESTED. */
+export interface ReworkFeedbackData {
+  reviewRound: number;
+  previousAttemptId: string;
+  summary: string;
+  blockerClaims: string[];
+  suggestedFixes: string[];
+  reviewerNotes: string[];
+}
+
 /** How a capability claim is known (docs/integrations/capabilities.md). */
 export type CapabilityEvidence = 'documented' | 'tested' | 'unsupported' | 'unverified';
 
@@ -48,6 +86,37 @@ export interface AgentConfig {
   deadline: string;
   /** Scoped, short-lived credential references only. Never global secrets. */
   credentialRefs: string[];
+  /** Auth mode granted for this run (defaults to api_key / fake depending on harness). */
+  authMode?: AuthMode;
+  /** Execution mode granted for this run. */
+  executionMode?: ExecutionMode;
+  /** Capability evidence level backing this run (`unverified`, `operator_attested`, `validated`, `fake`). */
+  capabilityStatus?: CapabilityStatus;
+  /** Whether the project explicitly permits operator_attested providers on sensitive work. */
+  allowOperatorAttested?: boolean;
+  /** Operator acknowledgement for non-production operator_cli_session execution. */
+  operatorTermsAck?: boolean;
+  /** Operator home directory for operator_cli_session CLI runs (dev/test only; never production). */
+  operatorHomeDir?: string | null;
+  /** Central provider connection ID backing proxy inference, if any. */
+  providerConnectionId?: string | null;
+  /** Control-plane gateway proxy token & base URL for API-mediated or CLI-proxied runs. */
+  proxyBaseUrl?: string | null;
+  proxyToken?: string | null;
+  /** Structured feedback from a prior rejected verification round. */
+  reworkFeedback?: ReworkFeedbackData | null;
+  /** Acceptance criteria and input payload passed via TaskBrief for real LLM reasoning. */
+  taskTitle?: string;
+  taskKind?: 'general' | 'software';
+  taskInput?: Record<string, unknown>;
+  acceptanceCriteria?: Array<{ id?: string; description: string; checkType?: string }>;
+  /** Zone and review context so prompts enforce Zone B blindness and role-appropriate output schemas. */
+  zone?: string;
+  verificationRole?: string | null;
+  verificationSubjectId?: string | null;
+  reviewRound?: number | null;
+  /** Optional explicit JSON schema override for structured output. */
+  outputJsonSchema?: Record<string, unknown> | null;
 }
 
 export interface AgentSession {
@@ -119,6 +188,19 @@ export const AgentResult = Type.Object(
         model: Type.Union([Type.String(), Type.Null()]),
         fake: Type.Boolean(),
         completedAt: IsoDateTime,
+        authMode: Type.Optional(Type.Union(AUTH_MODES.map((m) => Type.Literal(m)))),
+        executionMode: Type.Optional(Type.Union(EXECUTION_MODES.map((m) => Type.Literal(m)))),
+        providerId: Type.Optional(Type.Union([Uuid, Type.Null()])),
+        billingSource: Type.Optional(
+          Type.Union([
+            Type.Literal('fake'),
+            Type.Literal('api_key'),
+            Type.Literal('local_no_auth'),
+            Type.Literal('operator_subscription'),
+            Type.Literal('interactive_bridge'),
+            Type.Null(),
+          ]),
+        ),
       },
       { additionalProperties: false },
     ),

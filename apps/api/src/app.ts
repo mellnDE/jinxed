@@ -175,12 +175,29 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const artifactGateway = api.artifacts
       ? new ArtifactGateway(api.artifacts.store, api.artifacts.scanner)
       : null;
+    const llmProxyResolved = {
+      allowLocalProviders: api.llmProxy?.allowLocalProviders ?? api.profile !== 'production',
+      localProviderAllowlist: api.llmProxy?.localProviderAllowlist ?? [
+        '127.0.0.1:11434',
+        'localhost:11434',
+        '127.0.0.1:8000',
+        'localhost:8000',
+      ],
+      signingSecret:
+        api.llmProxy?.signingSecret ??
+        (api.profile === 'production' ? '' : 'jinxed-dev-only-not-a-secret'),
+      ...(api.llmProxy?.fetchImpl ? { fetchImpl: api.llmProxy.fetchImpl } : {}),
+      ...(api.llmProxy?.lookupFn ? { lookupFn: api.llmProxy.lookupFn } : {}),
+    };
     void app.register(
       v1Plugin({
         pool: api.pool,
         logger: deps.logger,
         authenticator: api.authenticator,
         directory: api.directory,
+        profile: api.profile ?? 'development',
+        secrets: api.secrets,
+        llmProxy: llmProxyResolved,
         sse: { ...DEFAULT_SSE, ...api.sse },
         broker,
         artifacts: artifactGateway,
@@ -196,6 +213,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         artifacts: artifactGateway,
         broker,
         git,
+        llmProxy: { ...llmProxyResolved, secrets: api.secrets, profile: api.profile ?? 'development' },
         ...(api.worker?.sessionTtlSeconds
           ? { sessionTtlSeconds: api.worker.sessionTtlSeconds }
           : {}),

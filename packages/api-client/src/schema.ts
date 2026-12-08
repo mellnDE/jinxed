@@ -887,17 +887,23 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: {
+                                authMode: string;
                                 capabilities: string[];
                                 capabilityStatus: string;
                                 /** Format: date-time */
                                 createdAt: string;
                                 /** Format: uuid */
                                 createdBy: string;
+                                defaultModel: string | null;
+                                executionMode: string;
                                 harness: string;
                                 /** Format: uuid */
                                 id: string;
                                 maxInstances: number;
                                 modelFamily: string;
+                                operatorTermsAck: boolean;
+                                /** Format: uuid */
+                                providerConnectionId: string | null;
                                 ref: string;
                                 regions: string[];
                                 status: string;
@@ -979,10 +985,17 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        authMode?: "fake" | "api_key" | "local_no_auth" | "operator_cli_session" | "mcp_bridge";
                         capabilities?: string[];
+                        capabilityStatus?: "fake" | "unverified" | "operator_attested" | "validated";
+                        defaultModel?: string | null;
+                        executionMode?: "in_process" | "proxy_api" | "headless_cli" | "interactive_bridge";
                         harness: string;
                         maxInstances?: number;
                         modelFamily: string;
+                        operatorTermsAck?: boolean;
+                        /** Format: uuid */
+                        providerConnectionId?: string | null;
                         ref: string;
                         regions?: string[];
                         trustLevel: "low" | "standard" | "high";
@@ -997,17 +1010,23 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            authMode: string;
                             capabilities: string[];
                             capabilityStatus: string;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: uuid */
                             createdBy: string;
+                            defaultModel: string | null;
+                            executionMode: string;
                             harness: string;
                             /** Format: uuid */
                             id: string;
                             maxInstances: number;
                             modelFamily: string;
+                            operatorTermsAck: boolean;
+                            /** Format: uuid */
+                            providerConnectionId: string | null;
                             ref: string;
                             regions: string[];
                             status: string;
@@ -1110,22 +1129,541 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            authMode: string;
                             capabilities: string[];
                             capabilityStatus: string;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: uuid */
                             createdBy: string;
+                            defaultModel: string | null;
+                            executionMode: string;
                             harness: string;
                             /** Format: uuid */
                             id: string;
                             maxInstances: number;
                             modelFamily: string;
+                            operatorTermsAck: boolean;
+                            /** Format: uuid */
+                            providerConnectionId: string | null;
                             ref: string;
                             regions: string[];
                             status: string;
                             trustLevel: string;
                             version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List organization provider connections (metadata only; never returns secrets). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ProviderConnectionSummary"][];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Register a central LLM API, local inference endpoint, or subscription CLI preset. */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key": string;
+                };
+                path: {
+                    orgId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        allowedModels?: string[];
+                        apiKey?: string | null;
+                        authMode?: "fake" | "api_key" | "local_no_auth" | "operator_cli_session" | "mcp_bridge";
+                        baseUrl?: string | null;
+                        capabilityStatus?: "fake" | "unverified" | "operator_attested" | "validated";
+                        defaultModel?: string | null;
+                        enabled?: boolean;
+                        executionMode?: "in_process" | "proxy_api" | "headless_cli" | "interactive_bridge";
+                        harness: "fake" | "anthropic-api" | "openai-api" | "gemini-api" | "ollama" | "vllm" | "openai-compat" | "pi" | "codex" | "claude-code" | "antigravity" | "gemini-cli" | "opencode" | "mcp-bridge";
+                        name: string;
+                        operatorTermsAck?: boolean;
+                        region?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            allowedModels: string[];
+                            authMode: "fake" | "api_key" | "local_no_auth" | "operator_cli_session" | "mcp_bridge";
+                            baseUrl: string | null;
+                            capabilityStatus: "fake" | "unverified" | "operator_attested" | "validated";
+                            /** Format: date-time */
+                            createdAt: string;
+                            defaultModel: string | null;
+                            enabled: boolean;
+                            executionMode: "in_process" | "proxy_api" | "headless_cli" | "interactive_bridge";
+                            harness: "fake" | "anthropic-api" | "openai-api" | "gemini-api" | "ollama" | "vllm" | "openai-compat" | "pi" | "codex" | "claude-code" | "antigravity" | "gemini-cli" | "opencode" | "mcp-bridge";
+                            hasSecret: boolean;
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            operatorTermsAck: boolean;
+                            /** Format: uuid */
+                            organizationId: string;
+                            region: string | null;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a provider connection and wipe its stored secret ref. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    providerId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Update a provider connection or rotate its write-only API key. */
+        patch: {
+            parameters: {
+                query?: never;
+                header: {
+                    "idempotency-key"?: string;
+                    "if-match": string;
+                };
+                path: {
+                    orgId: string;
+                    providerId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        allowedModels?: string[];
+                        apiKey?: string | null;
+                        baseUrl?: string | null;
+                        capabilityStatus?: "fake" | "unverified" | "operator_attested" | "validated";
+                        defaultModel?: string | null;
+                        enabled?: boolean;
+                        operatorTermsAck?: boolean;
+                        region?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            allowedModels: string[];
+                            authMode: "fake" | "api_key" | "local_no_auth" | "operator_cli_session" | "mcp_bridge";
+                            baseUrl: string | null;
+                            capabilityStatus: "fake" | "unverified" | "operator_attested" | "validated";
+                            /** Format: date-time */
+                            createdAt: string;
+                            defaultModel: string | null;
+                            enabled: boolean;
+                            executionMode: "in_process" | "proxy_api" | "headless_cli" | "interactive_bridge";
+                            harness: "fake" | "anthropic-api" | "openai-api" | "gemini-api" | "ollama" | "vllm" | "openai-compat" | "pi" | "codex" | "claude-code" | "antigravity" | "gemini-cli" | "opencode" | "mcp-bridge";
+                            hasSecret: boolean;
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            operatorTermsAck: boolean;
+                            /** Format: uuid */
+                            organizationId: string;
+                            region: string | null;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/providers/{providerId}/discover-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Probe an HTTP/local provider connection for available models or return its catalog. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    providerId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: string;
+                            models: string[];
+                            reachable: boolean;
+                            source: "live" | "catalog";
                         };
                     };
                 };
@@ -1438,6 +1976,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            allowOperatorAttested: boolean;
                             /** Format: date-time */
                             createdAt: string;
                             goal: string;
@@ -1533,6 +2072,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        allowOperatorAttested?: boolean;
                         goal?: string;
                         name?: string;
                     };
@@ -1546,6 +2086,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            allowOperatorAttested: boolean;
                             /** Format: date-time */
                             createdAt: string;
                             goal: string;
@@ -1843,6 +2384,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            allowOperatorAttested: boolean;
                             /** Format: date-time */
                             createdAt: string;
                             goal: string;
@@ -2939,6 +3481,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            allowOperatorAttested: boolean;
                             /** Format: date-time */
                             createdAt: string;
                             goal: string;
@@ -10530,6 +11073,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            allowOperatorAttested: boolean;
                             /** Format: date-time */
                             createdAt: string;
                             goal: string;
@@ -11017,6 +11561,303 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List provider connections granted to this project. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                allowedModels: string[] | null;
+                                authMode: string;
+                                baseUrl: string | null;
+                                capabilityStatus: string;
+                                createdAt: string;
+                                defaultModel: string | null;
+                                enabled: boolean;
+                                executionMode: string;
+                                harness: string;
+                                hasSecret: boolean;
+                                /** Format: uuid */
+                                id: string;
+                                maxTokensPerTask: number | null;
+                                name: string;
+                                /** Format: uuid */
+                                organizationId: string;
+                                /** Format: uuid */
+                                projectId: string;
+                                /** Format: uuid */
+                                providerConnectionId: string;
+                                updatedAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Grant (or update grant of) an organization provider connection to this project. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        allowedModels?: string[] | null;
+                        enabled?: boolean;
+                        maxTokensPerTask?: number | null;
+                        /** Format: uuid */
+                        providerConnectionId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            granted: boolean;
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a provider connection grant from this project. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    providerId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/resume": {
         parameters: {
             query?: never;
@@ -11048,6 +11889,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            allowOperatorAttested: boolean;
                             /** Format: date-time */
                             createdAt: string;
                             goal: string;
@@ -14031,20 +14873,30 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: {
+                                authMode: string;
+                                capabilityStatus: string;
                                 /** Format: date-time */
                                 createdAt: string;
                                 /** Format: uuid */
                                 createdBy: string;
+                                executionMode: string;
                                 /** Format: date-time */
                                 expiresAt: string;
                                 harness: string;
                                 /** Format: uuid */
                                 id: string;
+                                modelFamily: string | null;
+                                operatorTermsAck: boolean;
                                 projectIds: string[];
+                                /** Format: uuid */
+                                providerConnectionId: string | null;
+                                region: string | null;
                                 /** Format: date-time */
                                 revokedAt: string | null;
                                 sandboxTier: string;
+                                servesRole: string | null;
                                 status: "ACTIVE" | "USED" | "REVOKED" | "EXPIRED";
+                                supportedRoles: string[];
                                 /** Format: date-time */
                                 usedAt: string | null;
                                 /** Format: uuid */
@@ -14128,11 +14980,19 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        harness?: "fake" | "pi" | "codex" | "claude-code";
+                        authMode?: "fake" | "api_key" | "local_no_auth" | "operator_cli_session" | "mcp_bridge";
+                        capabilityStatus?: "fake" | "unverified" | "operator_attested" | "validated";
+                        executionMode?: "in_process" | "proxy_api" | "headless_cli" | "interactive_bridge";
+                        harness?: "fake" | "anthropic-api" | "openai-api" | "gemini-api" | "ollama" | "vllm" | "openai-compat" | "pi" | "codex" | "claude-code" | "antigravity" | "gemini-cli" | "opencode" | "mcp-bridge";
                         modelFamily?: string;
+                        operatorTermsAck?: boolean;
+                        /** Format: uuid */
+                        providerConnectionId?: string;
+                        region?: string;
                         sandboxTier: "fake" | "process" | "container" | "vm";
                         /** @enum {string} */
                         servesRole?: "co_orchestrator";
+                        supportedRoles?: string[];
                         ttlSeconds?: number;
                     };
                 };
@@ -14145,13 +15005,23 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            authMode: string;
+                            capabilityStatus: string;
+                            executionMode: string;
                             /** Format: date-time */
                             expiresAt: string;
                             harness: string;
                             /** Format: uuid */
                             id: string;
+                            modelFamily: string | null;
+                            operatorTermsAck: boolean;
                             projectIds: string[];
+                            /** Format: uuid */
+                            providerConnectionId: string | null;
+                            region: string | null;
                             sandboxTier: string;
+                            servesRole: string | null;
+                            supportedRoles: string[];
                             token: string | null;
                             version: number;
                         };
@@ -15859,6 +16729,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worker/llm/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Credential-injecting LLM inference proxy for workers holding an active lease. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        jsonSchema?: {
+                            [key: string]: unknown;
+                        };
+                        lease: {
+                            attemptId: string;
+                            fencingToken: string;
+                            projectId: string;
+                            taskId: string;
+                        };
+                        maxTokens?: number;
+                        messages: {
+                            content: string;
+                            name?: string;
+                            role: "system" | "user" | "assistant" | "tool";
+                            toolCallId?: string;
+                        }[];
+                        model?: string;
+                        /** Format: uuid */
+                        providerConnectionId: string;
+                        temperature?: number;
+                        tools?: {
+                            description: string;
+                            inputSchema: {
+                                [key: string]: unknown;
+                            };
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            content: string;
+                            finishReason: string;
+                            model: string;
+                            toolCalls: {
+                                arguments: {
+                                    [key: string]: unknown;
+                                };
+                                id: string;
+                                name: string;
+                            }[];
+                            usage: {
+                                inputTokens: number | null;
+                                outputTokens: number | null;
+                                source: "actual" | "unknown";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/llm/proxy-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mint a short-lived lease-bound token for native CLI API-key proxy calls. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        lease: {
+                            attemptId: string;
+                            fencingToken: string;
+                            projectId: string;
+                            taskId: string;
+                        };
+                        /** Format: uuid */
+                        providerConnectionId: string;
+                        ttlSeconds?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            expiresAt: string;
+                            token: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/worker/session/rotate": {
         parameters: {
             query?: never;
@@ -16084,6 +17091,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            allowOperatorAttested: boolean;
                             /** Format: date-time */
                             createdAt: string;
                             goal: string;
@@ -16179,6 +17187,28 @@ export interface components {
                 message: string;
                 requestId: string;
             };
+        };
+        ProviderConnectionSummary: {
+            allowedModels: string[];
+            authMode: "fake" | "api_key" | "local_no_auth" | "operator_cli_session" | "mcp_bridge";
+            baseUrl: string | null;
+            capabilityStatus: "fake" | "unverified" | "operator_attested" | "validated";
+            /** Format: date-time */
+            createdAt: string;
+            defaultModel: string | null;
+            enabled: boolean;
+            executionMode: "in_process" | "proxy_api" | "headless_cli" | "interactive_bridge";
+            harness: "fake" | "anthropic-api" | "openai-api" | "gemini-api" | "ollama" | "vllm" | "openai-compat" | "pi" | "codex" | "claude-code" | "antigravity" | "gemini-cli" | "opencode" | "mcp-bridge";
+            hasSecret: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            operatorTermsAck: boolean;
+            /** Format: uuid */
+            organizationId: string;
+            region: string | null;
+            /** Format: date-time */
+            updatedAt: string;
         };
         RiskClass: "low" | "medium" | "high" | "critical";
     };

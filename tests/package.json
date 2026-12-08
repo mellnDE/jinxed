@@ -22,6 +22,7 @@
     "@jinxed/git-provider": "workspace:*",
     "@jinxed/harness-adapters": "workspace:*",
     "@jinxed/identity": "workspace:*",
+    "@jinxed/mcp-bridge": "workspace:*",
     "@jinxed/observability": "workspace:*",
     "@jinxed/orchestration": "workspace:*",
     "@jinxed/persistence": "workspace:*",

@@ -387,6 +387,15 @@ importers:
 
   packages/issue-manager: {}
 
+  packages/mcp-bridge:
+    dependencies:
+      '@jinxed/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jinxed/worker-runtime':
+        specifier: workspace:*
+        version: link:../worker-runtime
+
   packages/observability:
     dependencies:
       '@jinxed/config':
@@ -645,6 +654,9 @@ importers:
       '@jinxed/identity':
         specifier: workspace:*
         version: link:../packages/identity
+      '@jinxed/mcp-bridge':
+        specifier: workspace:*
+        version: link:../packages/mcp-bridge
       '@jinxed/observability':
         specifier: workspace:*
         version: link:../packages/observability

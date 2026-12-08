@@ -57,12 +57,18 @@ const IndependenceView = Type.Object({
   adversarial: Nullable(ProfileView),
   contaminatedReviews: Type.Integer(),
   scoring: Type.String(),
+  profile: Type.Optional(Type.String()),
+  councilSize: Type.Optional(Type.Integer()),
+  councilReviews: Type.Optional(Type.Integer()),
+  councilAllIndependent: Type.Optional(Type.Boolean()),
 });
 const RunView = Type.Object({
   id: Uuid,
   subjectTaskId: Uuid,
   round: Type.Integer(),
   profile: Type.String(),
+  councilSize: Type.Integer(),
+  maxReviewRounds: Type.Integer(),
   status: Type.String(),
   outcome: Nullable(Type.Union(ARBITRATION_OUTCOMES.map((o) => Type.Literal(o)))),
   reasonCodes: Type.Array(Type.String()),
@@ -81,6 +87,7 @@ const RunView = Type.Object({
   gates: Nullable(GatesView),
   gatesPassed: Nullable(Type.Boolean()),
   independence: Nullable(IndependenceView),
+  reworkFeedback: Nullable(Type.Record(Type.String(), Type.Unknown())),
   version: Type.Integer(),
   createdAt: DateTime,
 });
@@ -218,6 +225,8 @@ interface RunRow {
   subject_task_id: string;
   round: number;
   profile: string;
+  council_size: number;
+  max_review_rounds: number;
   status: string;
   outcome: string | null;
   reason_codes: string[];
@@ -236,18 +245,21 @@ interface RunRow {
   gates: Static<typeof GatesView> | null;
   gates_passed: boolean | null;
   independence: Static<typeof IndependenceView> | null;
+  rework_feedback: Record<string, unknown> | null;
   version: number;
   created_at: Date;
 }
-const RUN_COLS = `id, subject_task_id, round, profile, status, outcome, reason_codes, input_hash, criteria_hash,
-  snapshot_hash, policy_revision, requires_runner, requires_family_separation, requires_human, test_baseline_id,
-  test_baseline_hash, candidate_digest, candidate, bundle_hash, gates, gates_passed, bundle -> 'independence' AS independence,
-  version, created_at`;
+const RUN_COLS = `id, subject_task_id, round, profile, council_size, max_review_rounds, status, outcome, reason_codes,
+  input_hash, criteria_hash, snapshot_hash, policy_revision, requires_runner, requires_family_separation,
+  requires_human, test_baseline_id, test_baseline_hash, candidate_digest, candidate, bundle_hash, gates, gates_passed,
+  bundle -> 'independence' AS independence, rework_feedback, version, created_at`;
 const toRun = (r: RunRow): Static<typeof RunView> => ({
   id: r.id,
   subjectTaskId: r.subject_task_id,
   round: r.round,
   profile: r.profile,
+  councilSize: r.council_size,
+  maxReviewRounds: r.max_review_rounds,
   status: r.status,
   outcome: r.outcome as Static<typeof RunView>['outcome'],
   reasonCodes: r.reason_codes,
@@ -266,6 +278,7 @@ const toRun = (r: RunRow): Static<typeof RunView> => ({
   gates: r.gates,
   gatesPassed: r.gates_passed,
   independence: r.independence ?? null,
+  reworkFeedback: r.rework_feedback ?? null,
   version: r.version,
   createdAt: iso(r.created_at)!,
 });

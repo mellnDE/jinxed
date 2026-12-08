@@ -1,0 +1,54 @@
+{
+  "$id": "ReworkFeedback",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "reviewRound": {
+      "minimum": 1,
+      "maximum": 20,
+      "type": "integer"
+    },
+    "previousAttemptId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "summary": {
+      "minLength": 1,
+      "maxLength": 2000,
+      "type": "string"
+    },
+    "blockerClaims": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "maxLength": 1000,
+        "type": "string"
+      }
+    },
+    "suggestedFixes": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "maxLength": 1000,
+        "type": "string"
+      }
+    },
+    "reviewerNotes": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "maxLength": 1000,
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "reviewRound",
+    "previousAttemptId",
+    "summary",
+    "blockerClaims",
+    "suggestedFixes",
+    "reviewerNotes"
+  ]
+}

@@ -101,3 +101,34 @@ describe('JINXED_API_TRUST_PROXY (review round 2)', () => {
       expect(() => parseTrustProxy(bad), bad).toThrow(ConfigError);
   });
 });
+
+describe('M2.5 secretBroker & llmProxy config', () => {
+  it('defaults safely in development and rejects dev placeholders in production', () => {
+    const devCfg = loadConfig(base);
+    expect(devCfg.secretBroker.backend).toBe('fake');
+    expect(devCfg.secretBroker.storeDir).toBe('.jinxed-secrets');
+    expect(devCfg.llmProxy.allowLocalProviders).toBe(true);
+    expect(devCfg.llmProxy.localProviderAllowlist).toContain('127.0.0.1:11434');
+
+    const localEncCfg = loadConfig({
+      ...base,
+      JINXED_SECRET_BROKER: 'local-encrypted', // secret-scan:allow backend enum literal value
+      JINXED_LOCAL_SECRET_KEY: 'custom-dev-key-at-least-16-chars', // secret-scan:allow unit test key fixture
+    });
+    expect(localEncCfg.secretBroker.backend).toBe('local-encrypted');
+    expect(localEncCfg.secretBroker.localKey).toBe('custom-dev-key-at-least-16-chars');
+
+    expect(() =>
+      loadConfig({
+        ...base,
+        JINXED_PROFILE: 'production',
+        JINXED_LOCAL_SECRET_KEY: 'jinxed-dev-only-not-a-secret',
+      }),
+    ).toThrow(/placeholder/);
+
+    const prodCfg = loadConfig({ ...base, JINXED_PROFILE: 'production' });
+    expect(prodCfg.secretBroker.backend).toBe('local-encrypted');
+    expect(prodCfg.secretBroker.localKey).toBeNull();
+    expect(prodCfg.llmProxy.allowLocalProviders).toBe(false);
+  });
+});

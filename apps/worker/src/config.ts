@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { AuthMode, CapabilityStatus, ExecutionMode } from '@jinxed/contracts';
 import { selectWorkerHarness, type WorkerHarnessKind } from '@jinxed/harness-adapters';
 
 /**
@@ -15,17 +16,25 @@ export interface WorkerConfig {
   /** Sandbox backend; `auto` = container when Docker + the pinned image are available, else refuse (fail closed). */
   sandbox: 'auto' | 'container' | 'process';
   workspaceRoot: string;
-  /** Size limit of each per-attempt workspace (tmpfs `size=`), bytes. */
-  workspaceQuotaBytes: number;
+  /** Size limit of each per-attempt workspace (tmpfs `size=`), bytes; undefined when disabled (dev/test only). */
+  workspaceQuotaBytes: number | undefined;
   leaseTtlSeconds: number;
   maxRunMs: number;
   pollMs: number;
-  /**
-   * WP-06: harness the worker runs and declares at enrollment. `fake` (default) is the only one that can start
-   * today: a real adapter additionally needs a Secret Broker channel in the worker, which does not exist yet
-   * (ADR-0022), so selecting one makes startup fail closed with every missing precondition listed.
-   */
+  profile: string | undefined;
+  /** WP-06 + M2.5: harness the worker runs and declares at enrollment. */
   harness: WorkerHarnessKind;
+  authMode: AuthMode | undefined;
+  executionMode: ExecutionMode | undefined;
+  capabilityStatus: CapabilityStatus | undefined;
+  providerConnectionId: string | undefined;
+  useControlPlaneProxy: boolean;
+  operatorTermsAck: boolean;
+  operatorHomeDir: string | undefined;
+  allowOperatorAttested: boolean;
+  models: string[];
+  executable: string | undefined;
+  nativeModeAck: string | undefined;
 }
 
 export const FORBIDDEN_WORKER_ENV = [
@@ -90,6 +99,22 @@ export function checkGatewayUrl(raw: string, profile: string | undefined): strin
 
 const SHARED_TMP = /^\/(tmp|var\/tmp|dev\/shm)(\/|$)/;
 
+function parseBool(v: string | undefined): boolean {
+  return v === '1' || v === 'true' || v === 'yes';
+}
+
+function parseOptionalEnum<T extends string>(
+  v: string | undefined,
+  allowed: readonly T[],
+  name: string,
+): T | undefined {
+  if (!v) return undefined;
+  if (!(allowed as readonly string[]).includes(v)) {
+    throw new Error(`invalid ${name}: ${v}`);
+  }
+  return v as T;
+}
+
 export function loadWorkerConfig(env: Record<string, string | undefined>): WorkerConfig {
   const leaked = forbiddenWorkerEnvKeys(env);
   if (leaked.length > 0) {
@@ -121,14 +146,59 @@ export function loadWorkerConfig(env: Record<string, string | undefined>): Worke
     throw new Error('JINXED_WORKER_WORKSPACE_ROOT must be absolute');
   if (SHARED_TMP.test(workspaceRoot) && profile !== 'test')
     throw new Error('JINXED_WORKER_WORKSPACE_ROOT must not be a shared temp directory');
-  // WP-06: fail closed — a real harness is refused unless every precondition holds (the worker has no secret broker).
+
+  const quotaMb = int('JINXED_WORKER_WORKSPACE_QUOTA_MB', '256', 0, 65_536);
+  if (quotaMb === 0 && profile !== 'development' && profile !== 'test') {
+    throw new Error(
+      'JINXED_WORKER_WORKSPACE_QUOTA_MB=0 is only allowed in development or test profile',
+    );
+  }
+  const workspaceQuotaBytes = quotaMb === 0 ? undefined : quotaMb * 1024 * 1024;
+
+  const authMode = parseOptionalEnum(
+    env.JINXED_WORKER_AUTH_MODE,
+    ['api_key', 'local_no_auth', 'operator_cli_session'] as const,
+    'JINXED_WORKER_AUTH_MODE',
+  );
+  const executionMode = parseOptionalEnum<ExecutionMode>(
+    env.JINXED_WORKER_EXECUTION_MODE,
+    ['in_process', 'proxy_api', 'headless_cli', 'interactive_bridge'] as const,
+    'JINXED_WORKER_EXECUTION_MODE',
+  );
+  const capabilityStatus = parseOptionalEnum<CapabilityStatus>(
+    env.JINXED_WORKER_CAPABILITY_STATUS,
+    ['unverified', 'operator_attested', 'fake'] as const,
+    'JINXED_WORKER_CAPABILITY_STATUS',
+  );
+  const providerConnectionId = env.JINXED_WORKER_PROVIDER_CONNECTION_ID?.trim() || undefined;
+  const useControlPlaneProxy =
+    providerConnectionId !== undefined || parseBool(env.JINXED_WORKER_USE_CONTROL_PLANE_PROXY);
+  const operatorTermsAck = parseBool(env.JINXED_WORKER_OPERATOR_TERMS_ACK);
+  const operatorHomeDir = env.JINXED_WORKER_OPERATOR_HOME?.trim() || undefined;
+  const allowOperatorAttested = parseBool(env.JINXED_WORKER_ALLOW_OPERATOR_ATTESTED);
+  const models = (env.JINXED_WORKER_MODELS ?? '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter((m) => m.length > 0);
+  const executable = env.JINXED_WORKER_EXECUTABLE ?? env.JINXED_WORKER_HARNESS_BIN;
+  const nativeModeAck = env.JINXED_WORKER_NATIVE_MODE_ACK ?? env.JINXED_WORKER_NATIVE_MODE;
+
+  // WP-06 + M2.5: fail closed — a selected harness is refused unless every precondition holds.
   const harness = selectWorkerHarness({
     kind: env.JINXED_WORKER_HARNESS ?? 'fake',
     profile,
-    nativeModeAck: env.JINXED_WORKER_NATIVE_MODE,
-    executable: env.JINXED_WORKER_HARNESS_BIN,
+    nativeModeAck,
+    executable,
     credentialRef: env.JINXED_WORKER_HARNESS_CREDENTIAL_REF,
     secrets: undefined,
+    authMode,
+    executionMode,
+    capabilityStatus,
+    providerConnectionId,
+    useControlPlaneProxy,
+    operatorTermsAck,
+    operatorHomeDir,
+    allowOperatorAttested,
   }).kind;
   const name = env.JINXED_WORKER_NAME ?? 'local-dev-worker';
   if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(name)) throw new Error('invalid JINXED_WORKER_NAME');
@@ -140,10 +210,22 @@ export function loadWorkerConfig(env: Record<string, string | undefined>): Worke
     enrollmentToken: token,
     sandbox,
     workspaceRoot,
-    workspaceQuotaBytes: int('JINXED_WORKER_WORKSPACE_QUOTA_MB', '256', 1, 65_536) * 1024 * 1024,
+    workspaceQuotaBytes,
     leaseTtlSeconds: int('JINXED_WORKER_LEASE_TTL_S', '30', 5, 3600),
     maxRunMs: int('JINXED_WORKER_MAX_RUN_MS', '600000', 1000, 3_600_000),
     pollMs: int('JINXED_WORKER_POLL_MS', '1000', 50, 60_000),
+    profile,
     harness,
+    authMode,
+    executionMode,
+    capabilityStatus,
+    providerConnectionId,
+    useControlPlaneProxy,
+    operatorTermsAck,
+    operatorHomeDir,
+    allowOperatorAttested,
+    models,
+    executable,
+    nativeModeAck,
   };
 }

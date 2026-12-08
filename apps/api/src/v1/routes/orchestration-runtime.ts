@@ -1,6 +1,16 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Type, type Static } from '@sinclair/typebox';
-import { Classification, JinxedError, RiskClass } from '@jinxed/contracts';
+import {
+  AUTH_MODES,
+  CAPABILITY_STATUSES,
+  Classification,
+  EXECUTION_MODES,
+  JinxedError,
+  RiskClass,
+  type AuthMode,
+  type CapabilityStatus,
+  type ExecutionMode,
+} from '@jinxed/contracts';
 import { OrchestrationService } from '@jinxed/orchestration';
 import { audit, TaskEngine, type EngineScope } from '@jinxed/task-engine';
 import type { Action } from '@jinxed/authz';
@@ -155,8 +165,13 @@ const AgentDefinitionView = Type.Object({
   harness: Type.String(),
   modelFamily: Type.String(),
   capabilities: Type.Array(Type.String()),
-  /** `fake` for the fake harness; everything else stays `unverified` before WP-06 (§5.3). */
+  /** `fake`, `unverified`, `operator_attested`, or `validated`. */
   capabilityStatus: Type.String(),
+  authMode: Type.String(),
+  executionMode: Type.String(),
+  providerConnectionId: Type.Union([Uuid, Type.Null()]),
+  defaultModel: Type.Union([Type.String(), Type.Null()]),
+  operatorTermsAck: Type.Boolean(),
   trustLevel: Type.String(),
   regions: Type.Array(Type.String()),
   maxInstances: Type.Integer(),
@@ -182,6 +197,12 @@ const CreateAgentDefinition = Type.Object(
     trustLevel: Type.Union([Type.Literal('low'), Type.Literal('standard'), Type.Literal('high')]),
     regions: Type.Optional(Type.Array(Ident, { maxItems: 20, uniqueItems: true })),
     maxInstances: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+    authMode: Type.Optional(Type.Union(AUTH_MODES.map((m) => Type.Literal(m)))),
+    executionMode: Type.Optional(Type.Union(EXECUTION_MODES.map((m) => Type.Literal(m)))),
+    capabilityStatus: Type.Optional(Type.Union(CAPABILITY_STATUSES.map((c) => Type.Literal(c)))),
+    providerConnectionId: Type.Optional(Type.Union([Uuid, Type.Null()])),
+    defaultModel: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()])),
+    operatorTermsAck: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -282,6 +303,11 @@ interface DefinitionRow {
   model_family: string;
   capabilities: string[];
   capability_status: string;
+  auth_mode: string;
+  execution_mode: string;
+  provider_connection_id: string | null;
+  default_model: string | null;
+  operator_terms_ack: boolean;
   trust_level: string;
   regions: string[];
   max_instances: number;
@@ -290,8 +316,9 @@ interface DefinitionRow {
   created_at: Date;
   created_by: string;
 }
-const DEF_COLS = `id, ref, harness, model_family, capabilities, capability_status, trust_level, regions, max_instances,
-  status, version, created_at, created_by`;
+const DEF_COLS = `id, ref, harness, model_family, capabilities, capability_status,
+  auth_mode, execution_mode, provider_connection_id, default_model, operator_terms_ack,
+  trust_level, regions, max_instances, status, version, created_at, created_by`;
 const toDefinition = (d: DefinitionRow) => ({
   id: d.id,
   ref: d.ref,
@@ -299,6 +326,11 @@ const toDefinition = (d: DefinitionRow) => ({
   modelFamily: d.model_family,
   capabilities: d.capabilities,
   capabilityStatus: d.capability_status,
+  authMode: d.auth_mode,
+  executionMode: d.execution_mode,
+  providerConnectionId: d.provider_connection_id,
+  defaultModel: d.default_model,
+  operatorTermsAck: d.operator_terms_ack,
   trustLevel: d.trust_level,
   regions: d.regions,
   maxInstances: d.max_instances,
@@ -736,7 +768,7 @@ export function orchestrationRuntimeRoutes(app: FastifyInstance, ctx: ApiContext
       schema: {
         tags: ['agent-registry'],
         summary:
-          'Register an agent definition (org owner/admin). Capability status is `fake` for the fake harness, otherwise `unverified` (no live evidence before WP-06).',
+          'Register an agent definition (org owner/admin). Capability status defaults to `fake` for the fake harness or `unverified` (accepts `operator_attested` under explicit opt-in; `validated` requires recorded live evidence).',
         params: OrgIdParams,
         headers: idempotencyHeader,
         body: CreateAgentDefinition,
@@ -747,6 +779,45 @@ export function orchestrationRuntimeRoutes(app: FastifyInstance, ctx: ApiContext
       const { orgId } = req.params;
       check(ctx, req, 'organization.agents.manage', { organizationId: orgId });
       const b = req.body;
+      const authMode: AuthMode =
+        b.authMode ??
+        (b.harness === 'fake'
+          ? 'fake'
+          : b.harness === 'ollama' || b.harness === 'vllm'
+            ? 'local_no_auth'
+            : b.harness === 'mcp-bridge'
+              ? 'mcp_bridge'
+              : 'api_key');
+      const executionMode: ExecutionMode =
+        b.executionMode ??
+        (b.harness === 'fake'
+          ? 'in_process'
+          : b.harness === 'anthropic-api' ||
+              b.harness === 'openai-api' ||
+              b.harness === 'gemini-api' ||
+              b.harness === 'ollama' ||
+              b.harness === 'vllm' ||
+              b.harness === 'openai-compat'
+            ? 'proxy_api'
+            : b.harness === 'mcp-bridge'
+              ? 'interactive_bridge'
+              : 'headless_cli');
+      const capabilityStatus: CapabilityStatus =
+        b.harness === 'fake' ? 'fake' : (b.capabilityStatus ?? 'unverified');
+      const operatorTermsAck = b.operatorTermsAck ?? false;
+      if (authMode === 'operator_cli_session' && ctx.profile === 'production') {
+        throw new JinxedError(
+          'POLICY_DENIED',
+          'operator_cli_session is disabled in production profile',
+          { reason: 'OPERATOR_CLI_FORBIDDEN_IN_PRODUCTION' },
+        );
+      }
+      if (authMode === 'operator_cli_session' && !operatorTermsAck) {
+        throw new JinxedError(
+          'VALIDATION_ERROR',
+          'operator_cli_session requires explicit operatorTermsAck = true',
+        );
+      }
       return denied(req, 'organization.agents.manage', orgId, undefined, `org:${orgId}`, () =>
         withIdempotencyRetry(reply, () =>
           withScope(ctx.pool, orgScope(req, orgId), (q) =>
@@ -756,15 +827,21 @@ export function orchestrationRuntimeRoutes(app: FastifyInstance, ctx: ApiContext
                 row = (
                   await q.query<DefinitionRow>(
                     `INSERT INTO jinxed.agent_definitions (organization_id, ref, harness, model_family, capabilities,
-                       capability_status, trust_level, regions, max_instances, created_by)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${DEF_COLS}`,
+                       capability_status, auth_mode, execution_mode, provider_connection_id, default_model,
+                       operator_terms_ack, trust_level, regions, max_instances, created_by)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${DEF_COLS}`,
                     [
                       orgId,
                       b.ref,
                       b.harness,
                       b.modelFamily,
                       b.capabilities ?? [],
-                      b.harness === 'fake' ? 'fake' : 'unverified',
+                      capabilityStatus,
+                      authMode,
+                      executionMode,
+                      b.providerConnectionId ?? null,
+                      b.defaultModel ?? null,
+                      operatorTermsAck,
                       b.trustLevel,
                       b.regions ?? [],
                       b.maxInstances ?? 10,

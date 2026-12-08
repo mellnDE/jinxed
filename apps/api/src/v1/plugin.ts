@@ -15,6 +15,7 @@ import { orchestrationRuntimeRoutes } from './routes/orchestration-runtime';
 import { verificationRoutes } from './routes/verification';
 import { orgRoutes } from './routes/orgs';
 import { projectRoutes } from './routes/projects';
+import { providerRoutes } from './routes/providers';
 import { readModelRoutes } from './routes/read-models';
 import { taskRoutes } from './routes/tasks';
 import { workerRoutes } from './routes/workers';
@@ -54,6 +55,7 @@ export function v1Plugin(ctx: ApiContext) {
     });
     orgRoutes(app, ctx);
     projectRoutes(app, ctx);
+    providerRoutes(app, ctx);
     memberRoutes(app, ctx);
     orchestrationRoutes(app, ctx);
     assignmentRoutes(app, ctx);

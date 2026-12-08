@@ -33,6 +33,16 @@ export interface JinxedConfig {
    * addresses/CIDRs when the API runs behind reverse proxies (JINXED_API_TRUST_PROXY).
    */
   api: { host: string; port: number; trustProxy: false | number | string[] };
+  secretBroker: {
+    backend: 'fake' | 'local-encrypted';
+    storeDir: string;
+    localKey: string | null;
+  };
+  llmProxy: {
+    allowLocalProviders: boolean;
+    localProviderAllowlist: string[];
+    signingSecret: string;
+  };
   logLevel: string;
 }
 
@@ -122,6 +132,53 @@ export function loadConfig(env: Env = process.env): JinxedConfig {
       port: Number.parseInt(opt(env, 'JINXED_API_PORT', '4000'), 10),
       trustProxy: parseTrustProxy(opt(env, 'JINXED_API_TRUST_PROXY', '')),
     },
+    secretBroker: (() => {
+      const backendRaw = opt(
+        env,
+        'JINXED_SECRET_BROKER',
+        profile === 'production' ? 'local-encrypted' : 'fake',
+      );
+      if (backendRaw !== 'fake' && backendRaw !== 'local-encrypted') {
+        throw new ConfigError(`invalid JINXED_SECRET_BROKER "${backendRaw}"`);
+      }
+      const storeDir = opt(env, 'JINXED_SECRET_STORE_DIR', '.jinxed-secrets');
+      const localKey =
+        env.JINXED_LOCAL_SECRET_KEY && env.JINXED_LOCAL_SECRET_KEY.trim() !== ''
+          ? env.JINXED_LOCAL_SECRET_KEY.trim()
+          : profile === 'production'
+            ? null
+            : 'jinxed-dev-only-not-a-secret';
+      return { backend: backendRaw, storeDir, localKey };
+    })(),
+    llmProxy: (() => {
+      const allowLocalRaw = opt(
+        env,
+        'JINXED_ALLOW_LOCAL_PROVIDERS',
+        profile === 'production' ? 'false' : 'true',
+      );
+      if (allowLocalRaw !== 'true' && allowLocalRaw !== 'false') {
+        throw new ConfigError(`invalid JINXED_ALLOW_LOCAL_PROVIDERS "${allowLocalRaw}"`);
+      }
+      const allowlistRaw = opt(
+        env,
+        'JINXED_LOCAL_PROVIDER_ALLOWLIST',
+        '127.0.0.1:11434,localhost:11434,127.0.0.1:8000,localhost:8000',
+      );
+      const localProviderAllowlist = allowlistRaw
+        .split(',')
+        .map((x) => x.trim().toLowerCase())
+        .filter(Boolean);
+      const signingSecret = opt(
+        env,
+        'JINXED_LLM_PROXY_SIGNING_KEY',
+        profile === 'production' ? '' : 'jinxed-dev-only-not-a-secret',
+      );
+      return {
+        allowLocalProviders: allowLocalRaw === 'true',
+        localProviderAllowlist,
+        signingSecret,
+      };
+    })(),
     logLevel: opt(env, 'JINXED_LOG_LEVEL', 'info'),
   };
   if (cfg.nats.user !== undefined && cfg.nats.user === cfg.nats.consumer.user) {
@@ -137,6 +194,8 @@ export function loadConfig(env: Env = process.env): JinxedConfig {
       cfg.nats.password ?? '',
       cfg.nats.consumer.password ?? '',
       cfg.s3.secretAccessKey,
+      cfg.secretBroker.localKey ?? '',
+      cfg.llmProxy.signingSecret,
     ];
     if (secrets.some((s) => s.includes(DEV_PLACEHOLDER_MARKER))) {
       throw new ConfigError('dev placeholder credentials are forbidden in production profile');

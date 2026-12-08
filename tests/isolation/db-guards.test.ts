@@ -240,11 +240,9 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         'jinxed.caller_is_registered_worker()',
         'jinxed.caller_registered_worker_id()',
         'jinxed.worker_session_binding_ok(uuid,uuid)',
-        // WP-06 round 1 (0020): the 6-argument form carries the harness grant; the 5-argument WP-05 form is revoked
-        // WP-08 (0021): the 7-argument form adds the operator's model-family grant; the 6-argument form is revoked
-        // WP-08 review round 2 (0024): the 7-argument form is revoked too (only the 8-argument issuance)
-        // WP-08 review round 1 (0023): the 8-argument form adds the operator's Co-Orchestrator role grant
-        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text,text,text,text)',
+        // M2.5 (0033): the 15-argument form adds authMode, executionMode, capabilityStatus, region,
+        // providerConnectionId, operatorTermsAck, and supportedRoles; the 8-argument form is revoked.
+        'jinxed.worker_enrollment_token_create(uuid,uuid[],text,integer,text,text,text,text,text,text,text,text,uuid,boolean,text[])',
         // WP-08 (0021): digests + runner identity helpers (immutable / caller-only), blind-isolation predicates used
         // by the RESTRICTIVE read policies (definer, read-only, about the CALLER or an insert's grantee only), the
         // verification-task predicate of the message write policy, and the definer verification entry points (each
@@ -278,6 +276,7 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         // app-executable)
         'jinxed.verification_independent(jsonb)',
         'jinxed.verification_independence(uuid,uuid,uuid)',
+        'jinxed.task_rework_feedback(uuid,uuid,uuid)',
         'jinxed.worker_enroll(text,text,jsonb,text,integer)',
         'jinxed.worker_session_authenticate(text)',
         'jinxed.worker_session_rotate(text,integer)',
@@ -291,6 +290,9 @@ describe('fix 6: explicit EXECUTE allowlist for jinxed_app', () => {
         // (current lease holder only). The unscoped kill_switch_engaged_internal is NOT app-executable.
         'jinxed.kill_switch_engaged(uuid,uuid)',
         'jinxed.worker_enrollment_token_list(uuid,uuid)',
+        'jinxed.worker_enrollment_token_list_ext(uuid,uuid)',
+        'jinxed.worker_provider_connection_get(uuid,uuid,uuid)',
+        'jinxed.worker_proxy_lease_check(uuid,uuid,uuid,uuid,uuid,bigint)',
         'jinxed.worker_enrollment_token_revoke(uuid,uuid,uuid,integer)',
         'jinxed.attempt_output_artifacts(uuid,uuid,uuid,uuid[])',
         // WP-07 (0016): orchestration definer entry points — instance ensure (system or task writer; derived from

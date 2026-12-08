@@ -77,18 +77,23 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       'fake-harness.ts',
       'gate.ts',
       'index.ts',
+      'model-api',
       'native',
+      'prompts',
       'selection.test.ts',
       'selection.ts',
     ]);
     expect(readdirSync(join(root, 'packages', 'harness-adapters', 'src', 'native')).sort()).toEqual(
       [
+        'antigravity.ts',
         'base.ts',
         'claude-code.ts',
         'codex.ts',
         'errors.ts',
+        'gemini-cli.ts',
         'jsonl.ts',
         'native.test.ts',
+        'opencode.ts',
         'pi.ts',
         // WP-06 review round 1 (MAJOR 1 / MINOR 7): pure in-memory secret redaction, no I/O, no process, no network
         'redact.ts',
@@ -118,7 +123,7 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
     // them exclusively via selectWorkerHarness (fail closed) — and the live suite via explicit opt-in
     const users = productSources()
       .filter((f) =>
-        /\b(createNativeAdapter|LocalProcessTransport|PiAdapter|CodexAdapter|ClaudeCodeAdapter)\b/.test(
+        /\b(createNativeAdapter|LocalProcessTransport|PiAdapter|CodexAdapter|ClaudeCodeAdapter|AntigravityAdapter|GeminiCliAdapter|OpenCodeAdapter)\b/.test(
           readFileSync(f, 'utf8'),
         ),
       )
@@ -155,6 +160,8 @@ describe('no real harness, no real external write (pre-G03 invariants)', () => {
       }
     }
     expect(hits.sort()).toEqual([
+      // M2.5: control-plane credential-injecting LLM proxy (uses injected fetch + net.isIP SSRF block; ADR-0026)
+      'apps/api/src/worker/llm-proxy.ts',
       // worker health probe to the configured gateway (WP-00)
       'apps/worker/src/main.ts',
       // `git rev-parse HEAD` via execFileSync argv for the report (no shell)

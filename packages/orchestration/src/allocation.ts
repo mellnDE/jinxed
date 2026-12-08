@@ -23,13 +23,15 @@ import { TRUST_RANK, type AllocationPolicy, type TrustLevel } from '@jinxed/doma
  * database re-checks the same rule on insert, migration 0018). `fake` (the FakeHarness,
  * covered by the repository's contract tests) counts as evidenced for development.
  */
+import type { CapabilityStatus } from '@jinxed/contracts';
+
 export interface AgentDefinitionRow {
   id: string;
   ref: string;
   harness: string;
   model_family: string;
   capabilities: string[];
-  capability_status: 'fake' | 'unverified';
+  capability_status: CapabilityStatus;
   trust_level: TrustLevel;
   regions: string[];
   max_instances: number;
@@ -58,6 +60,8 @@ export interface AllocationContext {
   policy: AllocationPolicy;
   independentReviewers: boolean;
   primaryModelFamily: string;
+  /** Project-level opt-in permitting operator_attested harnesses (ADR-0026). */
+  allowOperatorAttested?: boolean;
 }
 
 export interface Allocation {
@@ -101,8 +105,12 @@ export function definitionProblem(
 ): string | null {
   const caps = step.requestedCapabilities ?? [];
   if (caps.some((c) => !d.capabilities.includes(c))) return 'CAPABILITY_UNSUPPORTED';
+  const capOk =
+    d.capability_status === 'fake' ||
+    d.capability_status === 'validated' ||
+    (d.capability_status === 'operator_attested' && Boolean(ctx.allowOperatorAttested));
   if (
-    d.capability_status !== 'fake' &&
+    !capOk &&
     (caps.length > 0 ||
       !['public', 'internal'].includes(step.classification ?? 'internal') ||
       (step.riskClass ?? 'low') !== 'low' ||

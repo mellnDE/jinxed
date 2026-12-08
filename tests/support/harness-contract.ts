@@ -55,6 +55,9 @@ export const SIM_SCRIPT: Record<RealAdapterId, string> = {
   pi: join(SIM_DIR, 'pi-rpc.mjs'),
   codex: join(SIM_DIR, 'codex-exec.mjs'),
   'claude-code': join(SIM_DIR, 'claude-stream.mjs'),
+  antigravity: join(SIM_DIR, 'antigravity-headless.mjs'),
+  'gemini-cli': join(SIM_DIR, 'gemini-stream.mjs'),
+  opencode: join(SIM_DIR, 'opencode-json.mjs'),
 };
 export const PURPOSE = (id: string) => `harness.provider.${id}`;
 
@@ -289,16 +292,25 @@ const WRONG_SESSION_SCENARIO: Record<RealAdapterId, string> = {
   pi: 'unknown-response',
   codex: 'wrong-session',
   'claude-code': 'wrong-session',
+  antigravity: 'wrong-session',
+  'gemini-cli': 'wrong-session',
+  opencode: 'wrong-session',
 };
 const CREDENTIAL_ENV: Record<RealAdapterId, string> = {
   pi: 'ANTHROPIC_API_KEY',
   codex: 'CODEX_API_KEY',
   'claude-code': 'ANTHROPIC_API_KEY',
+  antigravity: 'GEMINI_API_KEY',
+  'gemini-cli': 'GEMINI_API_KEY',
+  opencode: 'OPENAI_API_KEY',
 };
 const CONFIG_ENV: Record<RealAdapterId, string[]> = {
   pi: ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR'],
   codex: ['CODEX_HOME'],
   'claude-code': ['CLAUDE_CONFIG_DIR'],
+  antigravity: ['ANTIGRAVITY_HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME'],
+  'gemini-cli': ['GEMINI_CLI_HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME'],
+  opencode: ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME'],
 };
 const LIVE_LONG_GOAL =
   'Write the numbers 1 to 300 to out/count.txt, one Write/Edit call per number, then write out/result.json ' +
@@ -643,9 +655,16 @@ export function defineHarnessContract(t: ContractTarget): void {
           expect(argv).toContain('approval_policy="never"');
           expect(argv).toContain('sandbox_workspace_write.network_access=false');
           expect(argv).toContain('web_search="disabled"');
-        } else {
+        } else if (t.id === 'claude-code') {
           expect(argv).toContain('--permission-mode dontAsk');
           expect(argv).toMatch(/--disallowedTools \S*Bash\S*WebFetch\S*WebSearch\S*Task/);
+        } else if (t.id === 'antigravity') {
+          expect(argv).toContain('--sandbox workspace-write');
+          expect(argv).toContain('--output-format stream-json');
+        } else if (t.id === 'gemini-cli') {
+          expect(argv).toContain('-p --output-format stream-json');
+        } else if (t.id === 'opencode') {
+          expect(argv).toContain('run --format json');
         }
       }
       await h.adapter.terminate(config.sessionId);
@@ -667,6 +686,9 @@ export function defineHarnessContract(t: ContractTarget): void {
         pi: [],
         codex: ['web-search'],
         'claude-code': ['permission-mismatch', 'forbidden-tool', 'subagent'],
+        antigravity: ['forbidden-tool', 'subagent'],
+        'gemini-cli': ['forbidden-tool', 'subagent'],
+        opencode: ['forbidden-tool', 'subagent'],
       };
       for (const sc of policyCases[t.id]) {
         it(`native restriction not holding (${sc}) fails the session as policy_denied`, async () => {
@@ -800,7 +822,7 @@ export function defineHarnessContract(t: ContractTarget): void {
         ['crash', 'crashed', 'EXIT_3'],
         [
           'provider-error',
-          t.id === 'codex' ? 'functional' : t.id === 'pi' ? 'transient' : 'crashed',
+          t.id === 'codex' ? 'functional' : t.id === 'claude-code' ? 'crashed' : 'transient',
           null,
         ],
       ];
@@ -1080,6 +1102,7 @@ function defineRound1Cases(
         config,
         model: null,
         providerSessionId: psid,
+        authMode: config.authMode ?? 'api_key',
       };
       const spec = h.adapter.launchArgSpec;
       expect(() => assertLaunchArgs(rec.argv, spec, ctx)).not.toThrow();
@@ -1087,6 +1110,9 @@ function defineRound1Cases(
         pi: ['--session', '--add-dir=/'],
         codex: ['resume', '--', '--add-dir=/'],
         'claude-code': ['--resume', '--add-dir=/'],
+        antigravity: ['--resume', '--add-dir=/'],
+        'gemini-cli': ['--resume', '--add-dir=/'],
+        opencode: ['--session', '--add-dir=/'],
       };
       for (const extra of [
         resumeFlag[t.id],

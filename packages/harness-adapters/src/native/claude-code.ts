@@ -15,8 +15,8 @@ import type { SessionDirs } from './session-home';
  * --output-format stream-json --verbose`. One `SDKUserMessage` JSONL record goes to stdin; `SDKMessage` records come
  * back (`system/init`, `assistant`, `user`, `result{usage,total_cost_usd}`), each carrying `session_id`.
  *
- * - Auth: API key only (`ANTHROPIC_API_KEY`; S7 forbids third-party claude.ai login); `--bare` never reads OAuth or the
- *   keychain and skips project hooks / `.mcp.json` (S6).
+ * - Auth: supports API key (`ANTHROPIC_API_KEY` / proxy token with `--bare` so OAuth/keychain are not read) and
+ *   non-production `operator_cli_session` (`--setting-sources user` using the operator's local CLI session).
  * - Native permission mode: `--permission-mode dontAsk` (anything not pre-approved is denied) with an explicit
  *   `--allowedTools` workspace file set and `--disallowedTools` for shell, web and subagent tools. `system/init` must
  *   confirm `permissionMode: dontAsk` and must not list a disallowed tool, otherwise the session fails
@@ -47,10 +47,13 @@ export class ClaudeCodeAdapter extends NativeHarnessAdapter {
   readonly adapterId = CLAUDE_CODE_ADAPTER_ID;
   protected readonly credentialEnvs = ['ANTHROPIC_API_KEY'] as const;
   protected readonly spawnAt = 'start' as const;
+  protected override readonly proxyDialect = 'anthropic' as const;
+  protected override readonly proxyBaseUrlEnv = 'ANTHROPIC_BASE_URL';
   protected override providerSessionPattern = PROVIDER_UUID_RE;
   readonly launchArgSpec: LaunchArgSpec = {
     flags: {
       '--bare': null,
+      '--setting-sources': (v, ctx) => ctx.authMode === 'operator_cli_session' && v === 'user',
       '-p': null,
       '--input-format': (v) => v === 'stream-json',
       '--output-format': (v) => v === 'stream-json',
@@ -70,7 +73,9 @@ export class ClaudeCodeAdapter extends NativeHarnessAdapter {
 
   protected launchArgs(ctx: LaunchContext): string[] {
     const a = [
-      '--bare',
+      ...(ctx.authMode === 'operator_cli_session'
+        ? ['--setting-sources', 'user']
+        : ['--bare']),
       '-p',
       '--input-format',
       'stream-json',
@@ -93,6 +98,13 @@ export class ClaudeCodeAdapter extends NativeHarnessAdapter {
   protected adapterEnv(dirs: SessionDirs): Record<string, string> {
     return {
       CLAUDE_CONFIG_DIR: dirs.config,
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      DISABLE_AUTOUPDATER: '1',
+    };
+  }
+
+  protected override operatorEnv(): Record<string, string> {
+    return {
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       DISABLE_AUTOUPDATER: '1',
     };

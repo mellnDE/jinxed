@@ -1,5 +1,11 @@
 import { join } from 'node:path';
-import { FakeHarness, prepareFakeAgentTools } from '@jinxed/harness-adapters';
+import {
+  FAKE_ADAPTER_ID,
+  createSelectedWorkerHarness,
+  gateForKind,
+  getHarnessOutputSecretScan,
+  prepareFakeAgentTools,
+} from '@jinxed/harness-adapters';
 import { createLogger } from '@jinxed/observability';
 import {
   ContainerSandbox,
@@ -72,8 +78,6 @@ if (!cfg.enrollmentToken) {
   const client = new WorkerGatewayClient(cfg.gatewayUrl);
   const enrolled = await client.enroll(cfg.enrollmentToken, cfg.workerName, {
     sandbox: sandbox.kind,
-    // WP-06: the selected harness (config: only `fake` passes selection today) — the gateway leases sensitive tasks
-    // to fake-harness workers only (migration 0018)
     harness: cfg.harness,
   });
   // Never run tasks with weaker isolation than the tier the platform enrolled us for.
@@ -95,15 +99,42 @@ if (!cfg.enrollmentToken) {
     projects: enrolled.projectIds.length,
     tier: enrolled.sandboxTier,
     sandbox: sandbox.kind,
+    harness: cfg.harness,
   });
   const workspaces = new WorkspaceManager(cfg.workspaceRoot, {
-    quotaBytes: cfg.workspaceQuotaBytes,
+    ...(cfg.workspaceQuotaBytes !== undefined ? { quotaBytes: cfg.workspaceQuotaBytes } : {}),
   });
   await workspaces.init();
   const toolsDir = join(cfg.workspaceRoot, '.tools');
-  await prepareFakeAgentTools(toolsDir);
+  if (cfg.harness === FAKE_ADAPTER_ID) {
+    await prepareFakeAgentTools(toolsDir);
+  }
   const handles = new HandleRegistry();
-  const harness = new FakeHarness({ sandbox, handles, toolsDir, limits: { wallMs: cfg.maxRunMs } });
+  const harness = createSelectedWorkerHarness(
+    {
+      kind: cfg.harness,
+      profile: cfg.profile,
+      nativeModeAck: cfg.nativeModeAck,
+      executable: cfg.executable,
+      authMode: cfg.authMode,
+      executionMode: cfg.executionMode,
+      capabilityStatus: cfg.capabilityStatus,
+      providerConnectionId: cfg.providerConnectionId,
+      useControlPlaneProxy: cfg.useControlPlaneProxy,
+      operatorTermsAck: cfg.operatorTermsAck,
+      operatorHomeDir: cfg.operatorHomeDir,
+      allowOperatorAttested: cfg.allowOperatorAttested,
+    },
+    {
+      sandbox,
+      handles,
+      toolsDir,
+      workspaceRoot: cfg.workspaceRoot,
+      maxRunMs: cfg.maxRunMs,
+    },
+  );
+  const outputSecretScan = getHarnessOutputSecretScan(harness);
+  const proxyBaseUrl = `${cfg.gatewayUrl.replace(/\/+$/, '')}/api/v1/worker/llm/proxy`;
   agent = new WorkerAgent({
     client,
     organizationId: enrolled.organizationId,
@@ -114,6 +145,29 @@ if (!cfg.enrollmentToken) {
     maxRunMs: cfg.maxRunMs,
     pollMs: cfg.pollMs,
     logger,
+    ...(cfg.harness !== FAKE_ADAPTER_ID
+      ? {
+          taskGate: (task) =>
+            gateForKind(cfg.harness, task, {
+              ...(cfg.capabilityStatus !== undefined
+                ? { capabilityStatus: cfg.capabilityStatus }
+                : {}),
+              ...(cfg.allowOperatorAttested ? { allowOperatorAttested: true } : {}),
+            }),
+        }
+      : {}),
+    ...(outputSecretScan ? { outputSecretScan } : {}),
+    ...(cfg.authMode !== undefined ? { authMode: cfg.authMode } : {}),
+    ...(cfg.executionMode !== undefined ? { executionMode: cfg.executionMode } : {}),
+    ...(cfg.capabilityStatus !== undefined ? { capabilityStatus: cfg.capabilityStatus } : {}),
+    ...(cfg.allowOperatorAttested ? { allowOperatorAttested: true } : {}),
+    ...(cfg.providerConnectionId !== undefined
+      ? { providerConnectionId: cfg.providerConnectionId }
+      : {}),
+    proxyBaseUrl,
+    ...(cfg.operatorTermsAck ? { operatorTermsAck: true } : {}),
+    ...(cfg.operatorHomeDir !== undefined ? { operatorHomeDir: cfg.operatorHomeDir } : {}),
+    ...(cfg.models.length > 0 ? { allowedModels: cfg.models } : {}),
   });
   timers.push(
     setInterval(() => {

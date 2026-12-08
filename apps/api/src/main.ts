@@ -16,8 +16,12 @@ const logger = createLogger({
 });
 // Fail closed at startup if no acceptable authenticator exists for this profile.
 const auth = createAuthenticator({ profile: cfg.profile, devAuth: cfg.devAuth });
-// Fails closed in production: no secret backend is configured yet (operator decision, ADR-0007).
-const secrets = createSecretBroker({ profile: cfg.profile });
+const secrets = createSecretBroker({
+  profile: cfg.profile,
+  backend: cfg.secretBroker.backend,
+  storeDir: cfg.secretBroker.storeDir,
+  localKey: cfg.secretBroker.localKey,
+});
 const pool = createPool(cfg.db.appUrl);
 const s3 = createS3Client(cfg);
 // Fails closed in production: no malware scanner is configured yet (operator decision, ADR-0018).
@@ -28,7 +32,15 @@ const artifacts = {
 const app = buildApp({
   logger,
   checks: dependencyChecks(cfg, pool, s3),
-  api: { pool, authenticator: auth, directory: createPrincipalDirectory(pool), secrets, artifacts },
+  api: {
+    pool,
+    authenticator: auth,
+    directory: createPrincipalDirectory(pool),
+    profile: cfg.profile,
+    secrets,
+    artifacts,
+    llmProxy: cfg.llmProxy,
+  },
   trustProxy: cfg.api.trustProxy,
 });
 

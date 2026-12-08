@@ -4,8 +4,16 @@ import {
   type EnrollResponse,
   type HeartbeatResponse,
   type LeaseRefBody,
+  type LlmChatRequest,
+  type LlmChatResponse,
+  type LlmProxyTokenResponse,
   type ReportRequest,
   type ReportResponse,
+  type WorkerMessageAckRequest,
+  type WorkerMessagePollRequest,
+  type WorkerMessagePollResponse,
+  type WorkerMessageSendRequest,
+  type WorkerMessageSendResponse,
 } from './protocol';
 import type { ToolResult } from './tool-gateway';
 
@@ -243,5 +251,45 @@ export class WorkerGatewayClient {
 
   async report(req: ReportRequest): Promise<ReportResponse> {
     return (await this.#call<ReportResponse>('/leases/report', req)).body!;
+  }
+
+  /** Control-plane credential-injecting inference proxy (never auto-retried because upstream calls are billable). */
+  async llmChat(req: LlmChatRequest): Promise<LlmChatResponse> {
+    return (await this.#call<LlmChatResponse>('/llm/chat', req)).body!;
+  }
+
+  async createLlmProxyToken(
+    lease: LeaseRefBody,
+    providerConnectionId: string,
+    ttlSeconds?: number,
+  ): Promise<LlmProxyTokenResponse> {
+    return (
+      await this.#call<LlmProxyTokenResponse>('/llm/proxy-token', {
+        lease,
+        providerConnectionId,
+        ...(ttlSeconds !== undefined ? { ttlSeconds } : {}),
+      })
+    ).body!;
+  }
+
+  /** M2.5: send an inter-agent message within the leased attempt's project (never Zone B blind). */
+  async sendMessage(
+    lease: LeaseRefBody,
+    message: WorkerMessageSendRequest['message'],
+  ): Promise<WorkerMessageSendResponse> {
+    const req: WorkerMessageSendRequest = { lease, message };
+    return (await this.#call<WorkerMessageSendResponse>('/messages/send', req)).body!;
+  }
+
+  /** M2.5: poll undelivered messages addressed to the leased task (never Zone B blind). */
+  async pollMessages(lease: LeaseRefBody): Promise<WorkerMessagePollResponse> {
+    const req: WorkerMessagePollRequest = { lease };
+    return (await this.#call<WorkerMessagePollResponse>('/messages/poll', req)).body!;
+  }
+
+  /** M2.5: acknowledge receipt of a delivered message for the leased task (never Zone B blind). */
+  async ackMessage(lease: LeaseRefBody, messageId: string): Promise<{ acknowledged: boolean }> {
+    const req: WorkerMessageAckRequest = { lease, messageId };
+    return (await this.#call<{ acknowledged: boolean }>('/messages/ack', req)).body!;
   }
 }

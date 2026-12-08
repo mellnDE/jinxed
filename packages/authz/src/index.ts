@@ -281,6 +281,15 @@ export const ACTION_MATRIX = {
   },
   'organization.agents.read': { scope: 'org', orgRoles: ALL_ORG },
   'organization.agents.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
+  // M2.5: central provider connections & project provider grants (ADR-0026; secrets are write-only).
+  'organization.providers.read': { scope: 'org', orgRoles: ALL_ORG },
+  'organization.providers.manage': { scope: 'org', orgRoles: ['org_owner', 'org_admin'] },
+  'project.providers.read': { scope: 'project', projectRoles: ALL_PROJECT },
+  'project.providers.manage': {
+    scope: 'project',
+    projectRoles: PROJECT_MANAGERS,
+    blockedWhenReadOnly: true,
+  },
 } as const satisfies Record<string, Rule>;
 
 export type Action = keyof typeof ACTION_MATRIX;

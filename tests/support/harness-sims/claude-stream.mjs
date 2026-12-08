@@ -40,7 +40,7 @@ async function run(msg) {
       : scenario === 'hostile-session-id'
         ? HOSTILE_SESSION_ID
         : sessionId;
-  const key = process.env.ANTHROPIC_API_KEY;
+  const key = process.env.ANTHROPIC_API_KEY ?? '';
   const tools = [
     'Read',
     'Grep',

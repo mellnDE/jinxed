@@ -1,0 +1,52 @@
+{
+  "apiUrl": "http://127.0.0.1:3001",
+  "defaults": {
+    "profile": "development",
+    "sandboxTier": "container",
+    "workspaceQuotaMb": 0
+  },
+  "workers": [
+    {
+      "name": "claude-api-executor",
+      "harness": "anthropic-api",
+      "authMode": "api_key",
+      "executionMode": "proxy_api",
+      "capabilityStatus": "operator_attested",
+      "modelFamily": "anthropic",
+      "providerConnectionId": "replace-with-dev-only-provider-uuid-1",
+      "enrollmentTokenEnv": "<SET_ENV_JINXED_DEV_ONLY_TOKEN_CLAUDE>"
+    },
+    {
+      "name": "gpt-api-peer-reviewer",
+      "harness": "openai-api",
+      "authMode": "api_key",
+      "executionMode": "proxy_api",
+      "capabilityStatus": "operator_attested",
+      "modelFamily": "openai",
+      "providerConnectionId": "replace-with-dev-only-provider-uuid-2",
+      "enrollmentTokenEnv": "<SET_ENV_JINXED_DEV_ONLY_TOKEN_GPT>"
+    },
+    {
+      "name": "ollama-local-specialist",
+      "harness": "ollama",
+      "authMode": "local_no_auth",
+      "executionMode": "proxy_api",
+      "capabilityStatus": "operator_attested",
+      "modelFamily": "qwen",
+      "providerConnectionId": "replace-with-dev-only-provider-uuid-3",
+      "enrollmentTokenEnv": "<SET_ENV_JINXED_DEV_ONLY_TOKEN_OLLAMA>"
+    },
+    {
+      "name": "claude-code-subscription-dev",
+      "harness": "claude-code",
+      "authMode": "operator_cli_session",
+      "executionMode": "headless_cli",
+      "capabilityStatus": "operator_attested",
+      "modelFamily": "anthropic-sub",
+      "operatorTermsAck": true,
+      "nativeModeAck": true,
+      "operatorHomeDir": "/home/dev-only-operator",
+      "enrollmentTokenEnv": "<SET_ENV_JINXED_DEV_ONLY_TOKEN_SUB>"
+    }
+  ]
+}

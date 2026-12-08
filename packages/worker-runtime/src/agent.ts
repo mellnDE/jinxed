@@ -1,10 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { AgentHarness, AgentMessage, AgentResult, ErrorClass } from '@jinxed/contracts';
+import type {
+  AgentHarness,
+  AgentMessage,
+  AgentResult,
+  AuthMode,
+  CapabilityStatus,
+  ErrorClass,
+  ExecutionMode,
+} from '@jinxed/contracts';
 import { GatewayError, type WorkerGatewayClient } from './gateway-client';
 import {
   MAX_REPORT_OUTPUT_BYTES,
   type AcquireResponse,
   type LeaseRefBody,
+  type LlmChatRequest,
+  type LlmChatResponse,
   type ReportRequest,
   type WorkerFailureKind,
 } from './protocol';
@@ -20,6 +30,7 @@ export interface ExecutionHandle {
   workspace: Workspace;
   signal: AbortSignal;
   invokeTool(tool: string, input: unknown): Promise<ToolResult>;
+  invokeLlmChat?(req: Omit<LlmChatRequest, 'lease'>): Promise<LlmChatResponse>;
 }
 
 export class HandleRegistry {
@@ -70,6 +81,16 @@ export interface WorkerAgentOptions {
   ) => { allowed: true } | { allowed: false; reason: string };
   /** WP-06: scoped credential references handed to the harness (Secret Broker refs, never material). */
   credentialRefs?: readonly string[];
+  /** M2.5: worker-level defaults for auth/execution/provider when omitted from TaskBrief. */
+  authMode?: AuthMode;
+  executionMode?: ExecutionMode;
+  capabilityStatus?: CapabilityStatus;
+  allowOperatorAttested?: boolean;
+  providerConnectionId?: string | null;
+  proxyBaseUrl?: string | null;
+  operatorTermsAck?: boolean;
+  operatorHomeDir?: string | null;
+  allowedModels?: readonly string[];
   /**
    * WP-06 review round 1 (MAJOR 1, defence in depth): a detector for the session's ACTIVE credential material (e.g.
    * `NativeHarnessAdapter.outputSecretScan`), taken before the session is terminated. When configured, every
@@ -86,6 +107,8 @@ export interface HarnessTaskAttributes {
   requestedCapabilities?: readonly string[] | undefined;
   zone?: string | undefined;
   role?: string | undefined;
+  capabilityStatus?: CapabilityStatus | undefined;
+  allowOperatorAttested?: boolean | undefined;
 }
 
 export interface AttemptOutcome {
@@ -270,6 +293,7 @@ export class WorkerAgent {
       workspace: ws,
       signal: abort.signal,
       invokeTool: (tool, input) => client.invokeTool(lease, tool, input),
+      invokeLlmChat: (req) => client.llmChat({ lease, ...req }),
     });
     try {
       try {
@@ -278,12 +302,19 @@ export class WorkerAgent {
         if (err instanceof GatewayError && err.leaseLost) return { ...base, status: 'lease_lost' };
         throw err;
       }
+      const effRole = acq.task.role ?? (acq.task.zone === 'B_BLIND' ? 'verifier' : undefined);
+      const effCapabilityStatus =
+        (acq.task.capabilityStatus as CapabilityStatus | undefined) ?? this.#o.capabilityStatus;
+      const effAllowAttested =
+        acq.task.allowOperatorAttested ?? this.#o.allowOperatorAttested;
       const gate = this.#o.taskGate?.({
         classification: acq.task.classification,
         riskClass: acq.task.riskClass,
         requestedCapabilities: acq.task.requestedCapabilities,
         zone: acq.task.zone,
-        role: acq.task.role ?? (acq.task.zone === 'B_BLIND' ? 'verifier' : undefined),
+        role: effRole,
+        capabilityStatus: effCapabilityStatus,
+        allowOperatorAttested: effAllowAttested,
       });
       if (gate && !gate.allowed) {
         // fail closed: the harness is never started for a task it may not run
@@ -302,10 +333,26 @@ export class WorkerAgent {
         };
       }
       await this.#fetchCandidate(lease, acq, ws);
+      const effAuthMode =
+        (acq.task.authMode as AuthMode | undefined) ?? this.#o.authMode;
+      const effExecMode =
+        (acq.task.executionMode as ExecutionMode | undefined) ?? this.#o.executionMode;
+      const effConnId =
+        acq.task.providerConnectionId ?? this.#o.providerConnectionId ?? null;
+      let proxyToken: string | null = null;
+      if (effAuthMode === 'api_key' && effExecMode === 'headless_cli' && effConnId) {
+        try {
+          const issued = await client.createLlmProxyToken(lease, effConnId);
+          proxyToken = issued.token;
+        } catch (err) {
+          if (err instanceof GatewayError && err.leaseLost) return { ...base, status: 'lease_lost' };
+          throw err;
+        }
+      }
       let scan: ((bytes: Buffer) => boolean) | null = null;
       let result = await this.#runHarness(acq, handle, abort.signal, (sessionId) => {
         scan = this.#o.outputSecretScan?.(sessionId) ?? null;
-      });
+      }, proxyToken);
       if (leaseLost) return { ...base, status: 'lease_lost' };
       if (abort.signal.reason === 'TIMEOUT' && result.status !== 'succeeded') {
         result = { ...result, status: 'timed_out', errorClass: 'timeout' };
@@ -363,27 +410,76 @@ export class WorkerAgent {
     handle: string,
     signal: AbortSignal,
     beforeTerminate: (sessionId: string) => void,
+    proxyToken: string | null = null,
   ): Promise<AgentResult> {
     const { harness } = this.#o;
+    const role = acq.task.role ?? (acq.task.zone === 'B_BLIND' ? 'verifier' : 'executor');
+    const allowedModels =
+      acq.task.allowedModels && acq.task.allowedModels.length > 0
+        ? [...acq.task.allowedModels]
+        : [...(this.#o.allowedModels ?? [])];
+    const authMode = (acq.task.authMode as AuthMode | undefined) ?? this.#o.authMode;
+    const executionMode =
+      (acq.task.executionMode as ExecutionMode | undefined) ?? this.#o.executionMode;
+    const capabilityStatus =
+      (acq.task.capabilityStatus as CapabilityStatus | undefined) ?? this.#o.capabilityStatus;
+    const allowOperatorAttested =
+      acq.task.allowOperatorAttested ?? this.#o.allowOperatorAttested;
+    const providerConnectionId =
+      acq.task.providerConnectionId ?? this.#o.providerConnectionId ?? null;
+    const reworkFeedback = acq.task.reworkFeedback ?? null;
+
     const session = await harness.start({
       organizationId: this.#o.organizationId, // informational only; every scope is server-derived
       projectId: acq.lease.projectId,
       taskId: acq.lease.taskId,
       attemptId: acq.lease.attemptId,
       sessionId: acq.lease.attemptId,
-      role: acq.task.zone === 'B_BLIND' ? 'verifier' : 'executor',
+      role,
       sandboxHandle: handle,
-      allowedModels: [],
+      allowedModels,
       allowedTools: acq.lease.grantedActions,
-      inputArtifactRefs: [],
+      inputArtifactRefs: [...(acq.task.inputArtifactRefs ?? [])],
       budget: { maxTokens: null, maxCostMicros: null },
       deadline: acq.task.deadlineAt,
-      credentialRefs: [...(this.#o.credentialRefs ?? [])],
+      credentialRefs: proxyToken || authMode === 'operator_cli_session' || authMode === 'local_no_auth'
+        ? []
+        : [...(this.#o.credentialRefs ?? [])],
+      ...(authMode !== undefined ? { authMode } : {}),
+      ...(executionMode !== undefined ? { executionMode } : {}),
+      ...(capabilityStatus !== undefined ? { capabilityStatus } : {}),
+      ...(allowOperatorAttested !== undefined ? { allowOperatorAttested } : {}),
+      ...(this.#o.operatorTermsAck !== undefined
+        ? { operatorTermsAck: this.#o.operatorTermsAck }
+        : {}),
+      ...(this.#o.operatorHomeDir !== undefined
+        ? { operatorHomeDir: this.#o.operatorHomeDir }
+        : {}),
+      providerConnectionId,
+      ...(this.#o.proxyBaseUrl !== undefined ? { proxyBaseUrl: this.#o.proxyBaseUrl } : {}),
+      ...(proxyToken !== null ? { proxyToken } : {}),
+      reworkFeedback,
+      taskTitle: acq.task.title,
+      taskKind: acq.task.kind === 'software' ? 'software' : 'general',
+      acceptanceCriteria: acq.task.acceptanceCriteria.map((description, i) => ({
+        id: String(i),
+        description,
+      })),
+      zone: acq.task.zone,
+      verificationRole: acq.task.verificationRole ?? null,
+      verificationSubjectId: acq.task.verificationSubjectId ?? null,
+      reviewRound: acq.task.reviewRound ?? null,
     });
     const msg: AgentMessage<{
       goal: string;
       details: string | null;
       acceptanceCriteria: string[];
+      role?: string;
+      answers?: unknown[];
+      zone?: string;
+      verificationRole?: string | null;
+      reviewRound?: number | null;
+      reworkFeedback?: unknown;
     }> = {
       schemaVersion: 1,
       messageId: randomUUID(),
@@ -404,8 +500,14 @@ export class WorkerAgent {
         goal: acq.task.goal,
         details: acq.task.details,
         acceptanceCriteria: acq.task.acceptanceCriteria,
-        ...(acq.task.role !== undefined ? { role: acq.task.role } : {}),
+        role,
         ...(acq.task.answers !== undefined ? { answers: acq.task.answers } : {}),
+        zone: acq.task.zone,
+        ...(acq.task.verificationRole !== undefined
+          ? { verificationRole: acq.task.verificationRole }
+          : {}),
+        ...(acq.task.reviewRound !== undefined ? { reviewRound: acq.task.reviewRound } : {}),
+        ...(reworkFeedback !== null ? { reworkFeedback } : {}),
       },
       artifactRefs: [],
     };

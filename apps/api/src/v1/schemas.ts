@@ -97,6 +97,7 @@ export const ProjectSummary = Type.Object({
 export const Project = Type.Object({
   ...projectMeta,
   goal: Type.String(),
+  allowOperatorAttested: Type.Boolean(),
   myRoles: Type.Array(ProjectRole),
 });
 export const CreateProject = Type.Object(
@@ -109,7 +110,11 @@ export const CreateProject = Type.Object(
 );
 export type CreateProject = Static<typeof CreateProject>;
 export const PatchProject = Type.Object(
-  { name: Type.Optional(Name), goal: Type.Optional(Type.String({ maxLength: 4000 })) },
+  {
+    name: Type.Optional(Name),
+    goal: Type.Optional(Type.String({ maxLength: 4000 })),
+    allowOperatorAttested: Type.Optional(Type.Boolean()),
+  },
   { additionalProperties: false, minProperties: 1 },
 );
 export type PatchProject = Static<typeof PatchProject>;

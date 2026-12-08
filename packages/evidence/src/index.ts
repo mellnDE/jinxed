@@ -145,30 +145,46 @@ export function claimsSupported(
  * score; `unknown` never counts as satisfied.
  */
 export interface RunIndependence {
+  profile?: string;
   blind: IndependenceProfile | null;
   adversarial: IndependenceProfile | null;
   contaminatedReviews: number;
   scoring: string;
+  councilSize?: number;
+  councilReviews?: number;
+  councilAllIndependent?: boolean;
 }
 
 /**
  * The `independent` gate (mirrors `jinxed.verification_independent`, which the DB re-checks on the bundle): the blind
  * reviewer saw neither the execution solution nor its plan, worked in its own session and is uncontaminated; the
  * adversarial reviewer (who sees the candidate by design) saw no plan, worked in its own session and is
- * uncontaminated. Workspace, model family and sources are reported, not gated here (family separation is its own gate
- * where the profile requires it).
+ * uncontaminated. In `peer_review` profile only the adversarial reviewer is required to be independent. In `council`
+ * profile all submitted council reviewers must meet the same independence checks and reach `councilSize`.
  */
 export function independenceSatisfied(i: RunIndependence | null): boolean {
-  const b = i?.blind;
   const a = i?.adversarial;
-  if (!b || !a) return false;
-  return (
+  if (!a) return false;
+  const advOk = !a.sawExecutionPlan && a.independentSession && !a.contaminationDetected;
+  if (i?.profile === 'peer_review') {
+    return advOk;
+  }
+  const b = i?.blind;
+  if (!b) return false;
+  const baseOk =
     !b.sawExecutionSolution &&
     !b.sawExecutionPlan &&
     b.independentSession &&
     !b.contaminationDetected &&
-    !a.sawExecutionPlan &&
-    a.independentSession &&
-    !a.contaminationDetected
-  );
+    advOk;
+  if (i?.profile === 'council') {
+    return (
+      baseOk &&
+      typeof i.councilSize === 'number' &&
+      typeof i.councilReviews === 'number' &&
+      i.councilReviews >= i.councilSize &&
+      i.councilAllIndependent === true
+    );
+  }
+  return baseOk;
 }

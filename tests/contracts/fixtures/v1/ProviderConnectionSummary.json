@@ -1,0 +1,18 @@
+{
+  "id": "00000000-0000-4000-8000-000000000201",
+  "organizationId": "00000000-0000-4000-8000-000000000001",
+  "name": "claude-code-abo-local",
+  "harness": "claude-code",
+  "authMode": "operator_cli_session",
+  "executionMode": "headless_cli",
+  "capabilityStatus": "operator_attested",
+  "baseUrl": null,
+  "defaultModel": "claude-sonnet-4-6",
+  "allowedModels": ["claude-sonnet-4-6", "claude-opus-4-6"],
+  "region": "eu-central",
+  "enabled": true,
+  "hasSecret": false,
+  "operatorTermsAck": true,
+  "createdAt": "2026-12-08T12:00:00.000Z",
+  "updatedAt": "2026-12-08T12:00:00.000Z"
+}

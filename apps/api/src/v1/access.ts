@@ -154,6 +154,7 @@ export interface ProjectRow {
   name: string;
   goal: string;
   lifecycle: ProjectLifecycle;
+  allow_operator_attested: boolean;
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -193,7 +194,8 @@ export async function inProject<T>(
   const scope = orgScope(req, organizationId);
   return withScope(ctx.pool, { ...scope, session: opts.session }, async (q) => {
     const r = await q.query<ProjectRow>(
-      `SELECT id, organization_id, workspace_id, slug, name, goal, lifecycle, version, created_at, updated_at
+      `SELECT id, organization_id, workspace_id, slug, name, goal, lifecycle, allow_operator_attested,
+              version, created_at, updated_at
        FROM jinxed.projects WHERE organization_id = $1 AND id = $2 ${opts.lock ? 'FOR UPDATE' : ''}`,
       [organizationId, projectId],
     );

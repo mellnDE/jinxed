@@ -1059,7 +1059,7 @@ describe('WP-08 review round 1: zone exclusivity covers the execution tree; only
     const pid = await project();
     const h = () => createHash('sha256').update(randomUUID()).digest('hex');
     const smuggle = `SELECT set_config('jinxed.serves_role_grant', 'co_orchestrator', true)`;
-    // the 7-argument issuance is no longer executable by the runtime role
+    // legacy 7- and 8-argument overloads are no longer executable by the runtime role
     const seven = await refused(
       inScope(pool, ALICE, pid, async (s) => {
         await s.q.query(smuggle);
@@ -1070,12 +1070,25 @@ describe('WP-08 review round 1: zone exclusivity covers the execution tree; only
       }),
     );
     expect(seven.code).toBe('42501');
-    // the 8-argument issuance without a role grant issues an ordinary token, whatever the caller set before
+    const eight = await refused(
+      inScope(pool, ALICE, pid, async (s) => {
+        await s.q.query(smuggle);
+        await s.q.query(
+          `SELECT * FROM jinxed.worker_enrollment_token_create($1, $2, 'container', 600, $3, 'fake', NULL, NULL)`,
+          [ACME, [pid], h()],
+        );
+      }),
+    );
+    expect(eight.code).toBe('42501');
+    // the 15-argument issuance without a role grant issues an ordinary token, whatever the caller set before
     const ordinary = await inScope(pool, ALICE, pid, async (s) => {
       await s.q.query(smuggle);
       return (
         await s.q.query<{ o_id: string }>(
-          `SELECT o_id FROM jinxed.worker_enrollment_token_create($1, $2, 'container', 600, $3, 'fake', NULL, NULL)`,
+          `SELECT o_id FROM jinxed.worker_enrollment_token_create(
+             $1, $2, 'container', 600, $3, 'fake', NULL, NULL,
+             'fake', 'in_process', 'fake', NULL, NULL, false, '{}'::text[]
+           )`,
           [ACME, [pid], h()],
         )
       ).rows[0]!.o_id;

@@ -2,6 +2,7 @@ export * from './errors';
 export * from './common';
 export * from './agent-message';
 export * from './harness';
+export * from './providers';
 export * from './policy';
 export * from './task';
 export * from './events';

@@ -37,6 +37,7 @@ export function toProject(p: ProjectRow, principal: AuthzPrincipal) {
     name: p.name,
     goal: p.goal,
     lifecycle: p.lifecycle,
+    allowOperatorAttested: p.allow_operator_attested,
     version: p.version,
     createdAt: iso(p.created_at),
     updatedAt: iso(p.updated_at),
@@ -80,7 +81,8 @@ export async function applyTransition(
     await q.query<ProjectRow>(
       `UPDATE jinxed.projects SET lifecycle = $3, version = version + 1, updated_at = now()
        WHERE organization_id = $1 AND id = $2 AND version = $4
-       RETURNING id, organization_id, workspace_id, slug, name, goal, lifecycle, version, created_at, updated_at`,
+       RETURNING id, organization_id, workspace_id, slug, name, goal, lifecycle, allow_operator_attested,
+                 version, created_at, updated_at`,
       [project.organization_id, project.id, result.to, project.version],
     )
   ).rows[0];

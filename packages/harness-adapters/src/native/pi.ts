@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { PI_ADAPTER_ID } from '../capabilities';
 import {
   NativeHarnessAdapter,
@@ -28,6 +29,8 @@ export class PiAdapter extends NativeHarnessAdapter {
   readonly adapterId = PI_ADAPTER_ID;
   protected readonly credentialEnvs = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] as const;
   protected readonly spawnAt = 'start' as const;
+  protected override readonly proxyDialect = 'anthropic' as const;
+  protected override readonly proxyBaseUrlEnv = 'ANTHROPIC_BASE_URL';
   /** `[A-Za-z0-9_][A-Za-z0-9_-]{0,127}`: never an option when placed after `--session` (round 1 MINOR 5) */
   protected override providerSessionPattern = PROVIDER_TOKEN_RE;
   readonly launchArgSpec: LaunchArgSpec = {
@@ -72,6 +75,15 @@ export class PiAdapter extends NativeHarnessAdapter {
     return {
       PI_CODING_AGENT_DIR: dirs.config,
       PI_CODING_AGENT_SESSION_DIR: dirs.state,
+      PI_OFFLINE: '1',
+      PI_SKIP_VERSION_CHECK: '1',
+      PI_TELEMETRY: '0',
+    };
+  }
+
+  protected override operatorEnv(operatorHomeDir: string): Record<string, string> {
+    return {
+      PI_CODING_AGENT_DIR: posix.join(operatorHomeDir, '.pi', 'agent'),
       PI_OFFLINE: '1',
       PI_SKIP_VERSION_CHECK: '1',
       PI_TELEMETRY: '0',

@@ -796,6 +796,10 @@ export class OrchestrationService {
       if (!existing.has(e.role)) existing.set(e.role, new Set());
       existing.get(e.role)!.add(e.agent_definition_id);
     }
+    const proj = await s.q.query<{ allow_operator_attested: boolean }>(
+      `SELECT allow_operator_attested FROM jinxed.projects WHERE organization_id = $1 AND id = $2`,
+      [s.organizationId, s.projectId],
+    );
     return {
       assignments,
       definitions,
@@ -813,6 +817,7 @@ export class OrchestrationService {
       policy: profile.config.allocation ?? {},
       independentReviewers: requiresIndependentCo(profile.config, profile.kind),
       primaryModelFamily: profile.config.primary?.modelFamily ?? '',
+      allowOperatorAttested: proj.rows[0]?.allow_operator_attested ?? false,
     };
   }
 

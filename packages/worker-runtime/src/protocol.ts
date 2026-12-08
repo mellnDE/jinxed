@@ -130,6 +130,33 @@ export const TaskBrief = Type.Object(
     requestedCapabilities: Type.Optional(
       Type.Array(Type.String({ maxLength: 100 }), { maxItems: 64 }),
     ),
+    /** M2.5 (additive, optional): verification context, model/provider routing, and prior round rework feedback. */
+    verificationRole: Type.Optional(Type.Union([Type.String({ maxLength: 40 }), Type.Null()])),
+    verificationSubjectId: Type.Optional(Type.Union([Uuid, Type.Null()])),
+    reviewRound: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 20 }), Type.Null()])),
+    allowedModels: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 100 })),
+    inputArtifactRefs: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 256 })),
+    providerConnectionId: Type.Optional(Type.Union([Uuid, Type.Null()])),
+    authMode: Type.Optional(Type.String({ maxLength: 40 })),
+    executionMode: Type.Optional(Type.String({ maxLength: 40 })),
+    capabilityStatus: Type.Optional(Type.String({ maxLength: 40 })),
+    allowOperatorAttested: Type.Optional(Type.Boolean()),
+    reworkFeedback: Type.Optional(
+      Type.Union([
+        Type.Object(
+          {
+            reviewRound: Type.Integer({ minimum: 1, maximum: 20 }),
+            previousAttemptId: Uuid,
+            summary: Type.String({ maxLength: 2000 }),
+            blockerClaims: Type.Array(Type.String({ maxLength: 1000 }), { maxItems: 50 }),
+            suggestedFixes: Type.Array(Type.String({ maxLength: 1000 }), { maxItems: 50 }),
+            reviewerNotes: Type.Array(Type.String({ maxLength: 1000 }), { maxItems: 50 }),
+          },
+          { additionalProperties: false },
+        ),
+        Type.Null(),
+      ]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -264,3 +291,107 @@ export type ArtifactReadResponse = Static<typeof ArtifactReadResponse>;
 
 /** Byte limit of the JSON output summary a worker may report (the rest goes into artifacts). */
 export const MAX_REPORT_OUTPUT_BYTES = 16 * 1024;
+
+export const LlmChatMessage = Type.Object({
+  role: Type.Union([
+    Type.Literal('system'),
+    Type.Literal('user'),
+    Type.Literal('assistant'),
+    Type.Literal('tool'),
+  ]),
+  content: Type.String({ maxLength: 200_000 }),
+  toolCallId: Type.Optional(Type.String({ maxLength: 120 })),
+  name: Type.Optional(Type.String({ maxLength: 80 })),
+});
+export type LlmChatMessage = Static<typeof LlmChatMessage>;
+
+export const LlmToolDef = Type.Object({
+  name: Type.String({ minLength: 1, maxLength: 80 }),
+  description: Type.String({ maxLength: 1000 }),
+  inputSchema: Type.Record(Type.String(), Type.Unknown()),
+});
+export type LlmToolDef = Static<typeof LlmToolDef>;
+
+export const LlmChatRequest = Type.Object(
+  {
+    lease: LeaseRefBody,
+    providerConnectionId: Uuid,
+    model: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    messages: Type.Array(LlmChatMessage, { minItems: 1, maxItems: 100 }),
+    tools: Type.Optional(Type.Array(LlmToolDef, { maxItems: 32 })),
+    maxTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 65_536 })),
+    temperature: Type.Optional(Type.Number({ minimum: 0, maximum: 2 })),
+    jsonSchema: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  },
+  { additionalProperties: false },
+);
+export type LlmChatRequest = Static<typeof LlmChatRequest>;
+
+export const LlmChatResponse = Type.Object({
+  content: Type.String(),
+  toolCalls: Type.Array(
+    Type.Object({
+      id: Type.String(),
+      name: Type.String(),
+      arguments: Type.Record(Type.String(), Type.Unknown()),
+    }),
+  ),
+  usage: Type.Object({
+    inputTokens: Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    outputTokens: Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    source: Type.Union([Type.Literal('actual'), Type.Literal('unknown')]),
+  }),
+  model: Type.String(),
+  finishReason: Type.String(),
+});
+export type LlmChatResponse = Static<typeof LlmChatResponse>;
+
+export const LlmProxyTokenResponse = Type.Object({
+  token: Type.String(),
+  expiresAt: Type.String(),
+});
+export type LlmProxyTokenResponse = Static<typeof LlmProxyTokenResponse>;
+
+export const WorkerMessageSendRequest = Type.Object(
+  {
+    lease: LeaseRefBody,
+    message: Type.Record(Type.String(), Type.Unknown()),
+  },
+  { additionalProperties: false },
+);
+export type WorkerMessageSendRequest = Static<typeof WorkerMessageSendRequest>;
+
+export const WorkerMessageSendResponse = Type.Object(
+  {
+    messageId: Uuid,
+    status: Type.String(),
+    replayed: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type WorkerMessageSendResponse = Static<typeof WorkerMessageSendResponse>;
+
+export const WorkerMessagePollRequest = Type.Object(
+  {
+    lease: LeaseRefBody,
+  },
+  { additionalProperties: false },
+);
+export type WorkerMessagePollRequest = Static<typeof WorkerMessagePollRequest>;
+
+export const WorkerMessagePollResponse = Type.Object(
+  {
+    messages: Type.Array(Type.Record(Type.String(), Type.Unknown())),
+  },
+  { additionalProperties: false },
+);
+export type WorkerMessagePollResponse = Static<typeof WorkerMessagePollResponse>;
+
+export const WorkerMessageAckRequest = Type.Object(
+  {
+    lease: LeaseRefBody,
+    messageId: Uuid,
+  },
+  { additionalProperties: false },
+);
+export type WorkerMessageAckRequest = Static<typeof WorkerMessageAckRequest>;

@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { CODEX_ADAPTER_ID } from '../capabilities';
 import { HarnessError } from './errors';
 import {
@@ -34,6 +35,8 @@ export class CodexAdapter extends NativeHarnessAdapter {
   readonly adapterId = CODEX_ADAPTER_ID;
   protected readonly credentialEnvs = ['CODEX_API_KEY', 'OPENAI_API_KEY'] as const;
   protected readonly spawnAt = 'turn' as const;
+  protected override readonly proxyDialect = 'openai' as const;
+  protected override readonly proxyBaseUrlEnv = 'OPENAI_BASE_URL';
   /** thread ids are UUIDs; placed in argv after `--` on resume (round 1 MINOR 5) */
   protected override providerSessionPattern = PROVIDER_UUID_RE;
   readonly launchArgSpec: LaunchArgSpec = {
@@ -81,6 +84,10 @@ export class CodexAdapter extends NativeHarnessAdapter {
 
   protected adapterEnv(dirs: SessionDirs): Record<string, string> {
     return { CODEX_HOME: dirs.config };
+  }
+
+  protected override operatorEnv(operatorHomeDir: string): Record<string, string> {
+    return { CODEX_HOME: posix.join(operatorHomeDir, '.codex') };
   }
 
   protected afterSpawn(): void {

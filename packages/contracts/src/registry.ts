@@ -4,6 +4,7 @@ import { Classification, RiskClass, VerificationZone } from './common';
 import { EventEnvelope } from './events';
 import { IndependenceProfile } from './evidence';
 import { AgentResult, HarnessCapabilities, Usage } from './harness';
+import { ProviderConnectionSummary, ReworkFeedback } from './providers';
 import { ActionRequest, PolicyDecision } from './policy';
 import { CreateTaskInput, TaskInputSnapshot } from './task';
 import { CoReviewVerdict, PlanProposal } from './orchestration';
@@ -45,4 +46,7 @@ export const CONTRACT_SCHEMAS_V1 = {
   RunnerCheckReport,
   Claim,
   Evidence,
+  // M2.5 (additive): provider connections & rework feedback contracts
+  ReworkFeedback,
+  ProviderConnectionSummary,
 } as const;

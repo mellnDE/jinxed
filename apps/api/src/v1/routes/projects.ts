@@ -165,7 +165,8 @@ export function projectRoutes(app: FastifyInstance, ctx: ApiContext): void {
               await q.query<ProjectRow>(
                 `INSERT INTO jinxed.projects (id, organization_id, workspace_id, slug, name, goal)
                  VALUES ($1, $2, $3, $4, $5, $6)
-                 RETURNING id, organization_id, workspace_id, slug, name, goal, lifecycle, version, created_at, updated_at`,
+                 RETURNING id, organization_id, workspace_id, slug, name, goal, lifecycle, allow_operator_attested,
+                           version, created_at, updated_at`,
                 [
                   id,
                   orgId,
@@ -255,14 +256,17 @@ export function projectRoutes(app: FastifyInstance, ctx: ApiContext): void {
                 const updated = (
                   await q.query<ProjectRow>(
                     `UPDATE jinxed.projects SET name = COALESCE($3, name), goal = COALESCE($4, goal),
+               allow_operator_attested = COALESCE($5, allow_operator_attested),
                version = version + 1, updated_at = now()
-             WHERE organization_id = $1 AND id = $2 AND version = $5
-             RETURNING id, organization_id, workspace_id, slug, name, goal, lifecycle, version, created_at, updated_at`,
+             WHERE organization_id = $1 AND id = $2 AND version = $6
+             RETURNING id, organization_id, workspace_id, slug, name, goal, lifecycle, allow_operator_attested,
+                       version, created_at, updated_at`,
                     [
                       project.organization_id,
                       project.id,
                       req.body.name ?? null,
                       req.body.goal ?? null,
+                      req.body.allowOperatorAttested ?? null,
                       expected,
                     ],
                   )

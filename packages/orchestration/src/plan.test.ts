@@ -182,7 +182,7 @@ describe('allocateSteps', () => {
     harness: 'fake',
     model_family: 'fake-family-c',
     capabilities: ['repo.read'],
-    capability_status: 'fake' as 'fake' | 'unverified',
+    capability_status: 'fake' as 'fake' | 'unverified' | 'operator_attested' | 'validated',
     trust_level: 'standard' as const,
     regions: ['eu'],
     max_instances: 2,
@@ -276,6 +276,45 @@ describe('allocateSteps', () => {
       ok: false,
       reasons: ['CAPABILITY_UNVERIFIED'],
     });
+  });
+
+  it('M2.5: validated and opted-in operator_attested definitions serve sensitive & reviewer roles', () => {
+    const attestedCtx = ctx({
+      definitions: [
+        def('att', {
+          harness: 'claude-code',
+          capability_status: 'operator_attested',
+          trust_level: 'high',
+        }),
+      ],
+      allowOperatorAttested: false,
+    });
+    expect(
+      allocateSteps(
+        [step('x', { riskClass: 'high', requestedCapabilities: ['repo.read'] })],
+        attestedCtx,
+      ).ok,
+    ).toBe(false);
+    expect(
+      allocateSteps([step('x', { riskClass: 'high', requestedCapabilities: ['repo.read'] })], {
+        ...attestedCtx,
+        allowOperatorAttested: true,
+      }).ok,
+    ).toBe(true);
+    const valCtx = ctx({
+      assignments: [{ role: 'blind_reviewer', mode: 'DYNAMIC', agent_definition_ref: null }],
+      definitions: [
+        def('val', {
+          harness: 'anthropic-api',
+          capability_status: 'validated',
+          trust_level: 'high',
+        }),
+      ],
+    });
+    expect(
+      allocateSteps([step('x', { role: 'blind_reviewer', requestedCapabilities: ['repo.read'] })], valCtx)
+        .ok,
+    ).toBe(true);
   });
 });
 

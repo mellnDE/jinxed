@@ -56,10 +56,118 @@ export function taskOf(prompt) {
   }
 }
 
-export function writeResult(task, summary) {
+export function writeResult(task, summary, cwd = '.') {
   const n = Array.isArray(task?.acceptanceCriteria) ? task.acceptanceCriteria.length : 0;
-  fs.mkdirSync('out', { recursive: true });
-  fs.writeFileSync('out/result.json', JSON.stringify({ summary, criteria: Array(n).fill(true) }));
+  const outDir = cwd === '.' ? 'out' : `${cwd}/out`;
+  fs.mkdirSync(outDir, { recursive: true });
+  const raw = JSON.stringify(task ?? {});
+  if (raw.includes('sim-scenario:auto-role')) {
+    let details = {};
+    try {
+      details = typeof task?.details === 'string' ? JSON.parse(task.details) : {};
+    } catch {
+      details = {};
+    }
+    const role = String(task?.verificationRole ?? task?.role ?? 'executor');
+    const critCount = Math.max(1, n);
+    let payload;
+    if (role === 'primary_orchestrator') {
+      payload = {
+        summary: 'Subscription primary orchestrator plan',
+        criteria: Array(critCount).fill(true),
+        proposal: {
+          schemaVersion: 1,
+          kind: 'plan',
+          summary: 'Subscription plan',
+          steps: [
+            {
+              key: 'sub-exec',
+              role: 'executor',
+              title: 'Subscription delegated step',
+              kind: 'general',
+              goal: 'sim-scenario:auto-role Execute delegated subscription task',
+              acceptanceCriteria: ['subscription step complete'],
+              budget: { tokens: 10000, costMicros: 0 },
+            },
+          ],
+        },
+      };
+    } else if (role === 'co_orchestrator') {
+      payload = {
+        summary: 'Subscription co-orchestrator APPROVE',
+        criteria: Array(critCount).fill(true),
+        proposal: {
+          schemaVersion: 1,
+          kind: 'co_review',
+          planId: String(details.planId ?? ''),
+          planHash: String(details.planHash ?? ''),
+          decision: 'APPROVE',
+          reasonCodes: ['SUBSCRIPTION_CO_APPROVED'],
+        },
+      };
+    } else if (role === 'blind_reviewer') {
+      payload = {
+        summary: 'Subscription blind checks ready',
+        criteria: Array(critCount).fill(true),
+        proposal: {
+          schemaVersion: 1,
+          kind: 'blind_review',
+          runId: String(details.runId ?? ''),
+          snapshotHash: String(details.snapshotHash ?? ''),
+          criteriaChecks: Array.from({ length: critCount }, (_, i) => ({
+            criterion: i,
+            check: `Verify criterion ${i}`,
+          })),
+          counterexamples: ['Edge case'],
+          testPlan: 'Inspect subscription artifact',
+          verdict: 'CHECKS_READY',
+          reasonCodes: [],
+        },
+      };
+    } else if (role === 'adversarial_reviewer') {
+      const refs = ((details.candidate ?? {}).artifacts ?? [])
+        .map((a) => String(a.ref))
+        .slice(0, 8);
+      payload = {
+        summary: 'Subscription adversarial review PASS',
+        criteria: Array(critCount).fill(true),
+        proposal: {
+          schemaVersion: 1,
+          kind: 'adversarial_review',
+          runId: String(details.runId ?? ''),
+          candidateDigest: String(details.candidateDigest ?? ''),
+          blindLockHash: details.blindLockHash ?? null,
+          findings: Array.from({ length: critCount }, (_, i) => ({
+            criterion: i,
+            verdict: refs.length > 0 ? 'supported' : 'insufficient',
+            evidenceRefs: refs,
+            comment: 'Verified by subscription CLI reviewer',
+          })),
+          overall: refs.length > 0 ? 'PASS' : 'FAIL',
+          reasonCodes: [],
+        },
+      };
+    } else if (role === 'arbiter') {
+      payload = {
+        summary: 'Subscription arbiter ACCEPT',
+        criteria: Array(critCount).fill(true),
+        proposal: {
+          schemaVersion: 1,
+          kind: 'arbitration',
+          runId: String(details.runId ?? ''),
+          bundleHash: String(details.bundleHash ?? ''),
+          decision: 'ACCEPT',
+          reasonCodes: ['SUBSCRIPTION_ARBITER_ACCEPT'],
+        },
+      };
+    } else {
+      fs.writeFileSync(`${outDir}/deliverable.txt`, 'subscription-cli-deliverable\n');
+      payload = { summary, criteria: Array(n).fill(true) };
+    }
+    fs.writeFileSync(`${outDir}/result.json`, JSON.stringify(payload));
+    return;
+  }
+  fs.writeFileSync(`${outDir}/result.json`, JSON.stringify({ summary, criteria: Array(n).fill(true) }));
 }
 
 /** Spawns a child in the SAME process group that idles; its pid is written to the workspace. */

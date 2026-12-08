@@ -1,0 +1,224 @@
+{
+  "$id": "ProviderConnectionSummary",
+  "additionalProperties": false,
+  "type": "object",
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "organizationId": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "name": {
+      "minLength": 1,
+      "maxLength": 80,
+      "type": "string"
+    },
+    "harness": {
+      "anyOf": [
+        {
+          "const": "fake",
+          "type": "string"
+        },
+        {
+          "const": "anthropic-api",
+          "type": "string"
+        },
+        {
+          "const": "openai-api",
+          "type": "string"
+        },
+        {
+          "const": "gemini-api",
+          "type": "string"
+        },
+        {
+          "const": "ollama",
+          "type": "string"
+        },
+        {
+          "const": "vllm",
+          "type": "string"
+        },
+        {
+          "const": "openai-compat",
+          "type": "string"
+        },
+        {
+          "const": "pi",
+          "type": "string"
+        },
+        {
+          "const": "codex",
+          "type": "string"
+        },
+        {
+          "const": "claude-code",
+          "type": "string"
+        },
+        {
+          "const": "antigravity",
+          "type": "string"
+        },
+        {
+          "const": "gemini-cli",
+          "type": "string"
+        },
+        {
+          "const": "opencode",
+          "type": "string"
+        },
+        {
+          "const": "mcp-bridge",
+          "type": "string"
+        }
+      ]
+    },
+    "authMode": {
+      "anyOf": [
+        {
+          "const": "fake",
+          "type": "string"
+        },
+        {
+          "const": "api_key",
+          "type": "string"
+        },
+        {
+          "const": "local_no_auth",
+          "type": "string"
+        },
+        {
+          "const": "operator_cli_session",
+          "type": "string"
+        },
+        {
+          "const": "mcp_bridge",
+          "type": "string"
+        }
+      ]
+    },
+    "executionMode": {
+      "anyOf": [
+        {
+          "const": "in_process",
+          "type": "string"
+        },
+        {
+          "const": "proxy_api",
+          "type": "string"
+        },
+        {
+          "const": "headless_cli",
+          "type": "string"
+        },
+        {
+          "const": "interactive_bridge",
+          "type": "string"
+        }
+      ]
+    },
+    "capabilityStatus": {
+      "anyOf": [
+        {
+          "const": "fake",
+          "type": "string"
+        },
+        {
+          "const": "unverified",
+          "type": "string"
+        },
+        {
+          "const": "operator_attested",
+          "type": "string"
+        },
+        {
+          "const": "validated",
+          "type": "string"
+        }
+      ]
+    },
+    "baseUrl": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "defaultModel": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "allowedModels": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "maxLength": 120,
+        "type": "string"
+      }
+    },
+    "region": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "hasSecret": {
+      "type": "boolean"
+    },
+    "operatorTermsAck": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    },
+    "updatedAt": {
+      "format": "date-time",
+      "maxLength": 40,
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "organizationId",
+    "name",
+    "harness",
+    "authMode",
+    "executionMode",
+    "capabilityStatus",
+    "baseUrl",
+    "defaultModel",
+    "allowedModels",
+    "region",
+    "enabled",
+    "hasSecret",
+    "operatorTermsAck",
+    "createdAt",
+    "updatedAt"
+  ]
+}
