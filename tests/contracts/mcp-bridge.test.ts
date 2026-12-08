@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MCP_BRIDGE_TOOLS} from '@jinxed/mcp-bridge';
+import type { MCP_BRIDGE_TOOLS } from '@jinxed/mcp-bridge';
 import { McpBridgeServer, type BridgeClient } from '@jinxed/mcp-bridge';
 import { GatewayError } from '@jinxed/worker-runtime';
 import { buildWorkerEnv, loadPoolManifest } from '../../scripts/worker-pool.mjs';
@@ -24,7 +24,12 @@ function createMockClient() {
   const lease = { projectId, taskId, attemptId, fencingToken: '1' };
   const client: BridgeClient = {
     acquire: vi.fn(async () => ({
-      lease: { ...lease, attemptNo: 1, expiresAt: new Date(Date.now() + 60_000).toISOString(), grantedActions: ['report.write'] },
+      lease: {
+        ...lease,
+        attemptNo: 1,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        grantedActions: ['report.write'],
+      },
       task: {
         title: 'Review feature',
         kind: 'general',
@@ -37,7 +42,9 @@ function createMockClient() {
       },
     })),
     start: vi.fn(async () => ({ taskState: 'RUNNING' })),
-    leaseHeartbeat: vi.fn(async () => ({ expiresAt: new Date(Date.now() + 300_000).toISOString() })),
+    leaseHeartbeat: vi.fn(async () => ({
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    })),
     readArtifact: vi.fn(async (_l, ref) => ({
       ref,
       name: 'deliverable.txt',
@@ -59,7 +66,9 @@ function createMockClient() {
       status: 'QUEUED',
       replayed: false,
     })),
-    pollMessages: vi.fn(async () => ({ messages: [{ messageId: randomUUID(), payload: { hi: 1 } }] })),
+    pollMessages: vi.fn(async () => ({
+      messages: [{ messageId: randomUUID(), payload: { hi: 1 } }],
+    })),
     ackMessage: vi.fn(async () => ({ acknowledged: true })),
     report: vi.fn(async () => ({
       status: 'applied' as const,
@@ -82,7 +91,10 @@ describe('@jinxed/mcp-bridge server contract', () => {
       result: { protocolVersion: '2024-11-05', serverInfo: { name: '@jinxed/mcp-bridge' } },
     });
 
-    const notif = await server.handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    const notif = await server.handleMessage({
+      jsonrpc: '2.0',
+      method: 'notifications/initialized',
+    });
     expect(notif).toBeNull();
 
     const ping = await server.handleMessage({ jsonrpc: '2.0', id: 2, method: 'ping' });

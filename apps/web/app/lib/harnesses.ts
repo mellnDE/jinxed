@@ -47,12 +47,7 @@ export const CAPABILITY_STATUSES = [
 ] as const;
 export type CapabilityStatus = (typeof CAPABILITY_STATUSES)[number];
 
-export const VERIFICATION_PROFILES = [
-  'standard',
-  'critical',
-  'peer_review',
-  'council',
-] as const;
+export const VERIFICATION_PROFILES = ['standard', 'critical', 'peer_review', 'council'] as const;
 export type VerificationProfileName = (typeof VERIFICATION_PROFILES)[number];
 
 export const WORKER_ROLES = [
@@ -224,9 +219,7 @@ export const HARNESS_CATEGORIES: readonly HarnessCategory[] = [
   'Test / Fake',
 ] as const;
 
-export function capabilityBadgeKind(
-  status: string,
-): 'fake' | 'live' | 'info' | 'unverified' {
+export function capabilityBadgeKind(status: string): 'fake' | 'live' | 'info' | 'unverified' {
   if (status === 'fake') return 'fake';
   if (status === 'validated') return 'live';
   if (status === 'operator_attested') return 'info';

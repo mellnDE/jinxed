@@ -379,6 +379,19 @@ WP-06 review round 1 regressions (finding → test):
 | a pending blind reviewer cannot revoke the task's approvals (m-c)                                                                                                | `tests/isolation/read-models-blind.test.ts` › approval_revoke JX404 / API 404                                                                                                     |
 | report lease writes never deadlock; transient retries only on transactional endpoints (m-a, m-b)                                                                 | `tests/security/lease-lock-order.test.ts` › round 3; `packages/worker-runtime/src/gateway-client.test.ts`                                                                         |
 
+## Track M2.5 (ADR-0026) tests
+
+| M2.5 criterion / invariant                                                                                                                | File › test                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Provider CRUD, write-only API key encryption, SSRF blocks, Ollama discovery, proxy key injection, echo redaction, production block        | `tests/integration/providers-and-llm-proxy.test.ts`, `packages/secret-broker/src/encrypted-local.test.ts` |
+| Project provider grants, RLS scope, `allow_operator_attested`, smart `lease_acquire` routing by `supported_roles` & `model_family`        | `tests/isolation/providers-isolation.test.ts`, `tests/isolation/db-guards.test.ts`                        |
+| All 6 native CLI harnesses (`pi`, `codex`, `claude-code`, `antigravity`, `gemini-cli`, `opencode`) mock contract + `operator_cli_session` | `tests/contracts/native-harness-contract.test.ts`, `packages/harness-adapters/src/native/native.test.ts`  |
+| `ModelApiHarness` tool calling, proxy requests, abort & cancel                                                                            | `tests/contracts/model-api-harness.test.ts`                                                               |
+| `@jinxed/mcp-bridge` STDIO JSON-RPC, token redaction & `scripts/worker-pool.mjs` manifest/env isolation                                   | `tests/contracts/mcp-bridge.test.ts`, `tests/integration/mcp-bridge-collaboration.test.ts`                |
+| `peer_review` rework loop + structured `reworkFeedback`; 3-seat `council` consensus + principal conflict; Zone B A2A message denial       | `tests/integration/multi-agent-collaboration.test.ts`                                                     |
+| Full `operator_cli_session` parity across `(co-)orchestration`, `standard` B/C/D verification & Zone A/B A2A via 4 subscription CLIs      | `tests/integration/subscription-collaboration.test.ts`                                                    |
+| Web UI `/global/providers`, grants, `allowOperatorAttested`, 14-harness tokens/agents & `peer_review`/`council` task submission           | `tests/e2e/providers-and-collaboration.spec.ts`                                                           |
+
 ## Suites (`pnpm test:<suite>`)
 
 unit, integration, contracts, isolation (mandatory since WP-02), security, adversarial (mandatory since WP-03), chaos (mandatory since WP-04), load (vitest

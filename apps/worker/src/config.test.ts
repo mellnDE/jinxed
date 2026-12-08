@@ -88,7 +88,20 @@ describe('worker config: review round 1 (MINOR 5 env deny patterns, MINOR 8 work
     expect(
       loadWorkerConfig({ ...dev, JINXED_WORKER_WORKSPACE_QUOTA_MB: '64' }).workspaceQuotaBytes,
     ).toBe(64 * 1024 * 1024);
-    expect(() => loadWorkerConfig({ ...dev, JINXED_WORKER_WORKSPACE_QUOTA_MB: '0' })).toThrow();
+    expect(() => loadWorkerConfig({ ...dev, JINXED_WORKER_WORKSPACE_QUOTA_MB: '-1' })).toThrow();
+    expect(() =>
+      loadWorkerConfig({
+        JINXED_WORKER_GATEWAY_URL: 'https://gw.example.test',
+        JINXED_WORKER_WORKSPACE_QUOTA_MB: '0',
+      }),
+    ).toThrow(/development or test/);
+    expect(
+      loadWorkerConfig({ ...dev, JINXED_WORKER_WORKSPACE_QUOTA_MB: '0' }).workspaceQuotaBytes,
+    ).toBeUndefined();
+    expect(
+      loadWorkerConfig({ JINXED_PROFILE: 'test', JINXED_WORKER_WORKSPACE_QUOTA_MB: '0' })
+        .workspaceQuotaBytes,
+    ).toBeUndefined();
     for (const root of ['/tmp/ws', '/var/tmp/x', '/dev/shm/x', '/tmp'])
       expect(() => loadWorkerConfig({ ...dev, JINXED_WORKER_WORKSPACE_ROOT: root })).toThrow(
         /shared temp/,

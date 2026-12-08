@@ -93,7 +93,9 @@ null`. Totals cover member projects only. It includes the caller principal id so
 - Memory entries are not readable (session-bound RLS).
 - Git is unavailable without a provider (G10b BLOCKED).
 - Org users, teams and policy editing, notifications and maintenance windows are not editable yet.
-- Native harnesses are offered only as disabled options (G06 BLOCKED).
+- _(Superseded by Track M2.5 / ADR-0026)_ Historically in WP-09 native harnesses were shown disabled (`G06 BLOCKED`);
+  M2.5 adds [`/global/providers`](../../apps/web/app/global/providers/page.tsx), project provider grants &
+  `allowOperatorAttested` settings, 14-harness agent/token forms, and `peer_review`/`council`/`reworkFeedback` views.
 - No production identity in the web app: outside development the UI shows "not signed in" (WP-12 OIDC).
 - The task graph caps at 500 nodes.
 - Portfolio progress counts all tasks of a project, including internal verification and orchestration tasks (labelled

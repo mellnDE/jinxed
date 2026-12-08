@@ -347,19 +347,25 @@ export const CAPABILITY_MATRIX: Readonly<Record<string, AdapterCapabilityEntry>>
     ANTHROPIC_API_ADAPTER_ID,
     'Anthropic Messages API (Control-Plane Proxy)',
     'worker-gateway `/api/v1/worker/llm/chat` -> `/v1/messages`',
-    ['credentials injected only in control-plane proxy; workspace tools strictly PathGuard-confined'],
+    [
+      'credentials injected only in control-plane proxy; workspace tools strictly PathGuard-confined',
+    ],
   ),
   [OPENAI_API_ADAPTER_ID]: modelApiEntry(
     OPENAI_API_ADAPTER_ID,
     'OpenAI Chat Completions API (Control-Plane Proxy)',
     'worker-gateway `/api/v1/worker/llm/chat` -> `/v1/chat/completions`',
-    ['credentials injected only in control-plane proxy; workspace tools strictly PathGuard-confined'],
+    [
+      'credentials injected only in control-plane proxy; workspace tools strictly PathGuard-confined',
+    ],
   ),
   [GEMINI_API_ADAPTER_ID]: modelApiEntry(
     GEMINI_API_ADAPTER_ID,
     'Google Gemini API (Control-Plane Proxy)',
     'worker-gateway `/api/v1/worker/llm/chat` -> `generateContent`',
-    ['credentials injected only in control-plane proxy; workspace tools strictly PathGuard-confined'],
+    [
+      'credentials injected only in control-plane proxy; workspace tools strictly PathGuard-confined',
+    ],
   ),
   [OLLAMA_ADAPTER_ID]: modelApiEntry(
     OLLAMA_ADAPTER_ID,
@@ -407,7 +413,9 @@ export const CAPABILITY_MATRIX: Readonly<Record<string, AdapterCapabilityEntry>>
       artifactExport: 'documented',
       nativeSubagents: 'unsupported',
     },
-    notes: ['pull-only worker bridge for operator interactive IDE/CLI agents; Zone B isolation enforced by server'],
+    notes: [
+      'pull-only worker bridge for operator interactive IDE/CLI agents; Zone B isolation enforced by server',
+    ],
   },
 });
 

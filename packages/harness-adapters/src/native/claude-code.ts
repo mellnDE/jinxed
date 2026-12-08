@@ -73,9 +73,7 @@ export class ClaudeCodeAdapter extends NativeHarnessAdapter {
 
   protected launchArgs(ctx: LaunchContext): string[] {
     const a = [
-      ...(ctx.authMode === 'operator_cli_session'
-        ? ['--setting-sources', 'user']
-        : ['--bare']),
+      ...(ctx.authMode === 'operator_cli_session' ? ['--setting-sources', 'user'] : ['--bare']),
       '-p',
       '--input-format',
       'stream-json',

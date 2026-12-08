@@ -233,9 +233,7 @@ export function buildTaskPrompt(payload: {
   reviewRound?: number | null;
   reworkFeedback?: unknown;
 }): string {
-  const safePayload = JSON.stringify(payload)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e');
+  const safePayload = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
   const rp =
     payload.role || payload.zone || payload.verificationRole || payload.reworkFeedback
       ? buildRolePrompt({
@@ -457,15 +455,15 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
       goal: p.goal,
       details: typeof p.details === 'string' ? p.details : null,
       acceptanceCriteria: p.acceptanceCriteria as string[],
-      role: typeof p.role === 'string' ? p.role : s.config.role ?? null,
+      role: typeof p.role === 'string' ? p.role : (s.config.role ?? null),
       answers: Array.isArray(p.answers) ? p.answers : [],
-      zone: typeof p.zone === 'string' ? p.zone : s.config.zone ?? null,
+      zone: typeof p.zone === 'string' ? p.zone : (s.config.zone ?? null),
       verificationRole:
         typeof p.verificationRole === 'string'
           ? p.verificationRole
-          : s.config.verificationRole ?? null,
+          : (s.config.verificationRole ?? null),
       reviewRound:
-        typeof p.reviewRound === 'number' ? p.reviewRound : s.config.reviewRound ?? null,
+        typeof p.reviewRound === 'number' ? p.reviewRound : (s.config.reviewRound ?? null),
       ...(p.reworkFeedback !== undefined
         ? { reworkFeedback: p.reworkFeedback }
         : s.config.reworkFeedback
@@ -795,13 +793,19 @@ export abstract class NativeHarnessAdapter implements AgentHarness {
           if (!hasResultFile) {
             let trimmed = text.trim();
             if (trimmed.startsWith('```')) {
-              trimmed = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+              trimmed = trimmed
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/```\s*$/i, '')
+                .trim();
             }
             const first = trimmed.indexOf('{');
             const last = trimmed.lastIndexOf('}');
             if (first >= 0 && last > first) {
               try {
-                const parsed = JSON.parse(trimmed.slice(first, last + 1)) as Record<string, unknown>;
+                const parsed = JSON.parse(trimmed.slice(first, last + 1)) as Record<
+                  string,
+                  unknown
+                >;
                 if (
                   parsed &&
                   typeof parsed === 'object' &&

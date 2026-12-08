@@ -23,7 +23,11 @@ afterEach(async () => {
   }
 });
 
-async function makeWorkspace(): Promise<{ dir: string; abort: AbortController; resolver: ModelApiHandleResolver }> {
+async function makeWorkspace(): Promise<{
+  dir: string;
+  abort: AbortController;
+  resolver: ModelApiHandleResolver;
+}> {
   const dir = await mkdtemp(join(tmpdir(), 'jx-model-api-'));
   dirs.push(dir);
   const abort = new AbortController();
@@ -161,7 +165,11 @@ describe('ModelApiHarness (all 6 API & local adapters via proxy callback)', () =
                 { id: 'c1', name: 'read_file', arguments: { path: 'README.md' } },
                 { id: 'c2', name: 'read_file', arguments: { path: '../../etc/passwd' } },
                 { id: 'c3', name: 'read_file', arguments: { path: 'secret-link.txt' } },
-                { id: 'c4', name: 'write_file', arguments: { path: 'out/notes.txt', content: 'verified' } },
+                {
+                  id: 'c4',
+                  name: 'write_file',
+                  arguments: { path: 'out/notes.txt', content: 'verified' },
+                },
               ],
               usage: { inputTokens: 100, outputTokens: 20, source: 'actual' },
               model: adapterId === 'ollama' ? 'qwen2.5-coder:14b' : 'test-model-1',

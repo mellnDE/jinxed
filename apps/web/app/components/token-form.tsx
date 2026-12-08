@@ -136,8 +136,8 @@ export function TokenForm({
           <label className="flex items-center gap-2">
             <input type="checkbox" name="operatorTermsAck" value="true" />
             <span>
-              Operator terms acknowledged (required for{' '}
-              <code>operator_cli_session</code> subscription workers)
+              Operator terms acknowledged (required for <code>operator_cli_session</code>{' '}
+              subscription workers)
             </span>
           </label>
         </div>
@@ -166,9 +166,9 @@ export function TokenForm({
       </form>
       <p id="harness-note" className="mt-2 text-xs text-muted">
         Supports Cloud APIs, local Ollama/vLLM, operator subscription CLIs (
-        <code>operator_cli_session</code>: Claude Code, Codex, Antigravity, Gemini CLI, Pi,
-        OpenCode — non-production with explicit operator terms ack), interactive MCP Bridge, and
-        the FAKE harness. Capabilities default to <code>unverified</code> unless{' '}
+        <code>operator_cli_session</code>: Claude Code, Codex, Antigravity, Gemini CLI, Pi, OpenCode
+        — non-production with explicit operator terms ack), interactive MCP Bridge, and the FAKE
+        harness. Capabilities default to <code>unverified</code> unless{' '}
         <code>operator_attested</code> is enabled on the project or <code>validated</code> via live
         gate.
       </p>

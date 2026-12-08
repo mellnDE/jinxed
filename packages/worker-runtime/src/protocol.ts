@@ -133,9 +133,13 @@ export const TaskBrief = Type.Object(
     /** M2.5 (additive, optional): verification context, model/provider routing, and prior round rework feedback. */
     verificationRole: Type.Optional(Type.Union([Type.String({ maxLength: 40 }), Type.Null()])),
     verificationSubjectId: Type.Optional(Type.Union([Uuid, Type.Null()])),
-    reviewRound: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 20 }), Type.Null()])),
+    reviewRound: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 1, maximum: 20 }), Type.Null()]),
+    ),
     allowedModels: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 100 })),
-    inputArtifactRefs: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 256 })),
+    inputArtifactRefs: Type.Optional(
+      Type.Array(Type.String({ maxLength: 120 }), { maxItems: 256 }),
+    ),
     providerConnectionId: Type.Optional(Type.Union([Uuid, Type.Null()])),
     authMode: Type.Optional(Type.String({ maxLength: 40 })),
     executionMode: Type.Optional(Type.String({ maxLength: 40 })),

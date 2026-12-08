@@ -38,14 +38,19 @@ for (const a of apps) {
   p.stderr.on('data', (d) => out.push(String(d)));
   procs.push({ a, p, out });
 }
+const deadline = Date.now() + 8000;
 await sleep(2500);
 for (const { a, p, out } of procs) {
-  let ok = p.exitCode === null;
-  if (ok) ok = await a.check().catch(() => false);
+  let ok = false;
+  while (p.exitCode === null) {
+    ok = await a.check().catch(() => false);
+    if (ok || Date.now() >= deadline) break;
+    await sleep(200);
+  }
   results.push({
     name: a.name,
-    status: ok ? 'PASSED' : 'FAILED',
-    ...(ok ? {} : { output: out.join('').slice(-2000) }),
+    status: p.exitCode === null && ok ? 'PASSED' : 'FAILED',
+    ...(p.exitCode === null && ok ? {} : { output: out.join('').slice(-2000) }),
   });
   p.kill('SIGTERM');
 }

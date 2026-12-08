@@ -3,7 +3,14 @@
 - Status: Accepted (WP-06, REVIEW; live G06 BLOCKED — missing operator credentials) · Date: 2026-12-04 · Spec refs:
   §5.3, §6.1, §6.2, §8.1, §18 WP-06 (G06), §19, §21
 - Related: ADR-0007 (secret manager), ADR-0020 (worker runtime, sandbox tiers), ADR-0021 (orchestration; its accepted
-  gap "Primary/Co bindings to unverified definitions are not gated → revisit in WP-06" is closed here)
+  gap "Primary/Co bindings to unverified definitions are not gated → revisit in WP-06" is closed here), ADR-0026 (Track M2.5)
+
+> **Update (ADR-0026 / Track M2.5):** Extends native harnesses with `AntigravityAdapter`, `GeminiCliAdapter`, and
+> `OpenCodeAdapter` alongside `PiAdapter`, `CodexAdapter`, and `ClaudeCodeAdapter`; adds `ModelApiHarness` with
+> credential-injecting `/api/v1/worker/llm/*` proxy (API keys stay off worker containers); adds non-production
+> `operator_cli_session` mode (official unmodified CLI homes, explicit `operatorTermsAck`, refused in `production`);
+> and adds explicit `operator_attested` project opt-in (`allow_operator_attested`). Live G06 `validated` status
+> remains strictly gated on real recorded live runs.
 
 ## Context
 

@@ -64,7 +64,10 @@ function emit(obj) {
 
 function writeOkResult(cwd) {
   mkdirSync(join(cwd, 'out'), { recursive: true });
-  writeFileSync(join(cwd, 'out', 'result.json'), JSON.stringify({ summary: 'ok', criteria: [true] }));
+  writeFileSync(
+    join(cwd, 'out', 'result.json'),
+    JSON.stringify({ summary: 'ok', criteria: [true] }),
+  );
 }
 
 function encodings(key) {
@@ -88,7 +91,8 @@ const ctrl = readControl(cwd);
 const prompt = await readStdin();
 const m = /sim-scenario:([a-z0-9-]+)/i.exec(prompt);
 const scenario = ctrl.scenario ?? (m ? m[1] : 'success');
-const sid = scenario === 'hostile-session-id' ? '--add-dir=/' : (parseResumeSid(argv) ?? randomUUID());
+const sid =
+  scenario === 'hostile-session-id' ? '--add-dir=/' : (parseResumeSid(argv) ?? randomUUID());
 
 emit({ type: 'session', sessionID: sid, version: '0.2.0', model: 'opencode-mock' });
 
@@ -103,7 +107,11 @@ switch (scenario) {
     await sleep(150);
     writeOkResult(cwd);
     emit({ type: 'text', sessionID: sid, part: { text: 'done slow' } });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
   case 'interruptible':
     emit({ type: 'text', sessionID: sid, part: { text: 'working...' } });
@@ -123,7 +131,11 @@ switch (scenario) {
   case 'echo-secret':
     writeOkResult(cwd);
     emit({ type: 'text', sessionID: sid, part: { text: `secret=${cred ?? ''}` } });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
   case 'leak-crash':
     emit({ type: 'text', sessionID: sid, part: { text: `leaked=${cred ?? ''}` } });
@@ -141,7 +153,11 @@ switch (scenario) {
       sessionID: sid,
       part: { text: cred ? encodings(cred).join(' ') : 'none' },
     });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
   case 'leak-split': {
     writeOkResult(cwd);
@@ -150,7 +166,11 @@ switch (scenario) {
     emit({ type: 'text', sessionID: sid, part: { text: `head:${key.slice(0, mid)}` } });
     await sleep(15);
     emit({ type: 'text', sessionID: sid, part: { text: `${key.slice(mid)}:tail` } });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
   }
   case 'leak-file':
@@ -161,18 +181,30 @@ switch (scenario) {
       `hex=${cred ? Buffer.from(cred, 'utf8').toString('hex') : ''}\n`,
     );
     emit({ type: 'text', sessionID: sid, part: { text: 'wrote files' } });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
   case 'symlink-final':
     writeOkResult(cwd);
     if (ctrl.outside) symlinkSync(ctrl.outside, join(cwd, 'out', 'harness-final-message.txt'));
     emit({ type: 'text', sessionID: sid, part: { text: 'symlink-final' } });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
   case 'symlink-out':
     if (ctrl.outside) symlinkSync(ctrl.outside, join(cwd, 'out'));
     emit({ type: 'text', sessionID: sid, part: { text: 'symlink-out' } });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
   case 'forbidden-tool':
     emit({ type: 'tool_use', sessionID: sid, part: { tool: 'bash' } });
@@ -187,7 +219,9 @@ switch (scenario) {
     process.stdout.write('[1,2,3]\n');
     break;
   case 'oversize':
-    process.stdout.write(`{"type":"text","sessionID":"${sid}","part":{"text":"${'x'.repeat(2 * 1024 * 1024)}"}}\n`);
+    process.stdout.write(
+      `{"type":"text","sessionID":"${sid}","part":{"text":"${'x'.repeat(2 * 1024 * 1024)}"}}\n`,
+    );
     break;
   case 'truncated':
     process.stdout.write('{"type":"text","part":{"text":"partial');
@@ -204,6 +238,10 @@ switch (scenario) {
   default:
     writeOkResult(cwd);
     emit({ type: 'text', sessionID: sid, part: { text: 'ok' } });
-    emit({ type: 'step_finish', sessionID: sid, part: { reason: 'stop', tokens: { input: 10, output: 5 } } });
+    emit({
+      type: 'step_finish',
+      sessionID: sid,
+      part: { reason: 'stop', tokens: { input: 10, output: 5 } },
+    });
     break;
 }

@@ -312,8 +312,10 @@ describe('allocateSteps', () => {
       ],
     });
     expect(
-      allocateSteps([step('x', { role: 'blind_reviewer', requestedCapabilities: ['repo.read'] })], valCtx)
-        .ok,
+      allocateSteps(
+        [step('x', { role: 'blind_reviewer', requestedCapabilities: ['repo.read'] })],
+        valCtx,
+      ).ok,
     ).toBe(true);
   });
 });

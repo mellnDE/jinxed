@@ -269,7 +269,8 @@ export async function registerAgent(f: FormData): Promise<void> {
   const defaultModel = str(f, 'defaultModel', 120).trim();
   const operatorTermsAck = str(f, 'operatorTermsAck') === 'true';
 
-  if (!isUuid(orgId) || !HARNESS_NAMES.includes(harness) || !ref || !modelFamily) fail(back, invalid);
+  if (!isUuid(orgId) || !HARNESS_NAMES.includes(harness) || !ref || !modelFamily)
+    fail(back, invalid);
   if (!['low', 'standard', 'high'].includes(trust)) fail(back, invalid);
   if (authMode && !AUTH_MODES.includes(authMode)) fail(back, invalid);
   if (executionMode && !EXECUTION_MODES.includes(executionMode)) fail(back, invalid);
@@ -550,7 +551,13 @@ export async function simulatePolicy(
 // ------------------------------------------------------------------------------------------------ providers & grants
 export type ProbeState =
   | { status: 'idle' }
-  | { status: 'done'; reachable: boolean; source: 'live' | 'catalog'; models: string[]; detail?: string }
+  | {
+      status: 'done';
+      reachable: boolean;
+      source: 'live' | 'catalog';
+      models: string[];
+      detail?: string;
+    }
   | { status: 'error'; code: string };
 
 export async function createProvider(f: FormData): Promise<void> {

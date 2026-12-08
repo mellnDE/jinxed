@@ -65,7 +65,10 @@ function emit(obj) {
 
 function writeOkResult(cwd) {
   mkdirSync(join(cwd, 'out'), { recursive: true });
-  writeFileSync(join(cwd, 'out', 'result.json'), JSON.stringify({ summary: 'ok', criteria: [true] }));
+  writeFileSync(
+    join(cwd, 'out', 'result.json'),
+    JSON.stringify({ summary: 'ok', criteria: [true] }),
+  );
 }
 
 function encodings(key) {
@@ -89,7 +92,8 @@ const ctrl = readControl(cwd);
 const prompt = await readStdin();
 const m = /sim-scenario:([a-z0-9-]+)/i.exec(prompt);
 const scenario = ctrl.scenario ?? (m ? m[1] : 'success');
-const sid = scenario === 'hostile-session-id' ? '--add-dir=/' : (parseResumeSid(argv) ?? randomUUID());
+const sid =
+  scenario === 'hostile-session-id' ? '--add-dir=/' : (parseResumeSid(argv) ?? randomUUID());
 
 if (scenario === 'no-init') {
   emit({ type: 'message', session_id: sid, role: 'assistant', content: 'no-init' });
@@ -109,7 +113,12 @@ switch (scenario) {
     await sleep(150);
     writeOkResult(cwd);
     emit({ type: 'message', session_id: sid, role: 'assistant', content: 'done slow' });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   case 'interruptible':
     emit({ type: 'message', session_id: sid, role: 'assistant', content: 'working...' });
@@ -129,7 +138,12 @@ switch (scenario) {
   case 'echo-secret':
     writeOkResult(cwd);
     emit({ type: 'message', session_id: sid, role: 'assistant', content: `secret=${cred ?? ''}` });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   case 'leak-crash':
     emit({ type: 'message', session_id: sid, role: 'assistant', content: `leaked=${cred ?? ''}` });
@@ -148,16 +162,36 @@ switch (scenario) {
       role: 'assistant',
       content: cred ? encodings(cred).join(' ') : 'none',
     });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   case 'leak-split': {
     writeOkResult(cwd);
     const key = cred ?? '';
     const mid = Math.floor(key.length / 2);
-    emit({ type: 'message', session_id: sid, role: 'assistant', content: `head:${key.slice(0, mid)}` });
+    emit({
+      type: 'message',
+      session_id: sid,
+      role: 'assistant',
+      content: `head:${key.slice(0, mid)}`,
+    });
     await sleep(15);
-    emit({ type: 'message', session_id: sid, role: 'assistant', content: `${key.slice(mid)}:tail` });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'message',
+      session_id: sid,
+      role: 'assistant',
+      content: `${key.slice(mid)}:tail`,
+    });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   }
   case 'leak-file':
@@ -168,24 +202,45 @@ switch (scenario) {
       `hex=${cred ? Buffer.from(cred, 'utf8').toString('hex') : ''}\n`,
     );
     emit({ type: 'message', session_id: sid, role: 'assistant', content: 'wrote files' });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   case 'symlink-final':
     writeOkResult(cwd);
     if (ctrl.outside) symlinkSync(ctrl.outside, join(cwd, 'out', 'harness-final-message.txt'));
     emit({ type: 'message', session_id: sid, role: 'assistant', content: 'symlink-final' });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   case 'symlink-out':
     if (ctrl.outside) symlinkSync(ctrl.outside, join(cwd, 'out'));
     emit({ type: 'message', session_id: sid, role: 'assistant', content: 'symlink-out' });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   case 'forbidden-tool':
     emit({ type: 'tool_use', session_id: sid, tool_name: 'Bash' });
     break;
   case 'subagent':
-    emit({ type: 'message', session_id: sid, parent_tool_use_id: 'parent-1', role: 'assistant', content: 'sub' });
+    emit({
+      type: 'message',
+      session_id: sid,
+      parent_tool_use_id: 'parent-1',
+      role: 'assistant',
+      content: 'sub',
+    });
     break;
   case 'malformed':
     process.stdout.write('{not valid json\n');
@@ -194,7 +249,9 @@ switch (scenario) {
     process.stdout.write('[1,2,3]\n');
     break;
   case 'oversize':
-    process.stdout.write(`{"type":"message","session_id":"${sid}","role":"assistant","content":"${'x'.repeat(2 * 1024 * 1024)}"}\n`);
+    process.stdout.write(
+      `{"type":"message","session_id":"${sid}","role":"assistant","content":"${'x'.repeat(2 * 1024 * 1024)}"}\n`,
+    );
     break;
   case 'truncated':
     process.stdout.write('{"type":"message","role":"assistant","content":"partial');
@@ -211,11 +268,21 @@ switch (scenario) {
   case 'auto-role':
     writeResult(taskOf(prompt), 'MOCK antigravity auto-role result', cwd);
     emit({ type: 'message', session_id: sid, role: 'assistant', content: 'ok' });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
   default:
     writeOkResult(cwd);
     emit({ type: 'message', session_id: sid, role: 'assistant', content: 'ok' });
-    emit({ type: 'result', session_id: sid, status: 'success', stats: { input_tokens: 10, output_tokens: 5 } });
+    emit({
+      type: 'result',
+      session_id: sid,
+      status: 'success',
+      stats: { input_tokens: 10, output_tokens: 5 },
+    });
     break;
 }

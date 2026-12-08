@@ -15,7 +15,15 @@ import {
 import { isWritableSecretBroker } from '@jinxed/secret-broker';
 import { withScope } from '@jinxed/persistence';
 import type { ApiContext } from '../context';
-import { check, inProject, orgScope, recordOrgMutation, recordProjectMutation, withIdempotencyRetry, idempotent } from '../access';
+import {
+  check,
+  inProject,
+  orgScope,
+  recordOrgMutation,
+  recordProjectMutation,
+  withIdempotencyRetry,
+  idempotent,
+} from '../access';
 import { notFound } from '../errors';
 import { etag, iso, requireIfMatch, requirePrincipal } from '../http';
 import {
@@ -38,11 +46,19 @@ const CreateProviderBody = Type.Object(
     authMode: Type.Optional(Type.Union(AUTH_MODES.map((m) => Type.Literal(m)))),
     executionMode: Type.Optional(Type.Union(EXECUTION_MODES.map((m) => Type.Literal(m)))),
     capabilityStatus: Type.Optional(Type.Union(CAPABILITY_STATUSES.map((c) => Type.Literal(c)))),
-    baseUrl: Type.Optional(Type.Union([Type.String({ minLength: 8, maxLength: 500 }), Type.Null()])),
+    baseUrl: Type.Optional(
+      Type.Union([Type.String({ minLength: 8, maxLength: 500 }), Type.Null()]),
+    ),
     apiKey: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 500 }), Type.Null()])),
-    defaultModel: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()])),
-    allowedModels: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 100 })),
-    region: Type.Optional(Type.Union([Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,62}$' }), Type.Null()])),
+    defaultModel: Type.Optional(
+      Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()]),
+    ),
+    allowedModels: Type.Optional(
+      Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 100 }),
+    ),
+    region: Type.Optional(
+      Type.Union([Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,62}$' }), Type.Null()]),
+    ),
     enabled: Type.Optional(Type.Boolean()),
     operatorTermsAck: Type.Optional(Type.Boolean()),
   },
@@ -54,11 +70,19 @@ const PatchProviderBody = Type.Object(
   {
     enabled: Type.Optional(Type.Boolean()),
     capabilityStatus: Type.Optional(Type.Union(CAPABILITY_STATUSES.map((c) => Type.Literal(c)))),
-    baseUrl: Type.Optional(Type.Union([Type.String({ minLength: 8, maxLength: 500 }), Type.Null()])),
+    baseUrl: Type.Optional(
+      Type.Union([Type.String({ minLength: 8, maxLength: 500 }), Type.Null()]),
+    ),
     apiKey: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 500 }), Type.Null()])),
-    defaultModel: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()])),
-    allowedModels: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 100 })),
-    region: Type.Optional(Type.Union([Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,62}$' }), Type.Null()])),
+    defaultModel: Type.Optional(
+      Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()]),
+    ),
+    allowedModels: Type.Optional(
+      Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 100 }),
+    ),
+    region: Type.Optional(
+      Type.Union([Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,62}$' }), Type.Null()]),
+    ),
     operatorTermsAck: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false, minProperties: 1 },
@@ -68,7 +92,9 @@ type PatchProviderBody = Static<typeof PatchProviderBody>;
 const GrantProviderBody = Type.Object(
   {
     providerConnectionId: Uuid,
-    allowedModels: Type.Optional(Type.Union([Type.Array(Type.String({ maxLength: 120 }), { maxItems: 100 }), Type.Null()])),
+    allowedModels: Type.Optional(
+      Type.Union([Type.Array(Type.String({ maxLength: 120 }), { maxItems: 100 }), Type.Null()]),
+    ),
     maxTokensPerTask: Type.Optional(Type.Union([Type.Integer({ minimum: 1 }), Type.Null()])),
     enabled: Type.Optional(Type.Boolean()),
   },
@@ -194,19 +220,24 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         tags: ['providers'],
         summary: 'List organization provider connections (metadata only; never returns secrets).',
         params: OrgIdParams,
-        response: withErrors({ 200: Type.Object({ items: Type.Array(ProviderConnectionSummary) }) }),
+        response: withErrors({
+          200: Type.Object({ items: Type.Array(ProviderConnectionSummary) }),
+        }),
       },
     },
     async (req) => {
       const { orgId } = req.params;
       check(ctx, req, 'organization.providers.read', { organizationId: orgId });
-      const rows = await withScope(ctx.pool, orgScope(req, orgId), async (q) =>
-        (
-          await q.query<ProviderRow>(
-            `SELECT ${COLS} FROM jinxed.provider_connections WHERE organization_id = $1 ORDER BY name`,
-            [orgId],
-          )
-        ).rows,
+      const rows = await withScope(
+        ctx.pool,
+        orgScope(req, orgId),
+        async (q) =>
+          (
+            await q.query<ProviderRow>(
+              `SELECT ${COLS} FROM jinxed.provider_connections WHERE organization_id = $1 ORDER BY name`,
+              [orgId],
+            )
+          ).rows,
       );
       return { items: rows.map(toView) };
     },
@@ -217,7 +248,8 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     {
       schema: {
         tags: ['providers'],
-        summary: 'Register a central LLM API, local inference endpoint, or subscription CLI preset.',
+        summary:
+          'Register a central LLM API, local inference endpoint, or subscription CLI preset.',
         params: OrgIdParams,
         headers: idempotencyHeader,
         body: CreateProviderBody,
@@ -382,7 +414,10 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
           nextSecretRef = null;
         } else if (typeof req.body.apiKey === 'string') {
           if (!isWritableSecretBroker(ctx.secrets)) {
-            throw new JinxedError('DEPENDENCY_UNAVAILABLE', 'configured secret broker is read-only');
+            throw new JinxedError(
+              'DEPENDENCY_UNAVAILABLE',
+              'configured secret broker is read-only',
+            );
           }
           const stored = await ctx.secrets.store({
             organizationId: orgId,
@@ -485,7 +520,8 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     {
       schema: {
         tags: ['providers'],
-        summary: 'Probe an HTTP/local provider connection for available models or return its catalog.',
+        summary:
+          'Probe an HTTP/local provider connection for available models or return its catalog.',
         params: ProviderParams,
         response: withErrors({
           200: Type.Object({
@@ -500,13 +536,16 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req) => {
       const { orgId, providerId } = req.params;
       check(ctx, req, 'organization.providers.read', { organizationId: orgId });
-      const row = await withScope(ctx.pool, orgScope(req, orgId), async (q) =>
-        (
-          await q.query<ProviderRow>(
-            `SELECT ${COLS} FROM jinxed.provider_connections WHERE organization_id = $1 AND id = $2`,
-            [orgId, providerId],
-          )
-        ).rows[0],
+      const row = await withScope(
+        ctx.pool,
+        orgScope(req, orgId),
+        async (q) =>
+          (
+            await q.query<ProviderRow>(
+              `SELECT ${COLS} FROM jinxed.provider_connections WHERE organization_id = $1 AND id = $2`,
+              [orgId, providerId],
+            )
+          ).rows[0],
       );
       if (!row) throw notFound();
 
@@ -553,7 +592,8 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
         });
         if (!r.ok) {
           return {
-            models: row.allowed_models.length > 0 ? row.allowed_models : catalogFallback(row.harness),
+            models:
+              row.allowed_models.length > 0 ? row.allowed_models : catalogFallback(row.harness),
             source: 'catalog' as const,
             reachable: false,
             detail: `HTTP ${r.status}`,
@@ -599,27 +639,33 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     },
     async (req) => {
       const { projectId } = req.params;
-      const items = await inProject(ctx, req, projectId, 'project.providers.read', { lock: false }, async ({ q, organizationId }) => {
-        const r = await q.query<{
-          id: string;
-          organization_id: string;
-          project_id: string;
-          provider_connection_id: string;
-          name: string;
-          harness: string;
-          auth_mode: string;
-          execution_mode: string;
-          capability_status: string;
-          base_url: string | null;
-          default_model: string | null;
-          allowed_models: string[] | null;
-          max_tokens_per_task: string | null;
-          enabled: boolean;
-          secret_ref: string | null;
-          created_at: Date;
-          updated_at: Date;
-        }>(
-          `SELECT pg.id, pg.organization_id, pg.project_id, pg.provider_connection_id,
+      const items = await inProject(
+        ctx,
+        req,
+        projectId,
+        'project.providers.read',
+        { lock: false },
+        async ({ q, organizationId }) => {
+          const r = await q.query<{
+            id: string;
+            organization_id: string;
+            project_id: string;
+            provider_connection_id: string;
+            name: string;
+            harness: string;
+            auth_mode: string;
+            execution_mode: string;
+            capability_status: string;
+            base_url: string | null;
+            default_model: string | null;
+            allowed_models: string[] | null;
+            max_tokens_per_task: string | null;
+            enabled: boolean;
+            secret_ref: string | null;
+            created_at: Date;
+            updated_at: Date;
+          }>(
+            `SELECT pg.id, pg.organization_id, pg.project_id, pg.provider_connection_id,
                   pc.name, pc.harness, pc.auth_mode, pc.execution_mode, pc.capability_status,
                   pc.base_url, pc.default_model, pg.allowed_models, pg.max_tokens_per_task,
                   (pg.enabled AND pc.enabled) AS enabled, pc.secret_ref, pg.created_at, pg.updated_at
@@ -628,28 +674,29 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
              ON pc.organization_id = pg.organization_id AND pc.id = pg.provider_connection_id
            WHERE pg.organization_id = $1 AND pg.project_id = $2
            ORDER BY pc.name`,
-          [organizationId, projectId],
-        );
-        return r.rows.map((x) => ({
-          id: x.id,
-          organizationId: x.organization_id,
-          projectId: x.project_id,
-          providerConnectionId: x.provider_connection_id,
-          name: x.name,
-          harness: x.harness,
-          authMode: x.auth_mode,
-          executionMode: x.execution_mode,
-          capabilityStatus: x.capability_status,
-          baseUrl: x.base_url,
-          defaultModel: x.default_model,
-          allowedModels: x.allowed_models,
-          maxTokensPerTask: x.max_tokens_per_task === null ? null : Number(x.max_tokens_per_task),
-          enabled: x.enabled,
-          hasSecret: x.secret_ref !== null,
-          createdAt: iso(x.created_at)!,
-          updatedAt: iso(x.updated_at)!,
-        }));
-      });
+            [organizationId, projectId],
+          );
+          return r.rows.map((x) => ({
+            id: x.id,
+            organizationId: x.organization_id,
+            projectId: x.project_id,
+            providerConnectionId: x.provider_connection_id,
+            name: x.name,
+            harness: x.harness,
+            authMode: x.auth_mode,
+            executionMode: x.execution_mode,
+            capabilityStatus: x.capability_status,
+            baseUrl: x.base_url,
+            defaultModel: x.default_model,
+            allowedModels: x.allowed_models,
+            maxTokensPerTask: x.max_tokens_per_task === null ? null : Number(x.max_tokens_per_task),
+            enabled: x.enabled,
+            hasSecret: x.secret_ref !== null,
+            createdAt: iso(x.created_at)!,
+            updatedAt: iso(x.updated_at)!,
+          }));
+        },
+      );
       return { items };
     },
   );
@@ -668,15 +715,21 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     async (req) => {
       const { projectId } = req.params;
       const b = req.body;
-      return inProject(ctx, req, projectId, 'project.providers.manage', { lock: true }, async ({ q, organizationId }) => {
-        const exists = await q.query(
-          'SELECT 1 FROM jinxed.provider_connections WHERE organization_id = $1 AND id = $2',
-          [organizationId, b.providerConnectionId],
-        );
-        if (exists.rowCount === 0) throw notFound();
-        const r = (
-          await q.query<{ id: string }>(
-            `INSERT INTO jinxed.project_provider_grants
+      return inProject(
+        ctx,
+        req,
+        projectId,
+        'project.providers.manage',
+        { lock: true },
+        async ({ q, organizationId }) => {
+          const exists = await q.query(
+            'SELECT 1 FROM jinxed.provider_connections WHERE organization_id = $1 AND id = $2',
+            [organizationId, b.providerConnectionId],
+          );
+          if (exists.rowCount === 0) throw notFound();
+          const r = (
+            await q.query<{ id: string }>(
+              `INSERT INTO jinxed.project_provider_grants
                (organization_id, project_id, provider_connection_id, allowed_models, max_tokens_per_task,
                 enabled, created_by)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -686,29 +739,30 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
                    enabled = EXCLUDED.enabled,
                    updated_at = now()
              RETURNING id`,
-            [
-              organizationId,
-              projectId,
-              b.providerConnectionId,
-              b.allowedModels ?? null,
-              b.maxTokensPerTask ?? null,
-              b.enabled ?? true,
-              requirePrincipal(req).id,
-            ],
-          )
-        ).rows[0]!;
-        await recordProjectMutation(q, req, {
-          organizationId,
-          projectId,
-          action: 'project.providers.grant',
-          resourceType: 'project_provider_grant',
-          resourceId: r.id,
-          resourceVersion: null,
-          eventType: 'project.provider_granted',
-          payload: { providerConnectionId: b.providerConnectionId, enabled: b.enabled ?? true },
-        });
-        return { granted: true, id: r.id };
-      });
+              [
+                organizationId,
+                projectId,
+                b.providerConnectionId,
+                b.allowedModels ?? null,
+                b.maxTokensPerTask ?? null,
+                b.enabled ?? true,
+                requirePrincipal(req).id,
+              ],
+            )
+          ).rows[0]!;
+          await recordProjectMutation(q, req, {
+            organizationId,
+            projectId,
+            action: 'project.providers.grant',
+            resourceType: 'project_provider_grant',
+            resourceId: r.id,
+            resourceVersion: null,
+            eventType: 'project.provider_granted',
+            payload: { providerConnectionId: b.providerConnectionId, enabled: b.enabled ?? true },
+          });
+          return { granted: true, id: r.id };
+        },
+      );
     },
   );
 
@@ -724,25 +778,32 @@ export function providerRoutes(app: FastifyInstance, ctx: ApiContext): void {
     },
     async (req, reply) => {
       const { projectId, providerId } = req.params;
-      await inProject(ctx, req, projectId, 'project.providers.manage', { lock: true }, async ({ q, organizationId }) => {
-        const d = await q.query<{ id: string }>(
-          `DELETE FROM jinxed.project_provider_grants
+      await inProject(
+        ctx,
+        req,
+        projectId,
+        'project.providers.manage',
+        { lock: true },
+        async ({ q, organizationId }) => {
+          const d = await q.query<{ id: string }>(
+            `DELETE FROM jinxed.project_provider_grants
            WHERE organization_id = $1 AND project_id = $2 AND provider_connection_id = $3
            RETURNING id`,
-          [organizationId, projectId, providerId],
-        );
-        if (d.rowCount === 0) throw notFound();
-        await recordProjectMutation(q, req, {
-          organizationId,
-          projectId,
-          action: 'project.providers.revoke',
-          resourceType: 'project_provider_grant',
-          resourceId: d.rows[0]!.id,
-          resourceVersion: null,
-          eventType: 'project.provider_revoked',
-          payload: { providerConnectionId: providerId },
-        });
-      });
+            [organizationId, projectId, providerId],
+          );
+          if (d.rowCount === 0) throw notFound();
+          await recordProjectMutation(q, req, {
+            organizationId,
+            projectId,
+            action: 'project.providers.revoke',
+            resourceType: 'project_provider_grant',
+            resourceId: d.rows[0]!.id,
+            resourceVersion: null,
+            eventType: 'project.provider_revoked',
+            payload: { providerConnectionId: providerId },
+          });
+        },
+      );
       return reply.status(204).send();
     },
   );

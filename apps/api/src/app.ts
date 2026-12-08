@@ -213,7 +213,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         artifacts: artifactGateway,
         broker,
         git,
-        llmProxy: { ...llmProxyResolved, secrets: api.secrets, profile: api.profile ?? 'development' },
+        llmProxy: {
+          ...llmProxyResolved,
+          secrets: api.secrets,
+          profile: api.profile ?? 'development',
+        },
         ...(api.worker?.sessionTtlSeconds
           ? { sessionTtlSeconds: api.worker.sessionTtlSeconds }
           : {}),

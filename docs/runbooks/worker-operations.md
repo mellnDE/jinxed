@@ -87,3 +87,22 @@ identity only: `pnpm bus:provision` (idempotent; needs `JINXED_NATS_ADMIN_PASSWO
 consumers refuse to start when they are missing. Local development: `pnpm infra:up` generates distinct per-identity
 NATS passwords into the gitignored `.env` (`pnpm infra:secrets`; existing values are kept), starts the stack and
 provisions the bus. After changing a password in `.env`, recreate the NATS container (`docker compose up -d nats`).
+
+## 6. Multi-provider worker pools, subscription CLIs & MCP Bridge (Track M2.5 / ADR-0026)
+
+Workers support all 14 harnesses without placing raw API keys or control-plane DB/NATS/S3 secrets in worker envs:
+
+- **Cloud API & local inference workers (`ModelApiHarness`):** Enroll with `harness` in
+  `anthropic-api | openai-api | gemini-api | ollama | vllm | openai-compat`, `executionMode: "proxy_api"`,
+  and a project-granted `providerConnectionId` (via `/global/providers` and `/projects/{id}/settings`). Model calls
+  route through `/api/v1/worker/llm/chat` where the API injects encrypted secrets server-side.
+- **Operator subscription CLI workers (`operator_cli_session`):** Non-production only (`JINXED_PROFILE` ≠ `production`,
+  explicit `operatorTermsAck: true`, project `allowOperatorAttested: true`). Supports `claude-code`, `codex`,
+  `antigravity`, `gemini-cli`, `pi`, and `opencode` using the operator's local unmodified CLI session (`--setting-sources
+user --strict-mcp-config` for Claude Code; no OAuth cookie/token scraping). Optionally set `supportedRoles` and
+  `servesRole: "co_orchestrator"` on the enrollment token for specialized routing across `(co-)orchestration`,
+  `blind_reviewer`, `adversarial_reviewer`, and `arbiter`.
+- **Interactive IDE / terminal workers (`@jinxed/mcp-bridge`):** Run `jinxed-mcp-worker` over STDIO MCP with a
+  `mcp-bridge` / `mcp_bridge` enrollment token to let interactive tools pull leased tasks and submit verdicts.
+- **Launching heterogeneous pools:** Copy `docs/runbooks/jinxed-workers.example.json`, export each worker's
+  enrollment token into its declared env var (never commit tokens), and run `node scripts/worker-pool.mjs <manifest>`.

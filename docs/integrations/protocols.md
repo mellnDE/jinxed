@@ -57,3 +57,16 @@ Additional AX facts relevant to the bridge decision:
 - Resource protection is a sampled CPU circuit breaker, not a hard quota; no hard memory/DB size limit; crash isolation pending for Codex/Grok backends.
 - AX has an **experimental A2A 1.0 JSON-RPC binding** over Tailscale (`a2a-go/v2 v2.0.0`), explicitly "not a full conformance claim"; streaming, push, files, artifacts unsupported; CancelTask must not claim native termination.
 - Single OS-user-wide namespace and shared broker ⇒ incompatible with jinxed project/trust-domain isolation unless one AX instance per project/trust domain (consistent with §2 bridge requirements). ADR-001 decision (AX optional P2 bridge, not core) is unchanged by these findings.
+
+## Track M2.5 implemented protocols (ADR-0026)
+
+1. **Worker LLM Proxy (`/api/v1/worker/llm/chat` & `/api/v1/worker/llm/proxy/*`):**
+   - Workers authenticate via session + active leased attempt (`lease.taskId`, `lease.attemptId`, `lease.fencingToken`) or short-lived HMAC proxy tokens (`jxp_`).
+   - Control plane resolves `project_provider_grants` + `provider_connections`, decrypts API keys server-side (`EncryptedLocalSecretBroker`), checks SSRF rules, injects vendor headers (`anthropic-api`, `openai-api`, `gemini-api`, or local `ollama`/`vllm`/`openai-compat`), redacts canary echoes, and records `actual` token usage into task budgets.
+2. **Operator Subscription CLIs (`operator_cli_session`):**
+   - Non-production only (`operatorTermsAck = true`; refused when `JINXED_PROFILE=production`).
+   - Invokes unmodified official vendor binaries (`claude`, `codex`, `agy`, `gemini`, `opencode`, `pi`) via `LocalProcessTransport` (`shell: false`, argv-only). Claude Code uses `--setting-sources user --strict-mcp-config` (omitting `--bare`) so user subscription sessions stay available while untrusted workspace `.claude` / `.mcp.json` files are ignored.
+3. **Interactive MCP Bridge (`@jinxed/mcp-bridge`, `jinxed-mcp-worker`):**
+   - Exposes NDJSON STDIO MCP tools (`jinxed_acquire_task`, `jinxed_submit_result`, `jinxed_send_message`, `jinxed_poll_messages`, `jinxed_ack_messages`, `jinxed_llm_chat`, etc.) backed strictly by `WorkerGatewayClient`. Redacts all `jxs_`/`jxe_`/`jxp_` tokens in error output.
+4. **Zone-Aware Worker A2A Messaging (`/api/v1/worker/messages/{send,poll,ack}`):**
+   - Delivers lease-scoped A2A messages between Zone A orchestration/execution tasks while hard-denying Zone B blind review tasks (`403 ZONE_BLIND_DENIED`).

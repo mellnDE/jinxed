@@ -2,7 +2,14 @@
 
 - Status: Accepted (WP-07, REVIEW; amended by review round 1, migration 0017) · Date: 2026-12-04 · Spec refs: §3, §5, §7, §8.4, §18 WP-07 (G07)
 - Related: ADR-0013 (independent review), ADR-0016 (policy engine), ADR-0018 (zones), ADR-0019 (task engine, budgets),
-  ADR-0020 (worker runtime, FakeHarness)
+  ADR-0020 (worker runtime, FakeHarness), ADR-0026 (Track M2.5)
+
+> **Update (ADR-0026 / Track M2.5, migrations 0032–0036):** Removes the WP-07 `fake`-only restriction on
+> `agent_definitions` and `(co-)orchestration`. Primary and Co-Orchestrator bindings now work across Cloud APIs
+> (`ModelApiHarness`), local Ollama/vLLM, all 6 native CLI adapters (`operator_cli_session` subscriptions in
+> non-production with `operatorTermsAck`, or `api_key`), and interactive `@jinxed/mcp-bridge`, using
+> `operator_attested` (when `projects.allow_operator_attested = true`) or `validated` capability status, while
+> preserving distinct-principal / cross-family independence and DB-bound Co vetoes.
 
 ## Context
 

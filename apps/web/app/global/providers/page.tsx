@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { ProviderProbeButton } from '../../components/provider-probe-button';
-import { Badge, Empty, Failure, Mono, Notice, Section, Status, Table, Td } from '../../components/ui';
+import {
+  Badge,
+  Empty,
+  Failure,
+  Mono,
+  Notice,
+  Section,
+  Status,
+  Table,
+  Td,
+} from '../../components/ui';
 import { createProvider, deleteProvider, toggleProvider } from '../../lib/actions';
 import { call } from '../../lib/api';
 import { fmtTime, shortId } from '../../lib/format';
@@ -69,8 +79,8 @@ async function ProvidersHub({
         subscription CLIs (<Mono>operator_cli_session</Mono>: Claude Code, Codex, Antigravity,
         Gemini CLI, Pi, OpenCode), and interactive MCP Bridges. Credentials stay write-only in the
         API secret broker and never enter worker environments. Subscription CLI mode uses the
-        operator&apos;s official vendor login home in non-production environments and is refused when{' '}
-        <Mono>JINXED_PROFILE=production</Mono>.
+        operator&apos;s official vendor login home in non-production environments and is refused
+        when <Mono>JINXED_PROFILE=production</Mono>.
       </p>
 
       {lists.map(({ org, r }) => {
@@ -126,9 +136,7 @@ async function ProvidersHub({
                       {p.allowedModels.length > 0 ? (
                         <div className="text-[11px] text-muted break-all">
                           {p.allowedModels.slice(0, 4).join(', ')}
-                          {p.allowedModels.length > 4
-                            ? ` (+${p.allowedModels.length - 4})`
-                            : ''}
+                          {p.allowedModels.length > 4 ? ` (+${p.allowedModels.length - 4})` : ''}
                         </div>
                       ) : null}
                     </Td>
@@ -304,9 +312,8 @@ async function ProvidersHub({
               <label className="md:col-span-2 flex items-center gap-2 pt-4">
                 <input type="checkbox" name="operatorTermsAck" value="true" />
                 <span>
-                  Operator terms acknowledged (required for{' '}
-                  <Mono>operator_cli_session</Mono> and <Mono>operator_attested</Mono>; no
-                  OAuth token extraction)
+                  Operator terms acknowledged (required for <Mono>operator_cli_session</Mono> and{' '}
+                  <Mono>operator_attested</Mono>; no OAuth token extraction)
                 </span>
               </label>
               <div className="flex items-end">

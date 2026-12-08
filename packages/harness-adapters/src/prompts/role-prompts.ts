@@ -160,10 +160,7 @@ export function buildRolePrompt(input: RolePromptInput): RolePromptPair {
   return { systemPrompt, userPrompt, normalizedRole };
 }
 
-export function outputSchemaForRole(
-  role: string,
-  criteriaCount?: number,
-): Record<string, unknown> {
+export function outputSchemaForRole(role: string, criteriaCount?: number): Record<string, unknown> {
   const normalized = normalizeRole(role);
   const criteriaSchema: Record<string, unknown> = {
     type: 'array',

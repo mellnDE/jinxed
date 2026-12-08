@@ -201,7 +201,9 @@ const CreateAgentDefinition = Type.Object(
     executionMode: Type.Optional(Type.Union(EXECUTION_MODES.map((m) => Type.Literal(m)))),
     capabilityStatus: Type.Optional(Type.Union(CAPABILITY_STATUSES.map((c) => Type.Literal(c)))),
     providerConnectionId: Type.Optional(Type.Union([Uuid, Type.Null()])),
-    defaultModel: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()])),
+    defaultModel: Type.Optional(
+      Type.Union([Type.String({ minLength: 1, maxLength: 120 }), Type.Null()]),
+    ),
     operatorTermsAck: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },

@@ -1549,7 +1549,9 @@ export class VerificationService {
     );
     for (const c of claims.rows) {
       if (c.status === 'contradicted' || c.status === 'insufficient') {
-        blockerClaims.push(`criterion[${c.criterion}] (${c.status}): ${c.statement}`.slice(0, 1000));
+        blockerClaims.push(
+          `criterion[${c.criterion}] (${c.status}): ${c.statement}`.slice(0, 1000),
+        );
       }
     }
     if (run.gates) {
@@ -1575,7 +1577,11 @@ export class VerificationService {
     }
 
     if (run.requires_runner) {
-      const runners = await s.q.query<{ check_name: string; check_kind: string; exit_code: number | null }>(
+      const runners = await s.q.query<{
+        check_name: string;
+        check_kind: string;
+        exit_code: number | null;
+      }>(
         `SELECT check_name, check_kind, exit_code FROM jinxed.runner_reports
          WHERE run_id = $1 AND candidate_digest = $2 AND exit_code IS DISTINCT FROM 0
          ORDER BY check_name`,
@@ -1583,7 +1589,10 @@ export class VerificationService {
       );
       for (const rr of runners.rows) {
         suggestedFixes.push(
-          `runner check ${rr.check_name} (${rr.check_kind}) exited ${rr.exit_code ?? 'null'}`.slice(0, 1000),
+          `runner check ${rr.check_name} (${rr.check_kind}) exited ${rr.exit_code ?? 'null'}`.slice(
+            0,
+            1000,
+          ),
         );
       }
     }

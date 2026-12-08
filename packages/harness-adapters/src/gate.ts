@@ -52,9 +52,7 @@ function isOperatorAttested(h: HarnessGateSubject): boolean {
 export function harnessMayRunSensitive(h: HarnessGateSubject): boolean {
   if (isOperatorAttested(h)) return true;
   return (
-    isEvidenced(h) &&
-    h.capabilities.mediatedTools &&
-    h.capabilities.isolationMode !== 'unverified'
+    isEvidenced(h) && h.capabilities.mediatedTools && h.capabilities.isolationMode !== 'unverified'
   );
 }
 

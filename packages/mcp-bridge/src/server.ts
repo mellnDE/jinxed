@@ -115,7 +115,16 @@ export const MCP_BRIDGE_TOOLS: readonly McpToolDefinition[] = [
         recipientId: { type: 'string' },
         type: {
           type: 'string',
-          enum: ['task', 'result', 'review', 'question', 'approval', 'notification', 'status', 'cancel'],
+          enum: [
+            'task',
+            'result',
+            'review',
+            'question',
+            'approval',
+            'notification',
+            'status',
+            'cancel',
+          ],
         },
         payload: {},
         classification: {
@@ -198,8 +207,7 @@ export interface JsonRpcResponse {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ARTIFACT_REF_RE =
-  /^artifact:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ARTIFACT_REF_RE = /^artifact:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TOKEN_REDACT_RE = /\b(?:jxs|jxe|jxp)_[A-Za-z0-9_-]{8,}\b/g; // secret-scan:allow token redaction regex pattern only
 
 function redactErrorText(err: unknown): string {
@@ -238,7 +246,9 @@ function parseLeaseRef(raw: unknown): LeaseRefBody {
     !UUID_RE.test(attemptId) ||
     !tokStr
   ) {
-    throw new Error('VALIDATION_ERROR: lease requires valid projectId, taskId, attemptId, and fencingToken');
+    throw new Error(
+      'VALIDATION_ERROR: lease requires valid projectId, taskId, attemptId, and fencingToken',
+    );
   }
   return { projectId, taskId, attemptId, fencingToken: tokStr };
 }
@@ -432,7 +442,10 @@ export class McpBridgeServer {
         if (typeof args.name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(args.name)) {
           throw new Error('VALIDATION_ERROR: invalid artifact name');
         }
-        const mimeType = typeof args.mimeType === 'string' && args.mimeType.length > 0 ? args.mimeType : 'text/plain';
+        const mimeType =
+          typeof args.mimeType === 'string' && args.mimeType.length > 0
+            ? args.mimeType
+            : 'text/plain';
         let bytes: Uint8Array;
         if (typeof args.contentBase64 === 'string') {
           bytes = new Uint8Array(Buffer.from(args.contentBase64, 'base64'));
@@ -454,7 +467,10 @@ export class McpBridgeServer {
 
       case 'jinxed_send_message': {
         const lease = this.#requireLease(args);
-        if (typeof args.recipientId !== 'string' || !/^[A-Za-z0-9._:/@-]{1,200}$/.test(args.recipientId)) {
+        if (
+          typeof args.recipientId !== 'string' ||
+          !/^[A-Za-z0-9._:/@-]{1,200}$/.test(args.recipientId)
+        ) {
           throw new Error('VALIDATION_ERROR: invalid recipientId');
         }
         if (typeof args.type !== 'string' || args.type.length === 0) {
@@ -468,7 +484,8 @@ export class McpBridgeServer {
           recipientId: args.recipientId,
           type: args.type,
           idempotencyKey,
-          classification: typeof args.classification === 'string' ? args.classification : 'internal',
+          classification:
+            typeof args.classification === 'string' ? args.classification : 'internal',
           payload: args.payload ?? null,
           artifactRefs: Array.isArray(args.artifactRefs) ? args.artifactRefs : [],
         });

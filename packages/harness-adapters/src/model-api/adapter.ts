@@ -120,7 +120,10 @@ const PROPOSAL_ROLES = new Set([
 function extractJsonObject(raw: string): Record<string, unknown> | null {
   let trimmed = raw.trim();
   if (trimmed.startsWith('```')) {
-    trimmed = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    trimmed = trimmed
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/```\s*$/i, '')
+      .trim();
   }
   const first = trimmed.indexOf('{');
   const last = trimmed.lastIndexOf('}');
@@ -142,7 +145,9 @@ function validateStructuredResult(
   normalizedRole: string,
 ): { ok: true; value: Record<string, unknown> } | { ok: false; reason: string } {
   const allowsProposal = PROPOSAL_ROLES.has(normalizedRole);
-  const allowedKeys = allowsProposal ? ['summary', 'criteria', 'proposal'] : ['summary', 'criteria'];
+  const allowedKeys = allowsProposal
+    ? ['summary', 'criteria', 'proposal']
+    : ['summary', 'criteria'];
   for (const k of Object.keys(obj)) {
     if (!allowedKeys.includes(k)) {
       return { ok: false, reason: `unexpected field ${k}` };
@@ -393,8 +398,7 @@ export class ModelApiHarness implements AgentHarness {
         completedAt: s.updatedAt,
         authMode,
         executionMode: s.config.executionMode ?? 'proxy_api',
-        providerId:
-          s.config.providerConnectionId ?? this.#o.defaultProviderConnectionId ?? null,
+        providerId: s.config.providerConnectionId ?? this.#o.defaultProviderConnectionId ?? null,
         billingSource: authMode === 'local_no_auth' ? 'local_no_auth' : 'api_key',
       },
     };

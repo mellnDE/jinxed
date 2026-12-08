@@ -36,11 +36,7 @@ export const VALID_EXECUTION_MODES = new Set([
   'interactive_bridge',
 ]);
 
-export const VALID_CAPABILITY_STATUSES = new Set([
-  'fake',
-  'unverified',
-  'operator_attested',
-]);
+export const VALID_CAPABILITY_STATUSES = new Set(['fake', 'unverified', 'operator_attested']);
 
 const WORKER_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 
@@ -89,7 +85,10 @@ export function loadPoolManifest(filePath) {
     }
 
     const authMode = w.authMode ?? defaults.authMode;
-    if (authMode !== undefined && (typeof authMode !== 'string' || !VALID_AUTH_MODES.has(authMode))) {
+    if (
+      authMode !== undefined &&
+      (typeof authMode !== 'string' || !VALID_AUTH_MODES.has(authMode))
+    ) {
       throw new Error(`workers[${idx}].authMode is invalid: ${String(authMode)}`);
     }
 
@@ -147,7 +146,9 @@ export function loadPoolManifest(filePath) {
  */
 export function buildWorkerEnv(entry, manifest, baseEnv = process.env) {
   const defaults = manifest.defaults ?? {};
-  const profile = String(entry.profile ?? defaults.profile ?? baseEnv.JINXED_PROFILE ?? 'development');
+  const profile = String(
+    entry.profile ?? defaults.profile ?? baseEnv.JINXED_PROFILE ?? 'development',
+  );
 
   const env = {
     PATH: baseEnv.PATH ?? '/usr/local/bin:/usr/bin:/bin',
@@ -168,7 +169,9 @@ export function buildWorkerEnv(entry, manifest, baseEnv = process.env) {
   if (entry.sessionTokenEnv) {
     const sess = baseEnv[entry.sessionTokenEnv];
     if (!sess) {
-      throw new Error(`Missing session token env var ${entry.sessionTokenEnv} for worker ${entry.name}`);
+      throw new Error(
+        `Missing session token env var ${entry.sessionTokenEnv} for worker ${entry.name}`,
+      );
     }
     env.JINXED_WORKER_SESSION_TOKEN = sess;
   } else if (entry.enrollmentTokenEnv ?? defaults.enrollmentTokenEnv) {
@@ -206,7 +209,9 @@ export function buildWorkerEnv(entry, manifest, baseEnv = process.env) {
     env.JINXED_WORKER_NATIVE_MODE_ACK = 'true';
   }
   if (entry.workspaceQuotaMb !== undefined || defaults.workspaceQuotaMb !== undefined) {
-    env.JINXED_WORKER_WORKSPACE_QUOTA_MB = String(entry.workspaceQuotaMb ?? defaults.workspaceQuotaMb);
+    env.JINXED_WORKER_WORKSPACE_QUOTA_MB = String(
+      entry.workspaceQuotaMb ?? defaults.workspaceQuotaMb,
+    );
   }
   if (Array.isArray(entry.supportedRoles)) {
     env.JINXED_WORKER_ROLES = entry.supportedRoles.join(',');

@@ -4,7 +4,15 @@
   §18 WP-08 (G08), §20 T-012..T-014
 - Related: ADR-0018 (context zones, artifacts), ADR-0019 (task engine; its self-reported acceptance placeholder is
   replaced here), ADR-0020 (worker runtime, sandboxes, runtime zones), ADR-0021 (Co-Orchestrator), ADR-0013
-  (same-family review of this repository — unrelated to runtime model-family routing)
+  (same-family review of this repository — unrelated to runtime model-family routing), ADR-0026 (Track M2.5)
+
+> **Update (ADR-0026 / Track M2.5, migrations 0033–0036):** Verification roles (`blind_reviewer`,
+> `adversarial_reviewer`, `arbiter` / `co_orchestrator`) remain strictly zone-isolated (Zone B blind / Zone C
+> adversarial / Zone D arbitration) while operating across ALL harness types — `ModelApiHarness`, local
+> Ollama/vLLM, `operator_cli_session` subscriptions (non-production with `operatorTermsAck`), `@jinxed/mcp-bridge`,
+> and `FakeHarness` (admitted via `operator_attested` opt-in or `validated` live evidence). Adds `peer_review`
+> (with structured `rework_feedback`) and 3-seat `council` (2-of-3 consensus, 1-seat-per-principal guard) profiles
+> plus Zone A/B-guarded worker A2A messaging (`403 ZONE_BLIND_DENIED` on blind Zone B tasks).
 
 ## Context
 
@@ -137,7 +145,7 @@ override a failed gate. The database is the last line: the TypeScript service is
 - `independentSources` is never attested (`unknown`); human reviewers' workspace/family are not server-known.
 - Content-marker contamination detection is heuristic (exact markers / 32-char summary windows); paraphrase is caught
   only through the access-history check.
-- No real model families in this environment (fake harness only; live harnesses BLOCKED, G06).
+- No real model families in this environment (historical WP-08 gap: live G06 remains BLOCKED in CI, while Track M2.5 / ADR-0026 enables API, local Ollama/vLLM, `operator_cli_session` subscription, and MCP-bridge workers under `operator_attested` project opt-in).
 - Review round 3 (APPROVE) minors: free-text Co/human decision comments in the run view are returned unaudited and
   not counted as exposure; a non-holder reading a submitted adversarial report is classified as plan exposure rather
   than solution exposure (still excluded as blind reviewer). Both → WP-12 hardening.

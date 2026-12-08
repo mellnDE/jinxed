@@ -5,28 +5,32 @@ environment. This runbook is what an operator does to unblock it. Agents never c
 
 ## What G06 needs
 
-Three genuine native harnesses (Pi, Codex, Claude Code) passing the WP-06 contract suite against dedicated accounts
+Three core native harnesses (`pi`, `codex`, `claude-code`) passing the WP-06 contract suite against dedicated accounts
 that an authorized operator explicitly approved for automated use (spec §21). Anything less stays BLOCKED.
+Track M2.5 additionally extends `scripts/live-preflight.mjs` to inventory optional CLI adapters (`antigravity`,
+`gemini-cli`, `opencode`), Cloud API env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), and local
+inference endpoints (`OLLAMA_BASE_URL`, `VLLM_BASE_URL`).
 
 ## Operator inputs
 
-| Input                                              | Value                                                                                                                         |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `JINXED_LIVE=1`                                    | explicit opt-in (without it no live test exists and nothing calls a provider)                                                 |
-| `JINXED_LIVE_ACCOUNT_APPROVAL`                     | reference of the approval for the dedicated accounts (ticket/decision id; recorded in the evidence)                           |
-| `JINXED_LIVE_PI_BIN`                               | absolute path of the pinned `pi` CLI (`@mariozechner/pi-coding-agent`, interface per `docs/integrations/capabilities.md` §5)  |
-| `JINXED_LIVE_CODEX_BIN`                            | absolute path of the pinned `codex` CLI (0.173.x, the version the SDK interface was read from)                                |
-| `JINXED_LIVE_CLAUDE_CODE_BIN`                      | absolute path of the pinned `claude` CLI (must support `--bare` and stream-json I/O)                                          |
-| `JINXED_LIVE_CREDENTIALS_FILE`                     | absolute path of a JSON file, mode `0600`, owner = the test user: `{"pi": "<key>", "codex": "<key>", "claude-code": "<key>"}` |
-| `JINXED_LIVE_MODEL_PI` / `_CODEX` / `_CLAUDE_CODE` | optional model ids (default: the CLI's default)                                                                               |
-| `JINXED_LIVE_PI_KEY_ENV`                           | optional: variable the Pi key is delivered in, `ANTHROPIC_API_KEY` (default) or `OPENAI_API_KEY` (OpenAI path; set a model)   |
+| Input                                                           | Value                                                                                                                         |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `JINXED_LIVE=1`                                                 | explicit opt-in (without it no live test exists and nothing calls a provider)                                                 |
+| `JINXED_LIVE_ACCOUNT_APPROVAL`                                  | reference of the approval for the dedicated accounts (ticket/decision id; recorded in the evidence)                           |
+| `JINXED_LIVE_PI_BIN`                                            | absolute path of the pinned `pi` CLI (`@mariozechner/pi-coding-agent`, interface per `docs/integrations/capabilities.md` §5)  |
+| `JINXED_LIVE_CODEX_BIN`                                         | absolute path of the pinned `codex` CLI (0.173.x, the version the SDK interface was read from)                                |
+| `JINXED_LIVE_CLAUDE_CODE_BIN`                                   | absolute path of the pinned `claude` CLI (stream-json I/O)                                                                    |
+| `JINXED_LIVE_ANTIGRAVITY_BIN` / `_GEMINI_BIN` / `_OPENCODE_BIN` | optional M2.5 native CLI binaries (`antigravity`, `gemini-cli`, `opencode`)                                                   |
+| `JINXED_LIVE_CREDENTIALS_FILE`                                  | absolute path of a JSON file, mode `0600`, owner = the test user: `{"pi": "<key>", "codex": "<key>", "claude-code": "<key>"}` |
+| `JINXED_LIVE_MODEL_PI` / `_CODEX` / `_CLAUDE_CODE`              | optional model ids (default: the CLI's default)                                                                               |
+| `JINXED_LIVE_PI_KEY_ENV`                                        | optional: variable the Pi key is delivered in, `ANTHROPIC_API_KEY` (default) or `OPENAI_API_KEY` (OpenAI path; set a model)   |
 
-Key requirements: one **dedicated** API key per adapter (Pi: an Anthropic key delivered as `ANTHROPIC_API_KEY`, or an
-OpenAI key delivered as `OPENAI_API_KEY` with `JINXED_LIVE_PI_KEY_ENV=OPENAI_API_KEY` — the preflight refuses any other
-name; Codex: `CODEX_API_KEY`; Claude Code: `ANTHROPIC_API_KEY` — API keys only, never a claude.ai/ChatGPT
-login [S7]); a low spend limit and a short expiry; no access to anything but the model API. The key is placed in the
-harness process's environment and the agent can read it (ADR-0022 gap 3) — a key that would hurt if leaked must not
-be used.
+Key requirements: one **dedicated** API key per adapter for CI/G06 `validated` status (Pi: Anthropic or OpenAI key;
+Codex: `CODEX_API_KEY`; Claude Code: `ANTHROPIC_API_KEY`); a low spend limit and short expiry. Note: for non-production
+operator setups, Track M2.5 (ADR-0026) separately allows official local subscription CLIs via `operator_cli_session`
+under `operator_attested` opt-in (`operatorTermsAck: true`), but automated `validated` G06 promotion strictly uses
+this dedicated live gate. The CI key is placed in the harness process's environment and the agent can read it (ADR-0022
+gap 3) — never use a key without spend limits.
 
 ## Procedure
 

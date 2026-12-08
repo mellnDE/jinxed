@@ -248,11 +248,7 @@ export class EncryptedLocalSecretBroker implements LocalSecretBroker, WritableSe
     return Boolean(rec && rec.organizationId === organizationId);
   }
 
-  async resolve(
-    ref: string,
-    purpose: string,
-    scope: LocalSecretScope,
-  ): Promise<LocalSecretHandle> {
+  async resolve(ref: string, purpose: string, scope: LocalSecretScope): Promise<LocalSecretHandle> {
     if (!LOCALENC_REF_RE.test(ref)) {
       throw new JinxedError('VALIDATION_ERROR', 'Invalid local encrypted secret ref', {
         reason: 'INVALID_REF',

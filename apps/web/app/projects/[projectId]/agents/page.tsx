@@ -67,9 +67,7 @@ export default async function AgentsPage({
       c.get('/api/v1/projects/{projectId}/orchestration/instances', { path: { projectId: p.id } }),
     ),
     call((c) => c.get('/api/v1/organizations', { query: { limit: 200 } })),
-    call((c) =>
-      c.get('/api/v1/orgs/{orgId}/providers', { path: { orgId: p.organizationId } }),
-    ),
+    call((c) => c.get('/api/v1/orgs/{orgId}/providers', { path: { orgId: p.organizationId } })),
   ]);
   const manager = hasRole(p.myRoles, MANAGERS);
   const orgAdmin =
@@ -205,14 +203,7 @@ export default async function AgentsPage({
         ) : (
           <Table
             caption="Agent definitions"
-            head={[
-              'Ref',
-              'Harness / Mode',
-              'Model family',
-              'Capability',
-              'Trust',
-              'Status',
-            ]}
+            head={['Ref', 'Harness / Mode', 'Model family', 'Capability', 'Trust', 'Status']}
           >
             {defs.data.items.map((d) => (
               <tr key={d.id}>
@@ -230,9 +221,7 @@ export default async function AgentsPage({
                 </Td>
                 <Td>{d.modelFamily}</Td>
                 <Td>
-                  <Badge kind={capabilityBadgeKind(d.capabilityStatus)}>
-                    {d.capabilityStatus}
-                  </Badge>
+                  <Badge kind={capabilityBadgeKind(d.capabilityStatus)}>{d.capabilityStatus}</Badge>
                 </Td>
                 <Td>{d.trustLevel}</Td>
                 <Td>
@@ -356,8 +345,7 @@ export default async function AgentsPage({
           <label className="md:col-span-2 flex items-center gap-2 pt-4">
             <input type="checkbox" name="operatorTermsAck" value="true" />
             <span>
-              Operator terms acknowledged (required for{' '}
-              <Mono>operator_cli_session</Mono>)
+              Operator terms acknowledged (required for <Mono>operator_cli_session</Mono>)
             </span>
           </label>
           <div className="flex items-end">

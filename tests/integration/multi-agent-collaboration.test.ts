@@ -68,7 +68,10 @@ function extractPromptMeta(text: string) {
   const bundleHash = /"bundleHash"\s*:\s*"([0-9a-f]{64})"/i.exec(normalized)?.[1] ?? '';
   const lockHash = /"blindLockHash"\s*:\s*"([0-9a-f]{64})"/i.exec(normalized)?.[1] ?? null;
   const refs = [
-    ...new Set(normalized.match(/artifact:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? []),
+    ...new Set(
+      normalized.match(/artifact:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ??
+        [],
+    ),
   ];
   return { runId, candidateDigest, snapshotHash, bundleHash, lockHash, refs };
 }
@@ -129,7 +132,8 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
       model = urlPath;
       const sysInst = body.systemInstruction as { parts?: Array<{ text?: string }> } | undefined;
       system = (sysInst?.parts ?? []).map((p) => p.text ?? '').join('\n');
-      const contents = (body.contents as Array<{ parts?: Array<{ text?: string }> }> | undefined) ?? [];
+      const contents =
+        (body.contents as Array<{ parts?: Array<{ text?: string }> }> | undefined) ?? [];
       promptText = contents.flatMap((c) => (c.parts ?? []).map((p) => p.text ?? '')).join('\n');
       hasToolResult = promptText.includes('[tool:');
     } else {
@@ -230,7 +234,9 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
-            candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(jsonReply) }] } }],
+            candidates: [
+              { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(jsonReply) }] } },
+            ],
             usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 25 },
           }),
         );
@@ -316,7 +322,10 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
         JSON.stringify({
           model: model || 'gpt-5',
           choices: [
-            { finish_reason: 'stop', message: { content: JSON.stringify(jsonReply), tool_calls: [] } },
+            {
+              finish_reason: 'stop',
+              message: { content: JSON.stringify(jsonReply), tool_calls: [] },
+            },
           ],
           usage: { prompt_tokens: 55, completion_tokens: 30 },
         }),
@@ -413,7 +422,10 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
         fetchImpl: async (input, init) => {
           const urlStr = typeof input === 'string' ? input : input.toString();
           const u = new URL(urlStr);
-          const target = u.hostname === '127.0.0.1' ? urlStr : new URL(`${u.pathname}${u.search}`, mockBaseUrl).toString();
+          const target =
+            u.hostname === '127.0.0.1'
+              ? urlStr
+              : new URL(`${u.pathname}${u.search}`, mockBaseUrl).toString();
           return fetch(target, init);
         },
       },
@@ -433,18 +445,22 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
 
   async function setupProject(name: string) {
     const projectId = await activeProject(api, name);
-    const b = await api.as('alice').put(
-      `/api/v1/projects/${projectId}/budget`,
-      { limit: { tokens: 1_000_000, costMicros: 0 } },
-      { 'if-match': '"0"' },
-    );
+    const b = await api
+      .as('alice')
+      .put(
+        `/api/v1/projects/${projectId}/budget`,
+        { limit: { tokens: 1_000_000, costMicros: 0 } },
+        { 'if-match': '"0"' },
+      );
     expect(b.statusCode, b.body).toBe(200);
     const cur = (await api.as('alice').get(`/api/v1/projects/${projectId}`)).json();
-    const p = await api.as('alice').patch(
-      `/api/v1/projects/${projectId}`,
-      { allowOperatorAttested: true },
-      { 'if-match': `"${cur.version}"` },
-    );
+    const p = await api
+      .as('alice')
+      .patch(
+        `/api/v1/projects/${projectId}`,
+        { allowOperatorAttested: true },
+        { 'if-match': `"${cur.version}"` },
+      );
     expect(p.statusCode, p.body).toBe(200);
     return projectId;
   }
@@ -628,7 +644,9 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
       .slice(callsBefore)
       .find((c) => c.path.startsWith('/v1/messages') && c.promptText.includes('rework round 1'));
     expect(r2Prompt).toBeDefined();
-    expect(r2Prompt!.promptText).toContain('Null input causes unhandled exception in deliverable v1');
+    expect(r2Prompt!.promptText).toContain(
+      'Null input causes unhandled exception in deliverable v1',
+    );
 
     // Round 2 peer review passes -> ACCEPTED -> COMPLETED
     const finalRow = await waitForState(
@@ -641,9 +659,11 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
     expect(finalRow.state).toBe('COMPLETED');
 
     const runsAfterR2 = (
-      (
-        await api.as('alice').get(`/api/v1/projects/${P}/verification/runs`)
-      ).json().items as Array<{ round: number; outcome: string; gates: { blindLocked: boolean; independent: boolean } }>
+      (await api.as('alice').get(`/api/v1/projects/${P}/verification/runs`)).json().items as Array<{
+        round: number;
+        outcome: string;
+        gates: { blindLocked: boolean; independent: boolean };
+      }>
     ).sort((a, b) => a.round - b.round);
     expect(runsAfterR2.map((r) => [r.round, r.outcome])).toEqual([
       [1, 'CHANGES_REQUESTED'],
@@ -737,20 +757,24 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
     ).toBe(201);
     expect(
       (
-        await api.as('alice').post(
-          `/api/v1/projects/${P}/agent-assignments`,
-          { role: 'primary_orchestrator', mode: 'DEDICATED', agentDefinitionRef: primRef },
-          { 'idempotency-key': newKey() },
-        )
+        await api
+          .as('alice')
+          .post(
+            `/api/v1/projects/${P}/agent-assignments`,
+            { role: 'primary_orchestrator', mode: 'DEDICATED', agentDefinitionRef: primRef },
+            { 'idempotency-key': newKey() },
+          )
       ).statusCode,
     ).toBe(201);
     expect(
       (
-        await api.as('alice').post(
-          `/api/v1/projects/${P}/agent-assignments`,
-          { role: 'co_orchestrator', mode: 'DEDICATED', agentDefinitionRef: coRef },
-          { 'idempotency-key': newKey() },
-        )
+        await api
+          .as('alice')
+          .post(
+            `/api/v1/projects/${P}/agent-assignments`,
+            { role: 'co_orchestrator', mode: 'DEDICATED', agentDefinitionRef: coRef },
+            { 'idempotency-key': newKey() },
+          )
       ).statusCode,
     ).toBe(201);
     const curProf = (await api.as('alice').get(`/api/v1/projects/${P}/orchestration`)).json();
@@ -830,14 +854,15 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
     const [decided] = await adminQuery<{
       bundle: {
         council?: { size: number; reviewCount: number; verdicts: Array<{ overall: string }> };
-        independence?: { profile?: string; councilSize?: number; councilReviews?: number; councilAllIndependent?: boolean };
+        independence?: {
+          profile?: string;
+          councilSize?: number;
+          councilReviews?: number;
+          councilAllIndependent?: boolean;
+        };
         gates: { adversarialReviewed: boolean; independent: boolean; claimsSupported: boolean };
       };
-    }>(
-      api.db,
-      'SELECT bundle FROM jinxed.verification_runs WHERE id = $1',
-      [runRow!.id],
-    );
+    }>(api.db, 'SELECT bundle FROM jinxed.verification_runs WHERE id = $1', [runRow!.id]);
     expect(decided!.bundle.council).toMatchObject({ size: 3, reviewCount: 3 });
     expect(decided!.bundle.council!.verdicts.map((v) => v.overall).sort()).toEqual([
       'FAIL',
@@ -910,8 +935,18 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
     const acq2 = (await wA2.client.acquire(60, P))!;
     expect(acq1.task.zone).toBe('A_EXECUTION');
     expect(acq2.task.zone).toBe('A_EXECUTION');
-    const l1 = { projectId: P, taskId: acq1.lease.taskId, attemptId: acq1.lease.attemptId, fencingToken: acq1.lease.fencingToken };
-    const l2 = { projectId: P, taskId: acq2.lease.taskId, attemptId: acq2.lease.attemptId, fencingToken: acq2.lease.fencingToken };
+    const l1 = {
+      projectId: P,
+      taskId: acq1.lease.taskId,
+      attemptId: acq1.lease.attemptId,
+      fencingToken: acq1.lease.fencingToken,
+    };
+    const l2 = {
+      projectId: P,
+      taskId: acq2.lease.taskId,
+      attemptId: acq2.lease.attemptId,
+      fencingToken: acq2.lease.fencingToken,
+    };
     await wA1.client.start(l1);
     await wA2.client.start(l2);
 
@@ -964,7 +999,12 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
     });
     await inScope(api.db.appPool, SEED.users.alice.id, P, async () => undefined);
     // Run only t3 by draining wA1/wA2 (t1 & t2 remain leased to them; t3 is only QUEUED execution task)
-    const preRows = await adminQuery<{ id: string; title: string; state: string; verification_role: string | null }>(
+    const preRows = await adminQuery<{
+      id: string;
+      title: string;
+      state: string;
+      verification_role: string | null;
+    }>(
       api.db,
       'SELECT id, title, state, verification_role FROM jinxed.tasks WHERE project_id = $1',
       [P],
@@ -987,7 +1027,8 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
 
     // Blind task polling -> 403 ZONE_BLIND_DENIED
     await expect(wBlind.client.pollMessages(lBlind)).rejects.toSatisfy(
-      (e: unknown) => e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
+      (e: unknown) =>
+        e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
     );
     // Blind task sending -> 403 ZONE_BLIND_DENIED
     await expect(
@@ -1000,7 +1041,8 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
         artifactRefs: [],
       }),
     ).rejects.toSatisfy(
-      (e: unknown) => e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
+      (e: unknown) =>
+        e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
     );
     // Sending TO a Zone B blind task -> 403 ZONE_BLIND_DENIED
     await expect(
@@ -1013,7 +1055,8 @@ describe('M2.5 multi-agent collaboration: peer_review rework, council consensus,
         artifactRefs: [],
       }),
     ).rejects.toSatisfy(
-      (e: unknown) => e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
+      (e: unknown) =>
+        e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
     );
   }, 120_000);
 });

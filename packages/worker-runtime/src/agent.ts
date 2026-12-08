@@ -305,8 +305,7 @@ export class WorkerAgent {
       const effRole = acq.task.role ?? (acq.task.zone === 'B_BLIND' ? 'verifier' : undefined);
       const effCapabilityStatus =
         (acq.task.capabilityStatus as CapabilityStatus | undefined) ?? this.#o.capabilityStatus;
-      const effAllowAttested =
-        acq.task.allowOperatorAttested ?? this.#o.allowOperatorAttested;
+      const effAllowAttested = acq.task.allowOperatorAttested ?? this.#o.allowOperatorAttested;
       const gate = this.#o.taskGate?.({
         classification: acq.task.classification,
         riskClass: acq.task.riskClass,
@@ -333,26 +332,31 @@ export class WorkerAgent {
         };
       }
       await this.#fetchCandidate(lease, acq, ws);
-      const effAuthMode =
-        (acq.task.authMode as AuthMode | undefined) ?? this.#o.authMode;
+      const effAuthMode = (acq.task.authMode as AuthMode | undefined) ?? this.#o.authMode;
       const effExecMode =
         (acq.task.executionMode as ExecutionMode | undefined) ?? this.#o.executionMode;
-      const effConnId =
-        acq.task.providerConnectionId ?? this.#o.providerConnectionId ?? null;
+      const effConnId = acq.task.providerConnectionId ?? this.#o.providerConnectionId ?? null;
       let proxyToken: string | null = null;
       if (effAuthMode === 'api_key' && effExecMode === 'headless_cli' && effConnId) {
         try {
           const issued = await client.createLlmProxyToken(lease, effConnId);
           proxyToken = issued.token;
         } catch (err) {
-          if (err instanceof GatewayError && err.leaseLost) return { ...base, status: 'lease_lost' };
+          if (err instanceof GatewayError && err.leaseLost)
+            return { ...base, status: 'lease_lost' };
           throw err;
         }
       }
       let scan: ((bytes: Buffer) => boolean) | null = null;
-      let result = await this.#runHarness(acq, handle, abort.signal, (sessionId) => {
-        scan = this.#o.outputSecretScan?.(sessionId) ?? null;
-      }, proxyToken);
+      let result = await this.#runHarness(
+        acq,
+        handle,
+        abort.signal,
+        (sessionId) => {
+          scan = this.#o.outputSecretScan?.(sessionId) ?? null;
+        },
+        proxyToken,
+      );
       if (leaseLost) return { ...base, status: 'lease_lost' };
       if (abort.signal.reason === 'TIMEOUT' && result.status !== 'succeeded') {
         result = { ...result, status: 'timed_out', errorClass: 'timeout' };
@@ -423,8 +427,7 @@ export class WorkerAgent {
       (acq.task.executionMode as ExecutionMode | undefined) ?? this.#o.executionMode;
     const capabilityStatus =
       (acq.task.capabilityStatus as CapabilityStatus | undefined) ?? this.#o.capabilityStatus;
-    const allowOperatorAttested =
-      acq.task.allowOperatorAttested ?? this.#o.allowOperatorAttested;
+    const allowOperatorAttested = acq.task.allowOperatorAttested ?? this.#o.allowOperatorAttested;
     const providerConnectionId =
       acq.task.providerConnectionId ?? this.#o.providerConnectionId ?? null;
     const reworkFeedback = acq.task.reworkFeedback ?? null;
@@ -442,9 +445,10 @@ export class WorkerAgent {
       inputArtifactRefs: [...(acq.task.inputArtifactRefs ?? [])],
       budget: { maxTokens: null, maxCostMicros: null },
       deadline: acq.task.deadlineAt,
-      credentialRefs: proxyToken || authMode === 'operator_cli_session' || authMode === 'local_no_auth'
-        ? []
-        : [...(this.#o.credentialRefs ?? [])],
+      credentialRefs:
+        proxyToken || authMode === 'operator_cli_session' || authMode === 'local_no_auth'
+          ? []
+          : [...(this.#o.credentialRefs ?? [])],
       ...(authMode !== undefined ? { authMode } : {}),
       ...(executionMode !== undefined ? { executionMode } : {}),
       ...(capabilityStatus !== undefined ? { capabilityStatus } : {}),

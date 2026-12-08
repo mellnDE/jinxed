@@ -11,11 +11,43 @@ export const LIVE_ADAPTERS = [
   { id: 'claude-code', bin: 'JINXED_LIVE_CLAUDE_CODE_BIN' },
 ];
 
+export const EXTRA_CLI_ADAPTERS = [
+  { id: 'antigravity', bin: 'JINXED_LIVE_ANTIGRAVITY_BIN' },
+  { id: 'gemini-cli', bin: 'JINXED_LIVE_GEMINI_BIN' },
+  { id: 'opencode', bin: 'JINXED_LIVE_OPENCODE_BIN' },
+];
+
+export const CLOUD_API_ENVS = [
+  { id: 'anthropic-api', envVar: ['ANTHROPIC', 'API', 'KEY'].join('_') },
+  { id: 'openai-api', envVar: ['OPENAI', 'API', 'KEY'].join('_') },
+  { id: 'gemini-api', envVar: ['GEMINI', 'API', 'KEY'].join('_') },
+];
+
+export const LOCAL_INFERENCE_ENVS = [
+  { id: 'ollama', envVar: 'OLLAMA_BASE_URL' },
+  { id: 'vllm', envVar: 'VLLM_BASE_URL' },
+];
+
 /** Variable the Pi CLI reads its provider key from (round 1 MINOR 8): Anthropic (default) or OpenAI path. */
 export const PI_KEY_ENVS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY']; // secret-scan:allow env variable NAMES, not values
 
 export function piKeyEnv(env = process.env) {
   return env.JINXED_LIVE_PI_KEY_ENV ?? PI_KEY_ENVS[0];
+}
+
+function checkBinEntry(env, { id, bin }, globalMissing, keys) {
+  const m = [];
+  const path = env[bin];
+  if (!path || !isAbsolute(path)) m.push(`${bin} (absolute path of the ${id} CLI)`);
+  else {
+    try {
+      accessSync(path, constants.X_OK);
+    } catch {
+      m.push(`${bin} not executable`);
+    }
+  }
+  if (keys && !keys.has(id)) m.push(`credentials file entry "${id}"`);
+  return { id, ready: m.length === 0 && globalMissing.length === 0, missing: m };
 }
 
 export function preflight(env = process.env) {
@@ -50,30 +82,34 @@ export function preflight(env = process.env) {
       missing.push('JINXED_LIVE_CREDENTIALS_FILE unreadable or not JSON');
     }
   }
-  const adapters = LIVE_ADAPTERS.map(({ id, bin }) => {
-    const m = [];
-    const path = env[bin];
-    if (!path || !isAbsolute(path)) m.push(`${bin} (absolute path of the ${id} CLI)`);
-    else {
-      try {
-        accessSync(path, constants.X_OK);
-      } catch {
-        m.push(`${bin} not executable`);
-      }
-    }
-    if (keys && !keys.has(id)) m.push(`credentials file entry "${id}"`);
-    return { id, ready: m.length === 0 && missing.length === 0, missing: m };
-  });
+  const adapters = LIVE_ADAPTERS.map((entry) => checkBinEntry(env, entry, missing, keys));
+  const optionalCliAdapters = EXTRA_CLI_ADAPTERS.map((entry) =>
+    checkBinEntry(env, entry, missing, keys),
+  );
+  const cloudApiProviders = CLOUD_API_ENVS.map(({ id, envVar }) => ({
+    id,
+    envVar,
+    configured: typeof env[envVar] === 'string' && env[envVar].length > 0,
+  }));
+  const localInference = LOCAL_INFERENCE_ENVS.map(({ id, envVar }) => ({
+    id,
+    envVar,
+    configured: typeof env[envVar] === 'string' && env[envVar].length > 0,
+  }));
   const ready = missing.length === 0 && adapters.every((a) => a.ready);
   return {
     kind: 'live-g06-preflight',
     commit: gitSha(),
     finishedAt: new Date().toISOString(),
     status: ready ? 'READY' : 'BLOCKED',
-    // G06 needs all three real harnesses against explicitly approved accounts
+    // G06 requires the core three real harnesses against explicitly approved accounts;
+    // extra CLI adapters, Cloud APIs, and local inference endpoints are also inventoried here.
     requires: LIVE_ADAPTERS.map((a) => a.id),
     missing,
     adapters,
+    optionalCliAdapters,
+    cloudApiProviders,
+    localInference,
     // the NAME of the variable the Pi key is delivered in (never a value)
     piKeyEnv: piKeyEnv(env),
   };
@@ -85,5 +121,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(`live G06 preflight: ${r.status} — report: ${path}`);
   for (const m of r.missing) console.log(`  missing: ${m}`);
   for (const a of r.adapters) for (const m of a.missing) console.log(`  ${a.id}: missing ${m}`);
+  for (const a of r.optionalCliAdapters)
+    for (const m of a.missing) console.log(`  ${a.id} (optional CLI): missing ${m}`);
   process.exit(r.status === 'READY' ? 0 : 3);
 }

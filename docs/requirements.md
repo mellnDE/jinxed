@@ -3,21 +3,22 @@
 Extracted from `docs/JINXED_SPEC.md`. IDs are stable; never delete, only extend. Status is tracked per WP in
 `implementation-status.md`; tests in `test-matrix.md`.
 
-| ID      | Prio  | Requirement (short)                                                                                   | Spec       | Work packages       | Tests                    |
-| ------- | ----- | ----------------------------------------------------------------------------------------------------- | ---------- | ------------------- | ------------------------ |
-| REQ-001 | P0    | General + software tasks with structured input, acceptance criteria, result artifacts                 | §1.1, §7.1 | WP-04, WP-07        | T-006, T-016             |
-| REQ-002 | P0    | Multiple projects with independent Primary/Co, roles, memory, sessions, task graph, policies, budgets | §1.1, §5   | WP-02, WP-07        | T-002, T-009, T-011      |
-| REQ-003 | P0    | Exchangeable native harnesses; ≥3 genuinely validated                                                 | §6         | WP-05, WP-06        | T-010                    |
-| REQ-004 | P0    | Controlled delegation, subagents, resources, communication, recovery, cost control                    | §7         | WP-04, WP-07        | T-006, T-007, T-022      |
-| REQ-005 | P0    | Enforced context/workspace/credential/artifact isolation; blind verification; evidence; arbitration   | §8, §9     | WP-03, WP-05, WP-08 | T-002–T-005, T-012–T-014 |
-| REQ-006 | P0    | Global + Project Command Center, session inspection                                                   | §16        | WP-09               | T-015                    |
-| REQ-007 | P0    | Repo/Issue/PR/review lifecycle with a real Git provider incl. policy-gated merge                      | §10        | WP-10               | T-016–T-018              |
-| REQ-008 | P0/P1 | Security findings, maintenance, patches, verified PRs                                                 | §11        | WP-11               | T-018, T-019             |
-| REQ-009 | P0/P1 | Observe/Assist/Supervised core; Autonomous/YOLO gated                                                 | §12        | WP-03, WP-13        | T-023, T-024             |
-| REQ-010 | P0    | Local/cloud/hybrid/self-hosted with secure worker identity, audit, residency                          | §13        | WP-05, WP-12        | T-020, T-021             |
-| REQ-011 | P1    | Release/rollback, guarded self-maintenance                                                            | §10.4, §11 | WP-13               | T-025, T-026             |
-| REQ-012 | P1    | Interop A2A, optional AX bridge, MCP gateway, more providers                                          | §2, §6.2   | WP-14               | T-027                    |
-| REQ-020 | P0    | Global Supervisor is no omniscient LLM; global UI aggregates permitted metadata only                  | §5.1       | WP-07, WP-09        | T-011, T-015             |
+| ID      | Prio  | Requirement (short)                                                                                                                     | Spec                 | Work packages             | Tests                           |
+| ------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------- | ------------------------------- |
+| REQ-001 | P0    | General + software tasks with structured input, acceptance criteria, result artifacts                                                   | §1.1, §7.1           | WP-04, WP-07              | T-006, T-016                    |
+| REQ-002 | P0    | Multiple projects with independent Primary/Co, roles, memory, sessions, task graph, policies, budgets                                   | §1.1, §5             | WP-02, WP-07              | T-002, T-009, T-011             |
+| REQ-003 | P0    | Exchangeable native harnesses; ≥3 genuinely validated                                                                                   | §6                   | WP-05, WP-06              | T-010                           |
+| REQ-004 | P0    | Controlled delegation, subagents, resources, communication, recovery, cost control                                                      | §7                   | WP-04, WP-07              | T-006, T-007, T-022             |
+| REQ-005 | P0    | Enforced context/workspace/credential/artifact isolation; blind verification; evidence; arbitration                                     | §8, §9               | WP-03, WP-05, WP-08       | T-002–T-005, T-012–T-014        |
+| REQ-006 | P0    | Global + Project Command Center, session inspection                                                                                     | §16                  | WP-09                     | T-015                           |
+| REQ-007 | P0    | Repo/Issue/PR/review lifecycle with a real Git provider incl. policy-gated merge                                                        | §10                  | WP-10                     | T-016–T-018                     |
+| REQ-008 | P0/P1 | Security findings, maintenance, patches, verified PRs                                                                                   | §11                  | WP-11                     | T-018, T-019                    |
+| REQ-009 | P0/P1 | Observe/Assist/Supervised core; Autonomous/YOLO gated                                                                                   | §12                  | WP-03, WP-13              | T-023, T-024                    |
+| REQ-010 | P0    | Local/cloud/hybrid/self-hosted with secure worker identity, audit, residency                                                            | §13                  | WP-05, WP-12              | T-020, T-021                    |
+| REQ-011 | P1    | Release/rollback, guarded self-maintenance                                                                                              | §10.4, §11           | WP-13                     | T-025, T-026                    |
+| REQ-012 | P1    | Interop A2A, optional AX bridge, MCP gateway, more providers                                                                            | §2, §6.2             | WP-14 (+ M2.5 bridge/A2A) | T-027                           |
+| REQ-020 | P0    | Global Supervisor is no omniscient LLM; global UI aggregates permitted metadata only                                                    | §5.1                 | WP-07, WP-09              | T-011, T-015                    |
+| REQ-M25 | P0    | Unified LLM Hub (Cloud APIs, Ollama/vLLM, non-prod `operator_cli_session`, `@jinxed/mcp-bridge`), `peer_review`/`council`, Zone A/B A2A | §5, §6, §9, ADR-0026 | Track M2.5                | M2.5 integration/contract suite |
 
 ## Cross-cutting security invariants (P0, never deferred)
 

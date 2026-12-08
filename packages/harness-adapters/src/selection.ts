@@ -1,10 +1,5 @@
 import { join } from 'node:path';
-import type {
-  AgentHarness,
-  AuthMode,
-  CapabilityStatus,
-  ExecutionMode,
-} from '@jinxed/contracts';
+import type { AgentHarness, AuthMode, CapabilityStatus, ExecutionMode } from '@jinxed/contracts';
 import type { SecretBroker } from '@jinxed/secret-broker';
 import { SECRET_REF_RE } from '@jinxed/secret-broker';
 import type { HandleRegistry, Sandbox } from '@jinxed/worker-runtime';
@@ -29,10 +24,7 @@ import { FakeHarness } from './fake-harness';
 import { gateTask, type GateDecision, type TaskSensitivity } from './gate';
 import { ModelApiHarness, type ModelApiChatFn } from './model-api/adapter';
 import { AntigravityAdapter } from './native/antigravity';
-import {
-  NativeHarnessAdapter,
-  type NativeAdapterOptions,
-} from './native/base';
+import { NativeHarnessAdapter, type NativeAdapterOptions } from './native/base';
 import { ClaudeCodeAdapter } from './native/claude-code';
 import { CodexAdapter } from './native/codex';
 import { GeminiCliAdapter } from './native/gemini-cli';
@@ -54,10 +46,7 @@ import { LocalProcessTransport } from './native/transport';
  *       * `local_no_auth`: supported local-capable CLIs (`opencode`, `pi`, `codex`),
  *       * `operator_cli_session`: non-production ONLY (`development`/`test`), requires `operatorTermsAck` and `operatorHomeDir`.
  */
-export type WorkerHarnessKind =
-  | typeof FAKE_ADAPTER_ID
-  | ModelApiAdapterId
-  | RealAdapterId;
+export type WorkerHarnessKind = typeof FAKE_ADAPTER_ID | ModelApiAdapterId | RealAdapterId;
 export const WORKER_HARNESS_KINDS: readonly WorkerHarnessKind[] = [
   FAKE_ADAPTER_ID,
   ...MODEL_API_ADAPTER_IDS,

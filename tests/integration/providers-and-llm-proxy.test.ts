@@ -44,9 +44,7 @@ describe('M2.5 providers CRUD & credential-injecting worker LLM proxy', () => {
         JSON.stringify({
           model: 'claude-sonnet-4-6',
           stop_reason: 'end_turn',
-          content: [
-            { type: 'text', text: `Reply OK (echoed ${hdrs['x-api-key'] ?? 'none'})` },
-          ],
+          content: [{ type: 'text', text: `Reply OK (echoed ${hdrs['x-api-key'] ?? 'none'})` }],
           usage: { input_tokens: 120, output_tokens: 45 },
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
@@ -147,21 +145,25 @@ describe('M2.5 providers CRUD & credential-injecting worker LLM proxy', () => {
     expect(replay.json().id).toBe(created.id);
 
     // Rotate secret via PATCH + verify old logs never captured raw secret
-    const patchRes = await api.as('alice').patch(
-      `/api/v1/orgs/${SEED.orgs.acme.id}/providers/${created.id}`,
-      { apiKey: SYNTH_OPENAI_KEY },
-      { 'if-match': createRes.headers.etag! },
-    );
+    const patchRes = await api
+      .as('alice')
+      .patch(
+        `/api/v1/orgs/${SEED.orgs.acme.id}/providers/${created.id}`,
+        { apiKey: SYNTH_OPENAI_KEY },
+        { 'if-match': createRes.headers.etag! },
+      );
     expect(patchRes.statusCode, patchRes.body).toBe(200);
     expect(patchRes.json().hasSecret).toBe(true);
     expect(patchRes.body).not.toContain(SYNTH_OPENAI_KEY);
 
     // Patch back to claude key
-    const patchBack = await api.as('alice').patch(
-      `/api/v1/orgs/${SEED.orgs.acme.id}/providers/${created.id}`,
-      { apiKey: SYNTH_ANTHROPIC_KEY },
-      { 'if-match': patchRes.headers.etag! },
-    );
+    const patchBack = await api
+      .as('alice')
+      .patch(
+        `/api/v1/orgs/${SEED.orgs.acme.id}/providers/${created.id}`,
+        { apiKey: SYNTH_ANTHROPIC_KEY },
+        { 'if-match': patchRes.headers.etag! },
+      );
     expect(patchBack.statusCode).toBe(200);
 
     // Register local Ollama provider & discover live models
@@ -245,9 +247,8 @@ describe('M2.5 providers CRUD & credential-injecting worker LLM proxy', () => {
   });
 
   it('injects decrypted API key in /llm/chat & /llm/proxy/anthropic, redacts echoes, blocks SSRF paths & fenced leases', async () => {
-    const providers = (
-      await api.as('alice').get(`/api/v1/projects/${projectId}/providers`)
-    ).json().items as Array<{ providerConnectionId: string; harness: string }>;
+    const providers = (await api.as('alice').get(`/api/v1/projects/${projectId}/providers`)).json()
+      .items as Array<{ providerConnectionId: string; harness: string }>;
     const claudeId = providers.find((x) => x.harness === 'anthropic-api')!.providerConnectionId;
 
     // Issue worker enrollment token bound to claudeId

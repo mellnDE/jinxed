@@ -167,7 +167,10 @@ export function writeResult(task, summary, cwd = '.') {
     fs.writeFileSync(`${outDir}/result.json`, JSON.stringify(payload));
     return;
   }
-  fs.writeFileSync(`${outDir}/result.json`, JSON.stringify({ summary, criteria: Array(n).fill(true) }));
+  fs.writeFileSync(
+    `${outDir}/result.json`,
+    JSON.stringify({ summary, criteria: Array(n).fill(true) }),
+  );
 }
 
 /** Spawns a child in the SAME process group that idles; its pid is written to the workspace. */

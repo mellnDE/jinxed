@@ -55,9 +55,7 @@ export default async function SettingsPage({
     call((c) => c.get('/api/v1/projects/{projectId}/budget', { path })),
     call((c) => c.get('/api/v1/projects/{projectId}/members', { path })),
     call((c) => c.get('/api/v1/projects/{projectId}/providers', { path })),
-    call((c) =>
-      c.get('/api/v1/orgs/{orgId}/providers', { path: { orgId: p.organizationId } }),
-    ),
+    call((c) => c.get('/api/v1/orgs/{orgId}/providers', { path: { orgId: p.organizationId } })),
     call((c) => c.get('/api/v1/projects/{projectId}/worker-enrollment-tokens', { path })),
   ]);
   const why = manager ? null : 'requires project_owner or project_admin';
@@ -177,7 +175,14 @@ export default async function SettingsPage({
         ) : (
           <Table
             caption="Granted provider connections"
-            head={['Connection', 'Harness / Auth', 'Capability', 'Models', 'Per-task max', 'Actions']}
+            head={[
+              'Connection',
+              'Harness / Auth',
+              'Capability',
+              'Models',
+              'Per-task max',
+              'Actions',
+            ]}
           >
             {grants.data.items.map((g) => (
               <tr key={g.id} data-granted-provider={g.name}>
@@ -191,9 +196,7 @@ export default async function SettingsPage({
                   </div>
                 </Td>
                 <Td>
-                  <Badge kind={capabilityBadgeKind(g.capabilityStatus)}>
-                    {g.capabilityStatus}
-                  </Badge>
+                  <Badge kind={capabilityBadgeKind(g.capabilityStatus)}>{g.capabilityStatus}</Badge>
                 </Td>
                 <Td>
                   <div className="font-mono text-xs">{g.defaultModel ?? '—'}</div>

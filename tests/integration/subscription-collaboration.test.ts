@@ -60,18 +60,22 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
 
   async function setupProject(name: string): Promise<string> {
     const projectId = await activeProject(api, name);
-    const b = await api.as('alice').put(
-      `/api/v1/projects/${projectId}/budget`,
-      { limit: { tokens: 1_000_000, costMicros: 1_000_000 } },
-      { 'if-match': '"0"' },
-    );
+    const b = await api
+      .as('alice')
+      .put(
+        `/api/v1/projects/${projectId}/budget`,
+        { limit: { tokens: 1_000_000, costMicros: 1_000_000 } },
+        { 'if-match': '"0"' },
+      );
     expect(b.statusCode, b.body).toBe(200);
     const cur = (await api.as('alice').get(`/api/v1/projects/${projectId}`)).json();
-    const p = await api.as('alice').patch(
-      `/api/v1/projects/${projectId}`,
-      { allowOperatorAttested: true },
-      { 'if-match': `"${cur.version}"` },
-    );
+    const p = await api
+      .as('alice')
+      .patch(
+        `/api/v1/projects/${projectId}`,
+        { allowOperatorAttested: true },
+        { 'if-match': `"${cur.version}"` },
+      );
     expect(p.statusCode, p.body).toBe(200);
     return projectId;
   }
@@ -112,15 +116,19 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
       ['co_orchestrator', coRef],
       ['executor', primRef],
     ] as const) {
-      const asgRes = await api.as('alice').post(
-        `/api/v1/projects/${projectId}/agent-assignments`,
-        { role, mode: 'DEDICATED', agentDefinitionRef: ref },
-        { 'idempotency-key': newKey() },
-      );
+      const asgRes = await api
+        .as('alice')
+        .post(
+          `/api/v1/projects/${projectId}/agent-assignments`,
+          { role, mode: 'DEDICATED', agentDefinitionRef: ref },
+          { 'idempotency-key': newKey() },
+        );
       expect(asgRes.statusCode, asgRes.body).toBe(201);
     }
 
-    const curProf = (await api.as('alice').get(`/api/v1/projects/${projectId}/orchestration`)).json();
+    const curProf = (
+      await api.as('alice').get(`/api/v1/projects/${projectId}/orchestration`)
+    ).json();
     const patchProf = await api.as('alice').patch(
       `/api/v1/projects/${projectId}/orchestration`,
       {
@@ -294,9 +302,9 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
 
     // 4. Orchestration materializes delegated child task
     await orch.tickOnce();
-    const plansRes = await api.as('alice').get(
-      `/api/v1/projects/${P}/orchestration/plans?requestTaskId=${requestTaskId}`,
-    );
+    const plansRes = await api
+      .as('alice')
+      .get(`/api/v1/projects/${P}/orchestration/plans?requestTaskId=${requestTaskId}`);
     expect(plansRes.statusCode).toBe(200);
     const plans = plansRes.json().items as Array<{
       id: string;
@@ -483,8 +491,18 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
     const acq2 = (await wA2.client.acquire(60, P))!;
     expect(acq1.task.zone).toBe('A_EXECUTION');
     expect(acq2.task.zone).toBe('A_EXECUTION');
-    const l1 = { projectId: P, taskId: acq1.lease.taskId, attemptId: acq1.lease.attemptId, fencingToken: acq1.lease.fencingToken };
-    const l2 = { projectId: P, taskId: acq2.lease.taskId, attemptId: acq2.lease.attemptId, fencingToken: acq2.lease.fencingToken };
+    const l1 = {
+      projectId: P,
+      taskId: acq1.lease.taskId,
+      attemptId: acq1.lease.attemptId,
+      fencingToken: acq1.lease.fencingToken,
+    };
+    const l2 = {
+      projectId: P,
+      taskId: acq2.lease.taskId,
+      attemptId: acq2.lease.attemptId,
+      fencingToken: acq2.lease.fencingToken,
+    };
     await wA1.client.start(l1);
     await wA2.client.start(l2);
 
@@ -526,7 +544,11 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
 
     await new SchedulerLoop(api.db.appPool, new TaskEngine(), null).tickOnce();
     const r3 = await wExec3.agent.runOnce();
-    expect(r3).toMatchObject({ taskId: t3Id, reportedOutcome: 'succeeded', taskState: 'VERIFYING' });
+    expect(r3).toMatchObject({
+      taskId: t3Id,
+      reportedOutcome: 'succeeded',
+      taskState: 'VERIFYING',
+    });
 
     await runLoopsOnce();
     await runLoopsOnce();
@@ -541,7 +563,8 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
     await wBlind.client.start(lBlind);
 
     await expect(wBlind.client.pollMessages(lBlind)).rejects.toSatisfy(
-      (e: unknown) => e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
+      (e: unknown) =>
+        e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
     );
     await expect(
       wBlind.client.sendMessage(lBlind, {
@@ -553,7 +576,8 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
         artifactRefs: [],
       }),
     ).rejects.toSatisfy(
-      (e: unknown) => e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
+      (e: unknown) =>
+        e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
     );
     await expect(
       wA1.client.sendMessage(l1, {
@@ -565,7 +589,8 @@ describe('M2.5 operator_cli_session subscription parity: (co-)orchestration, bli
         artifactRefs: [],
       }),
     ).rejects.toSatisfy(
-      (e: unknown) => e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
+      (e: unknown) =>
+        e instanceof GatewayError && e.status === 403 && e.reason === 'ZONE_BLIND_DENIED',
     );
   }, 120_000);
 });

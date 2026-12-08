@@ -39,7 +39,10 @@ export const ALL_WORKSPACE_TOOLS: Readonly<Record<ModelApiToolName, WorkspaceToo
       type: 'object',
       additionalProperties: false,
       properties: {
-        path: { type: 'string', description: 'Relative path inside the workspace (e.g. out/notes.txt)' },
+        path: {
+          type: 'string',
+          description: 'Relative path inside the workspace (e.g. out/notes.txt)',
+        },
         content: { type: 'string', description: 'Text content to write' },
       },
       required: ['path', 'content'],
@@ -52,7 +55,10 @@ export const ALL_WORKSPACE_TOOLS: Readonly<Record<ModelApiToolName, WorkspaceToo
       type: 'object',
       additionalProperties: false,
       properties: {
-        path: { type: 'string', description: 'Relative directory path (empty or "." for workspace root)' },
+        path: {
+          type: 'string',
+          description: 'Relative directory path (empty or "." for workspace root)',
+        },
       },
     },
   },
@@ -84,7 +90,9 @@ export function resolvePermittedTools(opts: {
   );
 
   if (explicitlyNamed.length > 0) {
-    return explicitlyNamed.filter((t) => !(isReadOnly && (t === 'write_file' || t === 'run_check')));
+    return explicitlyNamed.filter(
+      (t) => !(isReadOnly && (t === 'write_file' || t === 'run_check')),
+    );
   }
   if (isReadOnly) {
     return ['read_file', 'list_files'];

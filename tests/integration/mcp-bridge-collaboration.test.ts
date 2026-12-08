@@ -101,7 +101,10 @@ describe('M2.5 @jinxed/mcp-bridge collaborative peer_review integration', () => 
         fetchImpl: async (input, init) => {
           const urlStr = typeof input === 'string' ? input : input.toString();
           const u = new URL(urlStr);
-          const target = u.hostname === '127.0.0.1' ? urlStr : new URL(`${u.pathname}${u.search}`, mockBaseUrl).toString();
+          const target =
+            u.hostname === '127.0.0.1'
+              ? urlStr
+              : new URL(`${u.pathname}${u.search}`, mockBaseUrl).toString();
           return fetch(target, init);
         },
       },
@@ -121,17 +124,21 @@ describe('M2.5 @jinxed/mcp-bridge collaborative peer_review integration', () => 
 
   it('interactive mcp-bridge worker collaborates as peer_review reviewer on a ModelApiHarness executor task', async () => {
     const projectId = await activeProject(api, 'M2.5 MCP Bridge Collab');
-    await api.as('alice').put(
-      `/api/v1/projects/${projectId}/budget`,
-      { limit: { tokens: 500_000, costMicros: 0 } },
-      { 'if-match': '"0"' },
-    );
+    await api
+      .as('alice')
+      .put(
+        `/api/v1/projects/${projectId}/budget`,
+        { limit: { tokens: 500_000, costMicros: 0 } },
+        { 'if-match': '"0"' },
+      );
     const pCur = (await api.as('alice').get(`/api/v1/projects/${projectId}`)).json();
-    await api.as('alice').patch(
-      `/api/v1/projects/${projectId}`,
-      { allowOperatorAttested: true },
-      { 'if-match': `"${pCur.version}"` },
-    );
+    await api
+      .as('alice')
+      .patch(
+        `/api/v1/projects/${projectId}`,
+        { allowOperatorAttested: true },
+        { 'if-match': `"${pCur.version}"` },
+      );
 
     // 1. Register API executor (anthropic-api)
     const connRes = await api.as('alice').post(
@@ -233,12 +240,17 @@ describe('M2.5 @jinxed/mcp-bridge collaborative peer_review integration', () => 
 
     await tickOnce();
     const execRes = await execAgent.runOnce();
-    const execRows = await adminQuery<{ state: string; failure_kind: string | null; failure_detail: string | null }>(
-      api.db,
-      'SELECT state, failure_kind, failure_detail FROM jinxed.tasks WHERE id = $1',
-      [taskId],
-    );
-    expect(execRes?.taskState, JSON.stringify({ execRes, execRow: execRows[0], logs: api.logs.slice(-5) })).toBe('VERIFYING');
+    const execRows = await adminQuery<{
+      state: string;
+      failure_kind: string | null;
+      failure_detail: string | null;
+    }>(api.db, 'SELECT state, failure_kind, failure_detail FROM jinxed.tasks WHERE id = $1', [
+      taskId,
+    ]);
+    expect(
+      execRes?.taskState,
+      JSON.stringify({ execRes, execRow: execRows[0], logs: api.logs.slice(-5) }),
+    ).toBe('VERIFYING');
     await tickOnce(); // opens peer_review run + adversarial_reviewer task
     await tickOnce(); // promotes review task to QUEUED
 

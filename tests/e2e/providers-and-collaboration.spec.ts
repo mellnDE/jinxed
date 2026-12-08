@@ -34,9 +34,7 @@ test.describe('M2.5 Providers, Subscription CLI Parity & Collaboration UI', () =
     await page.goto('/global/providers');
     await expect(page.getByRole('heading', { name: 'Providers & LLMs' })).toBeVisible();
 
-    const apiForm = page
-      .locator('form[aria-label^="Add provider connection"]')
-      .first();
+    const apiForm = page.locator('form[aria-label^="Add provider connection"]').first();
     const syntheticKey = ['jinxed', 'dev-only', 'not-a-secret'].join('-');
 
     await apiForm.getByLabel('Connection name').fill('m25-e2e-openai-api');
@@ -72,9 +70,7 @@ test.describe('M2.5 Providers, Subscription CLI Parity & Collaboration UI', () =
     await expectOkNotice(page, 'provider.updated');
 
     // Register operator subscription CLI provider (`claude-code` + `operator_cli_session`)
-    const subForm = page
-      .locator('form[aria-label^="Add provider connection"]')
-      .first();
+    const subForm = page.locator('form[aria-label^="Add provider connection"]').first();
     await subForm.getByLabel('Connection name').fill('m25-e2e-claude-sub');
     await subForm.getByLabel('Harness / Provider').selectOption('claude-code');
     await subForm.getByLabel('Auth mode').selectOption('operator_cli_session');

@@ -40,7 +40,8 @@ function isIpv6PrivateOrSpecial(raw: string): { isPrivate: boolean; isMetadata: 
   const lower = raw.toLowerCase();
   if (lower === '::1' || lower === '::') return { isPrivate: true, isMetadata: false };
   if (lower.startsWith('fe80:')) return { isPrivate: true, isMetadata: true };
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return { isPrivate: true, isMetadata: false };
+  if (lower.startsWith('fc') || lower.startsWith('fd'))
+    return { isPrivate: true, isMetadata: false };
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(lower);
   if (mapped) return isIpv4PrivateOrSpecial(mapped[1]!);
   return { isPrivate: false, isMetadata: false };
@@ -92,17 +93,21 @@ export async function assertSafeUpstreamUrl(
   const resolved = ipCheck
     ? ipCheck
     : await (async () => {
-        if (allowlistedLocal && (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1')) {
+        if (
+          allowlistedLocal &&
+          (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1')
+        ) {
           return ['127.0.0.1'];
         }
         try {
-          const fn =
-            opts.lookupFn ??
-            ((h: string) => dnsLookup(h, { all: true }));
+          const fn = opts.lookupFn ?? ((h: string) => dnsLookup(h, { all: true }));
           const recs = await fn(hostname);
           return recs.map((r) => r.address);
         } catch {
-          throw new JinxedError('DEPENDENCY_UNAVAILABLE', 'upstream provider host could not be resolved');
+          throw new JinxedError(
+            'DEPENDENCY_UNAVAILABLE',
+            'upstream provider host could not be resolved',
+          );
         }
       })();
   if (resolved.length === 0) {
@@ -116,9 +121,13 @@ export async function assertSafeUpstreamUrl(
       });
     }
     if (cls.isPrivate && !allowlistedLocal) {
-      throw new JinxedError('FORBIDDEN', 'upstream private/loopback provider URL is not allowlisted', {
-        reason: 'SSRF_PRIVATE_BLOCKED',
-      });
+      throw new JinxedError(
+        'FORBIDDEN',
+        'upstream private/loopback provider URL is not allowlisted',
+        {
+          reason: 'SSRF_PRIVATE_BLOCKED',
+        },
+      );
     }
   }
   if (opts.requireHttpsForPublic && u.protocol !== 'https:' && !allowlistedLocal) {
@@ -272,7 +281,11 @@ export function verifyProxyToken(raw: string, secret: string): ProxyClaims | nul
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ProxyClaims;
-    if (parsed.v !== 1 || typeof parsed.exp !== 'number' || parsed.exp <= Math.floor(Date.now() / 1000)) {
+    if (
+      parsed.v !== 1 ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Math.floor(Date.now() / 1000)
+    ) {
       return null;
     }
     return parsed;
@@ -342,7 +355,8 @@ async function callUpstreamChat(opts: {
         : {}),
       messages: nonSystem.map((m) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: m.role === 'tool' ? `[tool:${m.name ?? m.toolCallId ?? 'tool'}] ${m.content}` : m.content,
+        content:
+          m.role === 'tool' ? `[tool:${m.name ?? m.toolCallId ?? 'tool'}] ${m.content}` : m.content,
       })),
     };
     const r = await opts.fetchFn(url, {
@@ -353,10 +367,19 @@ async function callUpstreamChat(opts: {
     });
     const text = redactSecret(await r.text(), apiKey);
     if (!r.ok) {
-      throw new JinxedError('DEPENDENCY_UNAVAILABLE', `upstream provider error (${r.status}): ${text.slice(0, 300)}`);
+      throw new JinxedError(
+        'DEPENDENCY_UNAVAILABLE',
+        `upstream provider error (${r.status}): ${text.slice(0, 300)}`,
+      );
     }
     const json = JSON.parse(text) as {
-      content?: Array<{ type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> }>;
+      content?: Array<{
+        type: string;
+        text?: string;
+        id?: string;
+        name?: string;
+        input?: Record<string, unknown>;
+      }>;
       usage?: { input_tokens?: number; output_tokens?: number };
       stop_reason?: string;
       model?: string;
@@ -399,7 +422,9 @@ async function callUpstreamChat(opts: {
       ...(systemMsg ? { systemInstruction: { parts: [{ text: systemMsg }] } } : {}),
       contents: nonSystem.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.role === 'tool' ? `[tool:${m.name ?? 'tool'}] ${m.content}` : m.content }],
+        parts: [
+          { text: m.role === 'tool' ? `[tool:${m.name ?? 'tool'}] ${m.content}` : m.content },
+        ],
       })),
       ...(body.tools && body.tools.length > 0
         ? {
@@ -427,12 +452,18 @@ async function callUpstreamChat(opts: {
     });
     const text = redactSecret(await r.text(), apiKey);
     if (!r.ok) {
-      throw new JinxedError('DEPENDENCY_UNAVAILABLE', `upstream provider error (${r.status}): ${text.slice(0, 300)}`);
+      throw new JinxedError(
+        'DEPENDENCY_UNAVAILABLE',
+        `upstream provider error (${r.status}): ${text.slice(0, 300)}`,
+      );
     }
     const json = JSON.parse(text) as {
       candidates?: Array<{
         content?: {
-          parts?: Array<{ text?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }>;
+          parts?: Array<{
+            text?: string;
+            functionCall?: { name?: string; args?: Record<string, unknown> };
+          }>;
         };
         finishReason?: string;
       }>;
@@ -509,7 +540,10 @@ async function callUpstreamChat(opts: {
   });
   const text = redactSecret(await r.text(), apiKey);
   if (!r.ok) {
-    throw new JinxedError('DEPENDENCY_UNAVAILABLE', `upstream provider error (${r.status}): ${text.slice(0, 300)}`);
+    throw new JinxedError(
+      'DEPENDENCY_UNAVAILABLE',
+      `upstream provider error (${r.status}): ${text.slice(0, 300)}`,
+    );
   }
   const json = JSON.parse(text) as {
     model?: string;
@@ -527,12 +561,19 @@ async function callUpstreamChat(opts: {
     let parsedArgs: Record<string, unknown> = {};
     if (tc.function?.arguments) {
       try {
-        parsedArgs = JSON.parse(redactSecret(tc.function.arguments, apiKey)) as Record<string, unknown>;
+        parsedArgs = JSON.parse(redactSecret(tc.function.arguments, apiKey)) as Record<
+          string,
+          unknown
+        >;
       } catch {
         parsedArgs = {};
       }
     }
-    return { id: tc.id ?? `call_${i}`, name: tc.function?.name ?? 'unknown', arguments: parsedArgs };
+    return {
+      id: tc.id ?? `call_${i}`,
+      name: tc.function?.name ?? 'unknown',
+      arguments: parsedArgs,
+    };
   });
   const inTok = typeof json.usage?.prompt_tokens === 'number' ? json.usage.prompt_tokens : null;
   const outTok =
@@ -612,7 +653,10 @@ export function registerWorkerLlmProxy(
           : req.body;
       const rawBase = ctx.conn.o_base_url ?? defaultUpstreamUrl(ctx.conn.o_harness);
       if (!rawBase) {
-        throw new JinxedError('VALIDATION_ERROR', `provider harness ${ctx.conn.o_harness} has no upstream URL`);
+        throw new JinxedError(
+          'VALIDATION_ERROR',
+          `provider harness ${ctx.conn.o_harness} has no upstream URL`,
+        );
       }
       const upstreamBase = await assertSafeUpstreamUrl(rawBase, {
         harness: ctx.conn.o_harness,
@@ -697,7 +741,8 @@ export function registerWorkerLlmProxy(
 
   const DIALECT_PATH_RE: Record<'anthropic' | 'openai' | 'gemini', RegExp> = {
     anthropic: /^v1\/(messages|complete|models)(\/[A-Za-z0-9._:-]+)?$/,
-    openai: /^v1\/(chat\/completions|responses|completions|embeddings|models)(\/[A-Za-z0-9._:-]+)?$/,
+    openai:
+      /^v1\/(chat\/completions|responses|completions|embeddings|models)(\/[A-Za-z0-9._:-]+)?$/,
     gemini: /^v1beta\/models\/[A-Za-z0-9._:-]+:(generateContent|streamGenerateContent)$/,
   };
 
@@ -770,7 +815,10 @@ export function registerWorkerLlmProxy(
         requireHttpsForPublic: deps.cfg.profile === 'production',
         ...(deps.cfg.lookupFn ? { lookupFn: deps.cfg.lookupFn } : {}),
       });
-      const bodyObj = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+      const bodyObj = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
       const reqModel = typeof bodyObj.model === 'string' ? bodyObj.model : null;
       if (reqModel) resolveAllowedModel(row, reqModel);
       const apiKey = await resolveProviderMaterial(deps.cfg, row, {

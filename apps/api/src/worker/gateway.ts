@@ -915,7 +915,8 @@ export function workerGatewayPlugin(opts: WorkerGatewayOptions) {
         schema: {
           tags: ['worker-protocol'],
           security: [{ workerSession: [] }],
-          summary: 'M2.5: send an inter-agent message within the leased project (never Zone B blind).',
+          summary:
+            'M2.5: send an inter-agent message within the leased project (never Zone B blind).',
           body: WorkerMessageSendRequest,
           response: workerErrors({ 201: WorkerMessageSendResponse }),
         },

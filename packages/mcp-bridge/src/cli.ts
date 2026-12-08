@@ -18,7 +18,9 @@ export async function runMcpBridgeCli(env: NodeJS.ProcessEnv = process.env): Pro
   } else if (enrollmentToken) {
     await client.enroll(enrollmentToken, workerName, { harness: 'mcp-bridge' });
   } else {
-    throw new Error('Either JINXED_WORKER_SESSION_TOKEN or JINXED_WORKER_ENROLLMENT_TOKEN is required');
+    throw new Error(
+      'Either JINXED_WORKER_SESSION_TOKEN or JINXED_WORKER_ENROLLMENT_TOKEN is required',
+    );
   }
 
   const server = new McpBridgeServer(client);

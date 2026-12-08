@@ -275,7 +275,10 @@ function ReworkFeedbackCard({ feedback }: { feedback: Record<string, unknown> })
   const suggestedFixes = listStrings(feedback.suggestedFixes);
   const reviewerNotes = listStrings(feedback.reviewerNotes);
   return (
-    <div className="space-y-2 rounded border border-border p-3 text-sm" data-testid="rework-feedback">
+    <div
+      className="space-y-2 rounded border border-border p-3 text-sm"
+      data-testid="rework-feedback"
+    >
       {round !== null ? <div className="text-xs text-muted">Review round {round}</div> : null}
       {summary ? <p>{summary}</p> : null}
       {blockerClaims.length > 0 ? (

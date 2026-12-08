@@ -95,6 +95,8 @@ const PROJECT_EXPECTED: Record<string, ProjectRole[]> = {
   'project.git.reconcile': ['project_owner', 'project_admin', 'operator'],
   'project.sessions.read': [...PROJECT_ROLES],
   'project.audit.read': ['project_owner', 'project_admin', 'auditor'],
+  'project.providers.read': [...PROJECT_ROLES],
+  'project.providers.manage': ['project_owner', 'project_admin'],
 };
 const ORG_EXPECTED: Record<string, OrgRole[]> = {
   'organization.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],
@@ -106,6 +108,8 @@ const ORG_EXPECTED: Record<string, OrgRole[]> = {
   'organization.workers.manage': ['org_owner', 'org_admin'],
   'organization.agents.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],
   'organization.agents.manage': ['org_owner', 'org_admin'],
+  'organization.providers.read': ['org_owner', 'org_admin', 'operator', 'auditor', 'member'],
+  'organization.providers.manage': ['org_owner', 'org_admin'],
 };
 
 describe('authz action matrix', () => {
@@ -220,6 +224,7 @@ describe('ABAC rules', () => {
       'project.members.manage',
       'project.tasks.write',
       'project.budget.manage',
+      'project.providers.manage',
     ];
     for (const a of mutations) {
       for (const lifecycle of ['ARCHIVED', 'DELETING', 'DELETED', undefined] as const) {

@@ -2,13 +2,7 @@
 import { useActionState } from 'react';
 import { probeProvider, type ProbeState } from '../lib/actions';
 
-export function ProviderProbeButton({
-  orgId,
-  providerId,
-}: {
-  orgId: string;
-  providerId: string;
-}) {
+export function ProviderProbeButton({ orgId, providerId }: { orgId: string; providerId: string }) {
   const [state, action, pending] = useActionState<ProbeState, FormData>(probeProvider, {
     status: 'idle',
   });

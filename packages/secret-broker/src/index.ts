@@ -135,7 +135,13 @@ export class FakeSecretBroker implements SecretBroker, WritableSecretBroker {
   readonly kind = 'fake' as const;
   readonly #entries = new Map<
     string,
-    { organizationId: string; projectId: string | null; purposes: string[]; version: number; material: string }
+    {
+      organizationId: string;
+      projectId: string | null;
+      purposes: string[];
+      version: number;
+      material: string;
+    }
   >();
   readonly #handles = new Map<string, HandleState>();
   readonly #issued: string[] = [];

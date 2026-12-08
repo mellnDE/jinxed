@@ -78,7 +78,9 @@ describe('M2.5 DB isolation: provider_connections, project_provider_grants & all
 
     // Cross-org (Globex bob) sees 0 Acme connections and 0 Acme grants; cross-project (Acme Q) sees 0 P grants.
     const bobSeen = await inScope(api.db.appPool, BOB, G, async (s) => {
-      const c = await s.q.query('SELECT id FROM jinxed.provider_connections WHERE id = $1', [connId]);
+      const c = await s.q.query('SELECT id FROM jinxed.provider_connections WHERE id = $1', [
+        connId,
+      ]);
       const g = await s.q.query(
         'SELECT id FROM jinxed.project_provider_grants WHERE provider_connection_id = $1',
         [connId],
@@ -87,13 +89,17 @@ describe('M2.5 DB isolation: provider_connections, project_provider_grants & all
     });
     expect(bobSeen).toBe(0);
 
-    const qGrants = await inScope(api.db.appPool, ALICE, Q, async (s) =>
-      (
-        await s.q.query(
-          'SELECT id FROM jinxed.project_provider_grants WHERE provider_connection_id = $1',
-          [connId],
-        )
-      ).rowCount!,
+    const qGrants = await inScope(
+      api.db.appPool,
+      ALICE,
+      Q,
+      async (s) =>
+        (
+          await s.q.query(
+            'SELECT id FROM jinxed.project_provider_grants WHERE provider_connection_id = $1',
+            [connId],
+          )
+        ).rowCount!,
     );
     expect(qGrants).toBe(0);
 
@@ -138,18 +144,26 @@ describe('M2.5 DB isolation: provider_connections, project_provider_grants & all
     // worker_provider_connection_get refuses humans (42501) and cross-org gateway calls (JX404), allows scoped GW
     const errHuman = await refused(
       inScope(api.db.appPool, ALICE, P, (s) =>
-        s.q.query('SELECT * FROM jinxed.worker_provider_connection_get($1, $2, $3)', [ACME, P, connId]),
+        s.q.query('SELECT * FROM jinxed.worker_provider_connection_get($1, $2, $3)', [
+          ACME,
+          P,
+          connId,
+        ]),
       ),
     );
     expect(errHuman.code).toBe('42501');
 
-    const gwRows = await inScope(api.db.appPool, GW, P, async (s) =>
-      (
-        await s.q.query<{ o_id: string; o_enabled: boolean }>(
-          'SELECT o_id, o_enabled FROM jinxed.worker_provider_connection_get($1, $2, $3)',
-          [ACME, P, connId],
-        )
-      ).rows,
+    const gwRows = await inScope(
+      api.db.appPool,
+      GW,
+      P,
+      async (s) =>
+        (
+          await s.q.query<{ o_id: string; o_enabled: boolean }>(
+            'SELECT o_id, o_enabled FROM jinxed.worker_provider_connection_get($1, $2, $3)',
+            [ACME, P, connId],
+          )
+        ).rows,
     );
     expect(gwRows).toEqual([{ o_id: connId, o_enabled: true }]);
   });
@@ -249,16 +263,14 @@ describe('M2.5 DB isolation: provider_connections, project_provider_grants & all
       })
     ).json().id as string;
     await inScope(api.db.appPool, SYS, P, (s) =>
-      s.q.query(
-        `UPDATE jinxed.tasks SET state = 'READY', version = version + 1 WHERE id = $1`,
-        [tExec],
-      ),
+      s.q.query(`UPDATE jinxed.tasks SET state = 'READY', version = version + 1 WHERE id = $1`, [
+        tExec,
+      ]),
     );
     await inScope(api.db.appPool, SYS, P, (s) =>
-      s.q.query(
-        `UPDATE jinxed.tasks SET state = 'QUEUED', version = version + 1 WHERE id = $1`,
-        [tExec],
-      ),
+      s.q.query(`UPDATE jinxed.tasks SET state = 'QUEUED', version = version + 1 WHERE id = $1`, [
+        tExec,
+      ]),
     );
 
     // Issue an executor-only token and a reviewer-only token via API (using 15-arg DB function under the hood)
